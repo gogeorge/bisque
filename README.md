@@ -1,0 +1,107 @@
+# Bisque (working name)
+
+Contract-bounded, end-user generative customization for embedded web apps. This is the v1 build from Appendix C of the working paper: a host declares a **contract** (resources, intents, slots, context, theme). Its users then ask for views and tools in plain language. A propose-only conductor turns each request into a declarative spec, and the spec runs on the user's data **in the host's browser**. The model never sees a record.
+
+> *Bisque* is a working name pending trademark clearance (D5). The name, package scope, CLI binary, env prefix and domains all live in [`packages/core/src/constants.ts`](packages/core/src/constants.ts). Domains use `.example`.
+
+## Try it
+
+```bash
+npx -y pnpm@10.34.9 install
+npx -y pnpm@10.34.9 test        # 79 tests across 9 projects
+npx -y pnpm@10.34.9 demo        # 4caster-shaped demo on http://localhost:5173
+```
+
+The demo starts the conductor as a separate HTTP service on `:8787` and the host app on `:5173`. The host's dev server plays the host backend: it holds the secret key and serves the token route. With `ANTHROPIC_API_KEY` set, the conductor calls `claude-opus-5-5`. Without it, a scripted stand-in answers. The stand-in is a set of rules that knows Flows A and B and the paper's limit cases, and it is not a model.
+
+To try it:
+
+- **Flow A.** On Month, open **✦ Add with AI**, then ask for *"Sankey of each product's % of sales by key account"*.
+  - Refine with *"only Metro and TABAC, in pieces"*, then click **Apply**.
+  - Clicking a product opens the host's own product panel.
+- **Flow B.** In the sidebar, open **+ Add a page**, then ask *"Draft a 10% campaign for every product with lots expiring in 30 days"*.
+  - Apply it, then open **Expiring → drafts** and run **Create drafts**.
+  - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
+- **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative.
+
+## Layout
+
+| Package | What it holds |
+|---|---|
+| `packages/core` | constants (D5), errors, HS256 session tokens, hashing, count buckets |
+| `packages/contract` | `defineBisque`, `ref`, `derived`, manifest + hash, semver diff with `renamedFrom`, the model's reference text |
+| `packages/ir` | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution |
+| `packages/spec` | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol |
+| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) |
+| `packages/react` | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer and proposal card, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1) |
+| `packages/next` | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers |
+| `packages/cli` | `bisque init [--agent]`, `introspect --from supabase`, `review [--sign]`, `check`, `push` |
+| `packages/agent-kit` | `agents.md` + `SKILL.md`: the coding-agent playbook that stops at the review sheet |
+| `eval` | canary seeding, traffic recorder, headless corpus runner, H3 CI test, latency/token report |
+| `examples/4caster-fixture` | Listing 1 adapted to 4caster's types, a seeded store, the host's write functions, reference drafts, the scripted stand-in |
+| `examples/demo` | the Vite demo above |
+
+The real 4caster integration belongs on a branch of the 4caster repository (C.4). Nothing in `../4caster` or `../curia` was modified.
+
+## CLI
+
+```bash
+npx -y pnpm@10.34.9 bisque review --cwd examples/4caster-fixture
+npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 until someone signs
+```
+
+- **`introspect`** replays `supabase/migrations/*.sql` (tables, FKs, `check … in (…)` enums, `comment on`, `alter table`). It writes a conservative draft: system tables, profiles and internal-looking columns are excluded. Everything that needs a person is marked, and a quality score is printed.
+- **`review`** prints the sheet from §7.7. **`review --sign "<name>"`** writes `bisque.review.json`. It refuses when a money or destructive intent lacks `confirm`, or when a derived fixture total does not match the host's screen.
+- **`check`** is the CI gate (Listing 8). It reports:
+  - the contract diff against `.bisque/contract.lock.json`;
+  - artifacts that would break (from `--artifacts export.json`), after automatic `renamedFrom` migration;
+  - unbounded or unconfirmed intents;
+  - quality;
+  - derived fixture totals;
+  - whether the review is signed for *this* contract hash.
+- **`push`** refuses an unsigned or stale review, then sends names and schemas only.
+
+## Invariants (C.6) and where they are tested
+
+| # | Invariant | Test |
+|---|---|---|
+| 1 | No record value reaches the conductor (except `share` fields and buckets) | `eval/test/custody.test.ts` (canaries, H3 = 0), `packages/react/test/flows.test.tsx` |
+| 2 | The conductor has no write or save tool | `packages/conductor/test/conductor.test.ts` |
+| 3 | Host validation is the authority | composer re-validates every proposal; `flows.test.tsx`, `spec.test.ts` |
+| 4 | Descriptions come from code | `spec.test.ts` describer snapshot; composer renders only `describeDraft` |
+| 5 | Writes only through declared intents with schema-checked args | `packages/react/test/intents.test.ts` |
+| 6 | Confirm is host-rendered with exact args | `intents.test.ts`, `flows.test.tsx` (Flow B) |
+| 7 | No CSS, URLs or HTML in specs; typed theme tokens | `spec.test.ts`, `theme.ts` |
+| 8 | Every change is a revision; undo writes forward | `ArtifactStore.saveRevision` compare-and-set; `provider.revert` |
+
+## Milestones (C.5)
+
+| | Status |
+|---|---|
+| M0 | ✓ Proposition 1 property test; derived `sales` equals the month table's total on a fixture month |
+| M1 | ✓ Renderers, describer snapshot, structured rejections. Renders through Bisque's own SVG catalog; hosts can pass their own components (`renderers`, I4). Wiring 4caster's Recharts happens on the 4caster branch. |
+| M2 | ✓ in the demo and tests (A1–A7, A10–A11 equivalents); latency and tokens logged per call type |
+| M3 | ✓ one confirm for a batch, audit rows carry the artifact id, undeclared or bad-arg intents refused |
+| M4 | ✓ CLI and agent kit. Not yet run against a fresh copy of 4caster by an agent. |
+| M5 | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisque/eval corpus` runs the same corpus against the real model when a key is set |
+| M6, M7 | not started (stretch / after v1) |
+
+## Not in v1 (C.2)
+
+Not yet built:
+
+- L2 patches and L3 code artifacts (with their sandbox origin);
+- extension points;
+- `disclose: "aggregate"`;
+- server executor / SQL adapters, which are the first item after v1;
+- scheduled artifacts;
+- billing.
+
+The validator rejects `schedule`, `channel`, `cron` and `notify` (D3). No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.
+
+## Open questions for George (C.8)
+
+1. Access to the 4caster repository and a non-production Supabase project for the integration branch.
+2. Whether Canon (`curia`) code can be extracted for the L3 bridge and manifest gate.
+3. Model and provider for the conductor. The default is `claude-opus-5-5` with server-side fallbacks, behind the `ModelProvider` seam. `BISQUE_MODEL` overrides it.
+4. Who signs the 4caster review sheet.

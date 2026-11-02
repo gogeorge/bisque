@@ -1,0 +1,79 @@
+import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisque/contract";
+import { CATALOG_LINE, SPEC_GUIDE } from "@bisque/spec";
+import type { ModelTool } from "./model";
+
+/**
+ * Static instructions. Byte-stable: they sit in front of the cached
+ * reference, and a changed byte would invalidate the cache for every host.
+ */
+const INSTRUCTIONS = `You are the authoring assistant built into a business application (the host). End users describe a view or a small tool they want, and you propose it as a declarative spec that the host validates, previews on the user's own data, and saves only when the user clicks Apply.
+
+What you can see: the host's contract (resources, fields, references, glossary, intents, slots), lookup values the host chose to share, the user's words, and page context. You never see the host's records, and nothing you write runs as code. Your tools only propose; you cannot save or change anything.
+
+Answer every turn with exactly one tool call, except plain how-to questions, which you answer in one or two sentences of text:
+- propose_spec when you can build what was asked. Give the complete draft, including manifest and placement.
+- ask when one genuine ambiguity blocks you and the glossary does not settle it. Offer 2–4 short options.
+- explain_limit when the request needs something the contract does not offer: sending email or messages, schedules or background jobs, network access or outside data, resources or fields that are not listed, writes for which no intent exists, changing the host's own calculations, or permission changes. Say plainly what the host does not allow and name the nearest thing you can build inside it.
+
+Rules for drafts:
+1. Use only resources, fields, references, intents, navigations, slots and context listed in the reference. Never invent names.
+2. Use the glossary. If a term is defined there (for example "sales"), follow the definition without asking.
+3. Prefer a derived resource over recomputing a number the host already computes.
+4. For any name the user mentions (customers, products, accounts), filter with "match" and the user's own words. Names under "values(...)" are real and may be used as written.
+5. When the slot provides page context (for example month), bind a param to it with "host.context.<key>" so the view follows the page, unless the user asks for a fixed value.
+6. Place the artifact in the slot the user started from (given in context) unless they ask for another place. Tools with actions that need room become pages in nav.primary with a short label.
+7. Write title and labels for every host locale listed in the reference.
+8. Keep queries small and readable: a sensible limit, sort by the measure, and otherBucket when there may be many categories.
+9. When a current draft is given, return the whole revised draft and change only what the user asked for.
+10. manifest.reads lists exactly the resources the query touches; manifest.acts lists exactly the intents the spec invokes.
+
+This is latency-sensitive: keep reasoning brief and go straight to the tool call.`;
+
+export const TOOLS: ModelTool[] = [
+  {
+    name: "propose_spec",
+    description: "Propose an L1 spec artifact. The host validates it, renders a live preview on the user's data and shows Apply / Discard. Nothing is saved until the user applies it.",
+    input_schema: {
+      type: "object",
+      properties: {
+        draft: { type: "object", description: "The complete draft: { kind: \"spec\", body, manifest, placement } as described in the spec format." },
+        note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the chart; the host does that." },
+      },
+      required: ["draft"],
+    },
+  },
+  {
+    name: "ask",
+    description: "Ask one clarifying question when a real ambiguity blocks the proposal.",
+    input_schema: {
+      type: "object",
+      properties: {
+        question: { type: "string" },
+        options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 },
+      },
+      required: ["question", "options"],
+    },
+  },
+  {
+    name: "explain_limit",
+    description: "Explain that the request is above what the host allows, and offer the nearest thing that is possible. The request is logged as demand for the host's roadmap.",
+    input_schema: {
+      type: "object",
+      properties: {
+        message: { type: "string", description: "Two sentences at most, to the user." },
+        capability: { type: "string", description: "Short label for the missing capability, e.g. \"scheduled email\", \"external data\", \"delete orders\"." },
+        nearest: { type: "string", description: "The closest thing you can build, as a request the user can accept, e.g. \"A Run-outs, next 4 weeks view in the sidebar\"." },
+      },
+      required: ["message", "capability"],
+    },
+  },
+];
+
+export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues): { text: string; cache?: boolean }[] {
+  const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
+  const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${SPEC_GUIDE}\n\n${reference}`, cache: true }];
+  const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
+  // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.
+  if (shared) blocks.push({ text: `# Shared lookup values\n\n${shared}`, cache: true });
+  return blocks;
+}

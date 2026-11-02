@@ -1,0 +1,224 @@
+import { useMemo, useState } from "react";
+import type { Identity } from "@bisque/core";
+import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
+import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
+import { actions, artifactStore, conductor, executor, MONTHS, useHost } from "./host";
+
+type Route = { page: "month" } | { page: "campaigns" } | { page: "bisque"; id: string };
+
+const USERS: Record<string, Identity> = {
+  ana: { tenant: "stv-foods", user: "ana", role: "member", locale: "en", name: "Ana" },
+  mihai: { tenant: "stv-foods", user: "mihai", role: "admin", locale: "ro", name: "Mihai" },
+};
+
+function readUser(): string {
+  return /(?:^|;\s*)demo_user=(\w+)/.exec(document.cookie)?.[1] ?? "ana";
+}
+
+const ron = (n: number) => n.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
+const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
+
+export function App() {
+  const [userId, setUserId] = useState(readUser);
+  const [locale, setLocale] = useState(USERS[userId].locale);
+  const [route, setRoute] = useState<Route>({ page: "month" });
+  const [month, setMonth] = useState("2026-10-01");
+  const [productId, setProductId] = useState<string | null>(null);
+  const identity = useMemo(() => ({ ...USERS[userId], locale }), [userId, locale]);
+
+  const switchUser = (u: string) => {
+    document.cookie = `demo_user=${u}; path=/; samesite=lax`;
+    setUserId(u);
+    setLocale(USERS[u].locale);
+    location.reload();
+  };
+
+  return (
+    <BisqueProvider
+      config={contract}
+      executor={executor}
+      store={artifactStore}
+      conductor={conductor}
+      intents={actions as never}
+      navigation={{
+        "open.product": ({ productId }) => { setRoute({ page: "month" }); setProductId(String(productId)); },
+        "open.month": ({ month }) => { setRoute({ page: "month" }); setMonth(String(month)); },
+      }}
+      identity={identity}
+      today={DEMO_TODAY}
+      page={route.page === "month" ? "/" : route.page === "campaigns" ? "/campaigns" : "/x"}
+      theme={{ accent: "#2f7d4f", surface: "#ffffff", ink: "#1d2420", radius: "8px", font: "sans" }}
+      palette={["#2f7d4f", "#d08a2e", "#3d6fb6", "#b5476b", "#7b5cc4", "#8a8f2a", "#2d97a6", "#9c5a3c"]}
+    >
+      <div className="app">
+        <aside className="sidebar">
+          <div className="brand">4caster</div>
+          <nav aria-label="Main">
+            <button className={route.page === "month" ? "active" : ""} onClick={() => setRoute({ page: "month" })}>Month</button>
+            <button className={route.page === "campaigns" ? "active" : ""} onClick={() => setRoute({ page: "campaigns" })}>Campaigns</button>
+            <div className="nav-sep">Added</div>
+            <BisqueNav
+              slot="nav.primary"
+              current={route.page === "bisque" ? route.id : null}
+              onSelect={(id) => setRoute({ page: "bisque", id })}
+              context={{ month }}
+              renderItem={(it) => <button className={it.active ? "active" : ""} onClick={it.select}>{it.label}</button>}
+            />
+          </nav>
+          <div className="sidebar-foot">
+            <label>
+              User{" "}
+              <select value={userId} onChange={(e) => switchUser(e.target.value)}>
+                <option value="ana">Ana (member)</option>
+                <option value="mihai">Mihai (admin)</option>
+              </select>
+            </label>
+            <label>
+              Language{" "}
+              <select value={locale} onChange={(e) => setLocale(e.target.value)}>
+                <option value="en">EN</option>
+                <option value="ro">RO</option>
+              </select>
+            </label>
+            <div className="muted">Model: {__MODEL_LABEL__}</div>
+            <button className="link" onClick={() => { localStorage.removeItem("bisque.demo.artifacts"); location.reload(); }}>Reset added views</button>
+          </div>
+        </aside>
+        <main>
+          {route.page === "month" && <MonthView month={month} setMonth={setMonth} openProduct={setProductId} />}
+          {route.page === "campaigns" && <Campaigns />}
+          {route.page === "bisque" && <BisquePage slot="nav.primary" id={route.id} context={{ month }} />}
+        </main>
+        {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
+      </div>
+    </BisqueProvider>
+  );
+}
+
+function AddButton({ slot, context }: { slot: string; context: Record<string, unknown> }) {
+  const b = useBisque();
+  return <button className="btn primary" onClick={() => b.openComposer({ slot, context })}>✦ Add with AI</button>;
+}
+
+function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: (m: string) => void; openProduct: (id: string) => void }) {
+  const s = useHost();
+  const { locale } = useBisque();
+  const rows = useMemo(() => monthRows(s, month), [s, month]);
+  const total = useMemo(() => monthTableSalesTotal(s, month), [s, month]);
+  return (
+    <>
+      <header className="page-head">
+        <h1>Month</h1>
+        <div className="tabs" role="tablist">
+          {MONTHS.map((m) => <button key={m} role="tab" aria-selected={m === month} className={m === month ? "active" : ""} onClick={() => setMonth(m)}>{monthLabel(m, locale)}</button>)}
+        </div>
+        <AddButton slot="month.below-table" context={{ month }} />
+      </header>
+      <div className="card">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Product</th>
+              {s.key_accounts.map((k) => <th key={k.id} className="num">{k.name}</th>)}
+              <th className="num">Pieces</th>
+              <th className="num">Sales (RON)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} onClick={() => openProduct(r.id)} className="clickable">
+                <td>{r.name}</td>
+                {s.key_accounts.map((k) => <td key={k.id} className="num">{r.byAccount[k.id] ? r.byAccount[k.id].toLocaleString(locale) : "·"}</td>)}
+                <td className="num">{r.pieces.toLocaleString(locale)}</td>
+                <td className="num">{ron(r.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              {s.key_accounts.map((k) => <td key={k.id} />)}
+              <td className="num">{rows.reduce((a, r) => a + r.pieces, 0).toLocaleString(locale)}</td>
+              <td className="num" data-testid="month-total">{ron(total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <BisqueSlot id="month.below-table" context={{ month }} />
+    </>
+  );
+}
+
+function monthRows(s: Store, month: string) {
+  const sales = derivedResources.sales(s).filter((x) => x.month === month);
+  return s.products
+    .map((p) => {
+      const mine = sales.filter((x) => x.product_id === p.id);
+      const byAccount: Record<string, number> = {};
+      for (const x of mine) byAccount[x.key_account_id] = (byAccount[x.key_account_id] ?? 0) + x.qty_pieces;
+      return { id: p.id, name: p.name, byAccount, pieces: mine.reduce((a, x) => a + x.qty_pieces, 0), value: mine.reduce((a, x) => a + x.value_ron, 0) };
+    })
+    .filter((r) => r.pieces > 0);
+}
+
+function DetailPanel({ productId, month, onClose }: { productId: string; month: string; onClose: () => void }) {
+  const s = useHost();
+  const p = s.products.find((x) => x.id === productId);
+  const [note, setNote] = useState("");
+  if (!p) return null;
+  const notes = s.notes.filter((n) => n.product_id === productId);
+  const lots = s.stock_lots.filter((l) => l.product_id === productId);
+  return (
+    <aside className="detail" aria-label={`Product ${p.name}`}>
+      <div className="detail-head">
+        <h2>{p.name}</h2>
+        <button className="link" onClick={onClose} aria-label="Close">×</button>
+      </div>
+      <dl className="facts">
+        <dt>Brand</dt><dd>{p.brand ?? "—"}</dd>
+        <dt>Pieces per box</dt><dd>{p.pieces_per_box}</dd>
+        <dt>Lead time</dt><dd>{p.lead_time_days} days</dd>
+        <dt>Lots</dt><dd>{lots.map((l) => `${l.qty_pieces} pcs → ${l.expiry_date}`).join(", ") || "—"}</dd>
+      </dl>
+      <h3>Notes</h3>
+      {notes.length ? <ul>{notes.map((n) => <li key={n.id}>{n.body}</li>)}</ul> : <p className="muted">No notes.</p>}
+      <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) { void actions["note.add"]({ productId, body: note, kind: "general" }, null as never); setNote(""); } }}>
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note" />
+        <button className="btn">Add</button>
+      </form>
+      <BisqueSlot id="product.detail" context={{ month, productId }} />
+    </aside>
+  );
+}
+
+function Campaigns() {
+  const s = useHost();
+  const { locale } = useBisque();
+  const name = (id: string) => s.products.find((p) => p.id === id)?.name ?? id;
+  return (
+    <>
+      <header className="page-head">
+        <h1>Campaigns</h1>
+        <span />
+        <AddButton slot="campaigns.side" context={{}} />
+      </header>
+      <div className="two-col">
+        <div className="card">
+          <table className="grid">
+            <thead><tr><th>Name</th><th>Type</th><th>Products</th><th>From</th><th>To</th><th className="num">Discount</th><th>Status</th></tr></thead>
+            <tbody>
+              {[...s.campaigns].reverse().map((c) => (
+                <tr key={c.id}>
+                  <td>{c.name}</td><td>{c.type}</td><td>{c.product_ids.map(name).join(", ")}</td>
+                  <td>{new Date(c.date_from).toLocaleDateString(locale)}</td><td>{new Date(c.date_to).toLocaleDateString(locale)}</td>
+                  <td className="num">{c.discount_pct != null ? `${c.discount_pct}%` : "—"}</td><td><span className={`pill ${c.status}`}>{c.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <BisqueSlot id="campaigns.side" />
+      </div>
+    </>
+  );
+}

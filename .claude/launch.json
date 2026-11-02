@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "pnpm@10.34.9", "--filter", "@bisque/demo", "dev"],
+      "port": 5173
+    }
+  ]
+}

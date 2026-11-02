@@ -1,0 +1,19 @@
+{
+  "name": "@bisque/spec",
+  "version": "0.1.0",
+  "private": true,
+  "description": "L1 spec schema, catalog, validator, describer, Adjust panel",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@bisque/core": "workspace:*",
+    "@bisque/contract": "workspace:*",
+    "@bisque/ir": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

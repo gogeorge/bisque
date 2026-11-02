@@ -1,0 +1,198 @@
+import { nest, problem, type Problem, type Role } from "@bisque/core";
+import { canAct, type ContractManifest, type FieldType } from "@bisque/contract";
+import { validateIR, zodProblems, type Column } from "@bisque/ir";
+import { DraftSchema, type ArgExpr, type Draft, type Spec } from "./schema";
+
+export type DraftValidation = {
+  ok: boolean;
+  problems: Problem[];
+  /** Non-blocking: shown in the card, not sent for repair. */
+  warnings: Problem[];
+  draft?: Draft;
+  columns: Record<string, Column>;
+  touched: string[];
+};
+
+export type DraftValidateOptions = {
+  /** The acting user's role. Reads and acts are checked against it (P2, P3). */
+  role: Role;
+};
+
+/** Keys reserved for automations (decision D3). Present anywhere → rejected in v1. */
+const DEFERRED_KEYS = ["schedule", "channel", "cron", "notify"];
+
+/**
+ * Invariant 7: specs never carry CSS, URLs or HTML. Field names and labels
+ * cannot legitimately contain any of these, so the check is a blunt scan of
+ * every string in the body.
+ */
+const UNSAFE = [/<\s*\/?\s*[a-z!]/i, /[a-z][a-z0-9+.-]*:\/\//i, /javascript:/i, /data:[a-z]+\//i, /url\s*\(/i, /expression\s*\(/i, /@import/i, /\bstyle\s*=/i, /\bon[a-z]+\s*=/i];
+
+function scanStrings(v: unknown, path: string, out: Problem[]) {
+  if (typeof v === "string") {
+    if (UNSAFE.some((re) => re.test(v))) out.push(problem(path, "unsafe_text", "text may not contain HTML, CSS or URLs"));
+    return;
+  }
+  if (Array.isArray(v)) return v.forEach((x, i) => scanStrings(x, `${path}.${i}`, out));
+  if (v && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) {
+      if (DEFERRED_KEYS.includes(k)) out.push(problem(`${path}.${k}`, "deferred", "scheduled or background delivery is not supported: artifacts run only while open"));
+      scanStrings(x, `${path}.${k}`, out);
+    }
+}
+
+function paramTypes(spec: Spec, m: ContractManifest): Record<string, FieldType | "any"> {
+  const out: Record<string, FieldType | "any"> = {};
+  for (const [name, p] of Object.entries(spec.params ?? {})) {
+    if ("bind" in p) out[name] = m.context[p.bind.slice("host.context.".length)]?.type.type ?? "any";
+    else out[name] = p.control === "slider" ? "number" : p.control === "toggle" ? "boolean" : "any";
+  }
+  return out;
+}
+
+/** Every column the encode block refers to. */
+export function encodeColumns(spec: Spec): { path: string; col: string; numeric?: boolean }[] {
+  const e = spec.encode as Record<string, unknown>;
+  switch (spec.component) {
+    case "sankey":
+      return [{ path: "encode.source", col: spec.encode.source }, { path: "encode.target", col: spec.encode.target }, { path: "encode.value", col: spec.encode.value, numeric: true }];
+    case "bar":
+    case "line":
+    case "area": {
+      const ys = Array.isArray(spec.encode.y) ? spec.encode.y : [spec.encode.y];
+      return [
+        { path: "encode.x", col: spec.encode.x },
+        ...ys.map((y, i) => ({ path: Array.isArray(spec.encode.y) ? `encode.y.${i}` : "encode.y", col: y, numeric: true })),
+        ...(spec.encode.series ? [{ path: "encode.series", col: spec.encode.series }] : []),
+      ];
+    }
+    case "kpi":
+      return [{ path: "encode.value", col: spec.encode.value, numeric: true }];
+    case "table":
+      return spec.encode.columns.map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }));
+    case "grid":
+    case "actionTable":
+      return [{ path: "encode.rowKey", col: e.rowKey as string }, ...(e.columns as { field: string }[]).map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }))];
+  }
+}
+
+function argRefs(expr: ArgExpr, path: string, out: { path: string; kind: "field" | "input" | "param"; name: string }[]) {
+  if ("field" in expr) out.push({ path, kind: "field", name: expr.field });
+  else if ("input" in expr) out.push({ path, kind: "input", name: expr.input });
+  else if ("param" in expr) out.push({ path, kind: "param", name: expr.param });
+  else if ("template" in expr) for (const m of expr.template.matchAll(/\{([^}]+)\}/g)) out.push({ path, kind: "field", name: m[1] });
+  else if ("list" in expr) expr.list.forEach((x, i) => argRefs(x, `${path}.list.${i}`, out));
+}
+
+/** Intents and navigations a spec invokes. */
+export function invoked(spec: Spec): { intents: string[]; navigations: string[] } {
+  const intents = new Set<string>();
+  if (spec.component === "actionTable") intents.add(spec.encode.action.intent);
+  if (spec.component === "grid") for (const c of spec.encode.columns) if (c.edit) intents.add(c.edit.intent);
+  return { intents: [...intents], navigations: spec.onClick ? [spec.onClick.navigate] : [] };
+}
+
+/**
+ * The host-side validator: the authority on whether a proposal is
+ * acceptable (Invariant 3). The conductor runs the same function for a fast
+ * repair loop, but only this run, in the host, decides what renders.
+ */
+export function validateDraft(input: unknown, m: ContractManifest, opts: DraftValidateOptions): DraftValidation {
+  const out: DraftValidation = { ok: false, problems: [], warnings: [], columns: {}, touched: [] };
+  const P = out.problems;
+  scanStrings(input, "", P);
+  const parsed = DraftSchema.safeParse(input);
+  if (!parsed.success) {
+    P.push(...zodProblems(parsed.error));
+    return dedupe(out);
+  }
+  const draft = parsed.data;
+  out.draft = draft;
+  const spec = draft.body;
+
+  // Placement (S): the slot must exist and accept this kind.
+  const slot = m.slots[draft.placement.slot];
+  if (!slot) P.push(problem("placement.slot", "unknown_slot", `unknown slot "${draft.placement.slot}" (slots: ${Object.keys(m.slots).join(", ")})`));
+  else {
+    const asPage = slot.accepts.includes("page") && !slot.accepts.includes("spec");
+    if (!asPage && !slot.accepts.includes("spec")) P.push(problem("placement.slot", "slot_kind", `slot ${draft.placement.slot} does not accept specs`));
+    if (asPage && !draft.placement.label?.[m.defaultLocale]) P.push(problem("placement.label", "schema", `a page in ${draft.placement.slot} needs a label in ${m.defaultLocale}`));
+  }
+
+  // Params: bindings must name context the slot actually provides (I5).
+  for (const [name, p] of Object.entries(spec.params ?? {})) {
+    if ("bind" in p) {
+      const key = p.bind.slice("host.context.".length);
+      if (!m.context[key]) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
+      else if (slot && !slot.context.includes(key)) P.push(problem(`body.params.${name}.bind`, "context", `slot ${draft.placement.slot} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`));
+    } else if (p.control === "slider" && (p.min >= p.max || p.default < p.min || p.default > p.max)) {
+      P.push(problem(`body.params.${name}`, "schema", "slider needs min < max and a default between them"));
+    }
+  }
+
+  // Data (Q): validated with the manifest's reads and the user's role (P2).
+  const v = validateIR(spec.data, m, { reads: draft.manifest.reads, role: opts.role, params: paramTypes(spec, m) });
+  P.push(...nest("body.data", v.problems));
+  out.columns = v.columns;
+  out.touched = v.touched;
+  for (const r of draft.manifest.reads) if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
+
+  // Encode: every referenced column must be an output column of the query.
+  if (v.ir) {
+    for (const { path, col, numeric } of encodeColumns(spec)) {
+      const c = v.columns[col];
+      if (!c) P.push(problem(`body.${path}`, "encode", `"${col}" is not a column of the query (columns: ${Object.keys(v.columns).join(", ")})`));
+      else if (numeric && c.type !== "number") P.push(problem(`body.${path}`, "encode", `"${col}" must be a number column`));
+    }
+    if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "a KPI shows one number; remove groupBy"));
+    if (spec.component === "sankey" && spec.encode.source === spec.encode.target) P.push(problem("body.encode.target", "encode", "source and target must differ"));
+  }
+
+  // Acts (I): every invoked intent must be declared in the manifest, exist, and be allowed (P3).
+  const { intents, navigations } = invoked(spec);
+  for (const i of intents) {
+    if (!m.intents[i]) P.push(problem("body", "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
+    else if (!draft.manifest.acts.includes(i)) P.push(problem("manifest.acts", "undeclared_act", `invokes ${i}, which the manifest does not declare`));
+    else if (!canAct(m, opts.role, i)) P.push(problem("manifest.acts", "role_denied", `role ${opts.role} cannot use ${i}`));
+  }
+  for (const a of draft.manifest.acts) if (!intents.includes(a)) P.push(problem("manifest.acts", "unused_read", `declares ${a} but never invokes it`));
+  for (const n of navigations) if (!m.navigation[n]) P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
+
+  // Arguments: names must exist in the intent's schema; references must resolve.
+  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
+  const checkArgs = (args: Record<string, ArgExpr>, schema: Record<string, unknown> | undefined, path: string, extra: string[] = []) => {
+    const props = Object.keys(((schema?.properties ?? {}) as Record<string, unknown>));
+    const required = ((schema?.required ?? []) as string[]).filter((r) => !extra.includes(r));
+    for (const k of Object.keys(args)) if (!props.includes(k)) P.push(problem(`${path}.${k}`, "schema", `unknown argument "${k}" (arguments: ${props.join(", ")})`));
+    for (const r of required) if (!(r in args)) P.push(problem(path, "schema", `missing argument "${r}"`));
+    const refs: Parameters<typeof argRefs>[2] = [];
+    for (const [k, e] of Object.entries(args)) argRefs(e, `${path}.${k}`, refs);
+    for (const r of refs) {
+      if (r.kind === "field" && !v.columns[r.name]) P.push(problem(r.path, "encode", `"${r.name}" is not a column of the query`));
+      if (r.kind === "input" && !inputs.has(r.name)) P.push(problem(r.path, "encode", `"${r.name}" is not a declared row input`));
+      if (r.kind === "param" && !spec.params?.[r.name]) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
+    }
+  };
+  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, m.intents[spec.encode.action.intent]?.args, "body.encode.action.args");
+  if (spec.component === "grid")
+    spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, m.intents[c.edit.intent]?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
+  if (spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, "body.onClick.args");
+
+  // Locales (I16): the default locale is required by the card; missing others fall back.
+  if (!spec.title[m.defaultLocale]) P.push(problem("body.title", "locale", `title needs a ${m.defaultLocale} entry`));
+  for (const l of m.locales) if (!spec.title[l]) out.warnings.push(problem("body.title", "locale", `no ${l} title; ${m.defaultLocale} is shown instead`));
+
+  return dedupe(out, true);
+}
+
+function dedupe(out: DraftValidation, done = false): DraftValidation {
+  const seen = new Set<string>();
+  out.problems = out.problems.filter((p) => {
+    const k = `${p.path}|${p.message}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  out.ok = done && out.problems.length === 0;
+  return out;
+}

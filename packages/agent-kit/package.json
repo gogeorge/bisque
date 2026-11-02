@@ -1,0 +1,20 @@
+{
+  "name": "@bisque/agent-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SKILL.md and agents.md for coding agents installing Bisque",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./agents.md": "./agents.md",
+    "./SKILL.md": "./SKILL.md"
+  },
+  "files": [
+    "agents.md",
+    "SKILL.md",
+    "src"
+  ]
+}

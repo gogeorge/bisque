@@ -1,0 +1,70 @@
+/**
+ * The model seam (decision D2). The conductor talks to this interface; the
+ * Anthropic implementation is the v1 default, and a host-key or other
+ * provider can replace it without touching the conductor.
+ */
+export type ModelTool = { name: string; description: string; input_schema: Record<string, unknown> };
+
+export type ModelBlock =
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: unknown }
+  | { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }
+  /** Provider-specific blocks (thinking, fallback markers) passed back unchanged. */
+  | { type: "opaque"; raw: unknown };
+
+export type ModelMessage = { role: "user" | "assistant"; content: ModelBlock[] };
+
+export type Effort = "low" | "medium" | "high";
+
+export type CallType = "spec" | "refine" | "repair";
+
+export type ModelRequest = {
+  /** System blocks in order. `cache: true` puts a prompt-cache breakpoint after the block. */
+  system: { text: string; cache?: boolean }[];
+  messages: ModelMessage[];
+  tools: ModelTool[];
+  effort: Effort;
+  maxTokens: number;
+  callType: CallType;
+};
+
+export type ModelUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+export type ModelResponse = {
+  content: ModelBlock[];
+  stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | string;
+  usage: ModelUsage;
+  model: string;
+};
+
+export interface ModelProvider {
+  readonly name: string;
+  complete(req: ModelRequest): Promise<ModelResponse>;
+}
+
+/**
+ * A provider that answers from a function, for tests and for running the
+ * demo without a model key. It records every request it receives, which is
+ * what the H3 custody test inspects.
+ */
+export class ScriptedProvider implements ModelProvider {
+  readonly name = "scripted";
+  readonly requests: ModelRequest[] = [];
+  constructor(private readonly respond: (req: ModelRequest, call: number) => ModelBlock[] | Promise<ModelBlock[]>) {}
+  async complete(req: ModelRequest): Promise<ModelResponse> {
+    this.requests.push(structuredClone(req));
+    const content = await this.respond(req, this.requests.length - 1);
+    const text = JSON.stringify(req);
+    return {
+      content,
+      stopReason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
+      usage: { input: Math.ceil(text.length / 4), output: Math.ceil(JSON.stringify(content).length / 4), cacheRead: 0, cacheWrite: 0 },
+      model: "scripted",
+    };
+  }
+}
+
+let toolSeq = 0;
+export function toolUse(name: string, input: unknown): ModelBlock {
+  return { type: "tool_use", id: `toolu_scripted_${++toolSeq}`, name, input };
+}

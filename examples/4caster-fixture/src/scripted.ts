@@ -1,0 +1,123 @@
+import { expiringDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
+
+/**
+ * A rule-based stand-in for the model, so the demo and the tests can run
+ * the whole authoring loop (conductor, validation, preview, Apply) without a
+ * provider key. It reads only what the real model would read: the request's
+ * text. It is not a model; anything it does not recognise gets a question.
+ */
+export type BrainTurn =
+  | { tool: "propose_spec"; input: { draft: unknown; note?: string } }
+  | { tool: "ask"; input: { question: string; options: string[] } }
+  | { tool: "explain_limit"; input: { message: string; capability: string; nearest?: string } }
+  | { text: string };
+
+type Msg = { role: string; content: { type: string; text?: string; content?: string; is_error?: boolean }[] };
+
+const clone = <T,>(x: T): any => JSON.parse(JSON.stringify(x));
+
+function salesBy(dim: "key_accounts" | "products", measure: "value_ron" | "qty_pieces", slot: string) {
+  const label = dim === "key_accounts" ? "key account" : "product";
+  return {
+    kind: "spec",
+    body: {
+      component: "bar",
+      title: measure === "value_ron"
+        ? { en: `Sales by ${label}`, ro: dim === "key_accounts" ? "Vânzări pe client cheie" : "Vânzări pe produs" }
+        : { en: `Pieces by ${label}`, ro: dim === "key_accounts" ? "Bucăți pe client cheie" : "Bucăți pe produs" },
+      data: {
+        scan: "sales",
+        join: [{ on: dim === "key_accounts" ? "key_account_id" : "product_id", to: dim }],
+        where: [["month", "=", { param: "month" }]],
+        groupBy: [`${dim}.name`],
+        measures: [{ sum: measure, as: "value" }],
+        orderBy: [["value", "desc"]],
+        limit: 50,
+      },
+      encode: { x: `${dim}.name`, y: "value" },
+      params: { month: { bind: "host.context.month" } },
+      ...(dim === "products" ? { otherBucket: { maxCategories: 12 } } : {}),
+    },
+    manifest: { reads: ["sales", dim], acts: [] },
+    placement: { slot },
+  };
+}
+
+const lotsThisMonth = (slot: string) => ({
+  kind: "spec",
+  body: {
+    component: "table",
+    title: { en: "Lots expiring within 30 days", ro: "Loturi care expiră în 30 de zile" },
+    data: {
+      scan: "stock_lots",
+      join: [{ on: "product_id", to: "products" }],
+      where: [["expiry_date", "<=", { today: 30 }]],
+      select: ["products.name", "qty_pieces", "expiry_date"],
+      orderBy: [["expiry_date", "asc"]],
+      limit: 50,
+    },
+    encode: { columns: [{ field: "products.name" }, { field: "qty_pieces", format: "number" }, { field: "expiry_date", format: "date" }] },
+  },
+  manifest: { reads: ["stock_lots", "products"], acts: [] },
+  placement: { slot },
+});
+
+export function demoBrain(messages: Msg[]): BrainTurn {
+  const last = messages[messages.length - 1];
+  const result = last?.content.find((b) => b.type === "tool_result");
+  if (result?.is_error) return { text: "I could not fix that automatically. Could you describe what you want differently?" };
+  const text = last?.content.map((b) => b.text ?? "").join("\n") ?? "";
+  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null };
+  const current = /Current draft \(revise this\):\n(.*)$/m.exec(text)?.[1];
+  const prompt = (/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase();
+  const slot = ctx.slot && ctx.slot !== "nav.primary" ? ctx.slot : "month.below-table";
+
+  if (/e-?mail|every (monday|week|day)|schedule|remind me/.test(prompt))
+    return {
+      tool: "explain_limit",
+      input: {
+        message: "4caster does not let added features send email or run on a schedule; they work while you have them open.",
+        capability: "scheduled email",
+        nearest: "Lots expiring within 30 days, as a table below the month table",
+      },
+    };
+  if (/hide|rename|reorder|colou?r|theme|sidebar order/.test(prompt))
+    return {
+      tool: "explain_limit",
+      input: { message: "Changing the sidebar, labels or colours is not available yet in this version.", capability: "personalization (navigation and labels)" },
+    };
+  if (/delete|remove all|wipe/.test(prompt))
+    return { tool: "explain_limit", input: { message: "Added features cannot delete orders. Use Imports → Undo in 4caster for that.", capability: "delete orders" } };
+
+  if (current) {
+    const draft = JSON.parse(current);
+    if (/metro|tabac|piece|bucă/.test(prompt) && draft.body?.component === "sankey") {
+      const next = clone(sankeyRefinedDraft);
+      next.placement = draft.placement;
+      return { tool: "propose_spec", input: { draft: next, note: "Switched to pieces and kept only Metro and TABAC." } };
+    }
+    const m = /top (\d+)/.exec(prompt);
+    if (m && draft.body?.component === "sankey") {
+      draft.body.otherBucket = { maxTargets: Number(m[1]) };
+      return { tool: "propose_spec", input: { draft } };
+    }
+    if (/bar/.test(prompt) && draft.body?.component === "sankey") {
+      const b = draft.body;
+      draft.body = { component: "bar", title: b.title, data: b.data, params: b.params, encode: { x: b.encode.source, y: b.encode.value, series: b.encode.target, stacked: true } };
+      return { tool: "propose_spec", input: { draft } };
+    }
+  }
+  if (/sankey|flow/.test(prompt)) {
+    const d = clone(sankeyDraft);
+    d.placement = { slot };
+    return { tool: "propose_spec", input: { draft: d, note: "“Sales” is the RON value from the glossary." } };
+  }
+  if (/expir/.test(prompt) && /draft|campaign|discount/.test(prompt)) return { tool: "propose_spec", input: { draft: clone(expiringDraft) } };
+  if (/expir|lots/.test(prompt)) return { tool: "propose_spec", input: { draft: lotsThisMonth(slot) } };
+  if (/key account|customer|client/.test(prompt)) return { tool: "propose_spec", input: { draft: salesBy("key_accounts", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
+  if (/product/.test(prompt)) return { tool: "propose_spec", input: { draft: salesBy("products", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
+  return {
+    tool: "ask",
+    input: { question: "What would you like to see? (This demo runs a scripted stand-in for the model.)", options: ["Sales flow as a Sankey", "Orders by key account", "Lots expiring this month"] },
+  };
+}

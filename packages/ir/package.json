@@ -1,0 +1,18 @@
+{
+  "name": "@bisque/ir",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Query IR, validator and in-memory executor",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@bisque/core": "workspace:*",
+    "@bisque/contract": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,207 @@
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { canWorkspace } from "@bisque/contract";
+import type { Row } from "@bisque/ir";
+import { describeDraft, evalArgs, localize, validateDraft, type Artifact, type Draft, type Spec } from "@bisque/spec";
+import { DEFAULT_RENDERERS, type RendererMap, type RendererProps } from "./renderers";
+import { missingContext, useDraftQuery, type QueryState } from "./run";
+import { useBisque } from "./provider";
+import { t } from "./i18n";
+
+class RenderBoundary extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError?.();
+  }
+  render() {
+    return this.state.failed ? <p className="bq-error">This view could not be drawn.</p> : this.props.children;
+  }
+}
+
+export function ParamControls({ spec, values, onChange }: { spec: Spec; values: Record<string, unknown>; onChange: (name: string, v: unknown) => void }) {
+  const { locale, manifest } = useBisque();
+  const controls = Object.entries(spec.params ?? {}).filter(([, p]) => !("bind" in p));
+  if (!controls.length) return null;
+  return (
+    <div className="bq-params">
+      {controls.map(([name, p]) => {
+        if ("bind" in p) return null;
+        const label = localize(p.label, locale, manifest.defaultLocale);
+        if (p.control === "slider")
+          return (
+            <label key={name}>
+              {label}{" "}
+              <input type="range" min={p.min} max={p.max} step={p.step ?? 1} value={Number(values[name])} onChange={(e) => onChange(name, Number(e.target.value))} />{" "}
+              <b>{String(values[name])}</b>
+            </label>
+          );
+        if (p.control === "select")
+          return (
+            <label key={name}>
+              {label}{" "}
+              <select value={String(values[name])} onChange={(e) => onChange(name, p.options.find((o) => String(o.value) === e.target.value)?.value)}>
+                {p.options.map((o) => <option key={String(o.value)} value={String(o.value)}>{localize(o.label, locale, manifest.defaultLocale)}</option>)}
+              </select>
+            </label>
+          );
+        return (
+          <label key={name}>
+            <input type="checkbox" checked={!!values[name]} onChange={(e) => onChange(name, e.target.checked)} /> {label}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+export type ArtifactBodyProps = {
+  draft: Draft;
+  /** null for a proposal preview: actions and navigation are off until Apply. */
+  artifactId: string | null;
+  context: Record<string, unknown>;
+  renderers?: RendererMap;
+  onQuery?: (q: QueryState) => void;
+  onRenderError?: () => void;
+};
+
+/** Runs a draft's query and draws it with the vetted renderer for its component. */
+export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, onRenderError }: ArtifactBodyProps) {
+  const { manifest, locale, palette, today, navigate, runIntent } = useBisque();
+  const [overrides, setOverrides] = useState<Record<string, unknown>>({});
+  const q = useDraftQuery(draft, context, overrides);
+  const onQueryRef = useRef(onQuery);
+  onQueryRef.current = onQuery;
+  useEffect(() => {
+    if (!q.loading) onQueryRef.current?.(q);
+  }, [q.loading, q.result, q.validation]);
+
+  const spec = draft.body;
+  const missing = missingContext(spec, context);
+  if (missing.length) return <p className="bq-muted bq-small">{t(locale, "waiting")}: {missing.map((k) => manifest.context[k]?.label ?? k).join(", ")}</p>;
+  if (!q.validation.ok) return null;
+  if (q.error) return <p className="bq-error">{q.error}</p>;
+  if (!q.result) return <p className="bq-muted bq-small">…</p>;
+
+  const live = artifactId !== null;
+  const title = localize(spec.title, locale, manifest.defaultLocale);
+  const scope = (row?: Row, inputs?: Record<string, unknown>) => ({ row, inputs, params: q.params, today });
+  const props: RendererProps = {
+    spec,
+    rows: q.result.rows,
+    columns: q.columns,
+    locale,
+    defaultLocale: manifest.defaultLocale,
+    palette,
+    onItemClick: live && spec.onClick ? (row) => void navigate(spec.onClick!.navigate, evalArgs(spec.onClick!.args, scope(row))) : undefined,
+    onEdit:
+      live && spec.component === "grid"
+        ? async (row, column, value) => {
+            const col = spec.encode.columns.find((c) => c.field === column);
+            if (!col?.edit) return false;
+            const call = { ...evalArgs(col.edit.args, scope(row)), [col.edit.value]: value };
+            const out = await runIntent({ artifactId, acts: draft.manifest.acts, intent: col.edit.intent, calls: [call], artifactTitle: title });
+            return out.ok;
+          }
+        : undefined,
+    onAction:
+      live && spec.component === "actionTable"
+        ? async (selected) => {
+            const a = spec.encode.action;
+            await runIntent({ artifactId, acts: draft.manifest.acts, intent: a.intent, calls: selected.map((s) => evalArgs(a.args, scope(s.row, s.inputs))), artifactTitle: title });
+          }
+        : undefined,
+  };
+  const R = { ...DEFAULT_RENDERERS, ...renderers }[spec.component] as (p: RendererProps) => ReactNode;
+  return (
+    <>
+      <ParamControls spec={spec} values={q.params} onChange={(n, v) => setOverrides((o) => ({ ...o, [n]: v }))} />
+      {q.result.rows.length === 0 ? (
+        <p className="bq-muted bq-small">{t(locale, "empty")}</p>
+      ) : (
+        <RenderBoundary key={spec.component} onError={onRenderError}>
+          <R {...props} />
+        </RenderBoundary>
+      )}
+      {q.result.truncated && <p className="bq-muted bq-small">Showing the first {q.result.rows.length} of {q.result.total} rows.</p>}
+    </>
+  );
+}
+
+/** A saved artifact on a host page: card, menu, footer text (Fig. 3). */
+export function ArtifactView({ artifact, context, renderers }: { artifact: Artifact; context: Record<string, unknown>; renderers?: RendererMap }) {
+  const b = useBisque();
+  const { manifest, locale } = b;
+  const me = b.identity();
+  const [menu, setMenu] = useState(false);
+  const [explain, setExplain] = useState(false);
+  const validation = useMemo(() => validateDraft(artifact.draft, manifest, { role: me.role }), [artifact.draft, manifest, me.role]);
+  const d = describeDraft(artifact.draft, manifest, { locale, context });
+  const mine = artifact.owner === me.user;
+  const broken = !validation.ok;
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [menu]);
+
+  const items: [string, () => void][] = [];
+  if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
+  items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
+  if (mine && canWorkspace(manifest, me.role))
+    items.push(artifact.visibility === "private" ? [t(locale, "shareTeam"), () => void b.setVisibility(artifact, "workspace")] : [t(locale, "makePrivate"), () => void b.setVisibility(artifact, "private")]);
+  if (mine && artifact.rev > 1) items.push([t(locale, "undo"), () => void b.revert(artifact)]);
+  if (!mine) items.push([t(locale, "hideForMe"), () => void b.hide(artifact)]);
+  if (mine)
+    items.push([t(locale, "remove"), async () => {
+      await b.remove(artifact);
+      b.toast(`${t(locale, "remove")}: ${d.title}`, async () => {
+        const cur = await b.store.get(artifact.id);
+        if (cur) await b.store.saveRevision({ ...cur, status: "live" }, cur.rev);
+        b.refresh();
+      });
+    }]);
+
+  return (
+    <section className={`bq-card${broken ? " bq-warn" : ""}`} data-bisque-artifact={artifact.id}>
+      <div className="bq-card-head">
+        <h3 className="bq-card-title" title={d.title}>{d.title}</h3>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
+          {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}
+          <div className="bq-menu">
+            <button className="bq-link" aria-label="Artifact menu" aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); }}>⋯</button>
+            {menu && (
+              <div className="bq-menu-list" role="menu">
+                {items.map(([label, f]) => <button key={label} role="menuitem" onClick={() => { setMenu(false); f(); }}>{label}</button>)}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      {broken ? (
+        <div className="bq-small">
+          <p>The app changed since this was made, so it no longer passes the app's checks:</p>
+          <ul>{validation.problems.slice(0, 4).map((p, i) => <li key={i}>{p.message}</li>)}</ul>
+          {b.conductor && mine && (
+            <button className="bq-btn" onClick={() => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: "Fix this so it works with the app again." })}>
+              {t(locale, "edit")}
+            </button>
+          )}
+        </div>
+      ) : (
+        <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} />
+      )}
+      {explain && (
+        <div className="bq-card-foot">
+          {d.lines.map((l, i) => <p key={i} style={{ margin: "2px 0" }}>{l}</p>)}
+          <p style={{ margin: "2px 0" }}>{t(locale, "reads")}: {d.reads.join(", ")} · {t(locale, "changes")}: {d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</p>
+          <p style={{ margin: "2px 0" }}>{t(locale, "runs")}</p>
+        </div>
+      )}
+    </section>
+  );
+}

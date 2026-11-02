@@ -1,0 +1,25 @@
+{
+  "name": "@bisque/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "bisque init, introspect, review, check, push",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "bisque": "./src/bin.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@bisque/core": "workspace:*",
+    "@bisque/contract": "workspace:*",
+    "@bisque/spec": "workspace:*",
+    "jiti": "^2.7.0"
+  },
+  "devDependencies": {
+    "@bisque/conductor": "workspace:*"
+  }
+}

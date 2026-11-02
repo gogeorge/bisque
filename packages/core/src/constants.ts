@@ -1,0 +1,39 @@
+/**
+ * Every place the product name, package scope, CLI binary or a domain appears
+ * reads it from here (decision D5: "Bisque" is a working name pending
+ * trademark clearance, so a rename must stay mechanical). Domains use the
+ * reserved `.example` TLD until real ones are registered.
+ */
+export const PRODUCT = {
+  name: "Bisque",
+  slug: "bisque",
+  scope: "@bisque",
+  cli: "bisque",
+  envPrefix: "BISQUE_",
+  cloudDomain: "bisque.example",
+  /** Each host gets `<host>.run.bisque.example` as its sandbox runtime origin (L3, after v1). */
+  runtimeDomainSuffix: "run.bisque.example",
+  conductorUrl: "https://api.bisque.example",
+  configFile: "bisque.config.ts",
+  reviewFile: "bisque.review.json",
+  lockFile: ".bisque/contract.lock.json",
+  artifactsTable: "bisque_artifacts",
+  usageTable: "bisque_usage",
+} as const;
+
+export const ENV = {
+  publishableKey: `${PRODUCT.envPrefix}PUBLISHABLE_KEY`,
+  secretKey: `${PRODUCT.envPrefix}SECRET_KEY`,
+  conductorUrl: `${PRODUCT.envPrefix}CONDUCTOR_URL`,
+  model: `${PRODUCT.envPrefix}MODEL`,
+} as const;
+
+/** Version of the artifact body format. Independent of SDK semver (§7.6). */
+export const ARTIFACT_FORMAT_VERSION = 1;
+
+/** Hard ceiling on rows any query may return, whatever a resource's cap says. */
+export const MAX_ROWS = 5_000;
+
+export function runtimeOrigin(hostSlug: string): string {
+  return `https://${hostSlug}.${PRODUCT.runtimeDomainSuffix}`;
+}

@@ -1,0 +1,41 @@
+import { appendFile, mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
+import type { CallType, ModelUsage } from "./model";
+
+/**
+ * Usage events (decision D4: no billing code in v1, log tokens per tenant
+ * and call type). Ceiling hits are logged too, as the raw material for
+ * demand analytics (Flow D). Neither carries the user's prompt.
+ */
+export type UsageEvent =
+  | {
+      kind: "model_call";
+      at: string;
+      app: string;
+      tenant: string;
+      callType: CallType;
+      model: string;
+      latencyMs: number;
+      outcome: "proposal" | "ask" | "answer" | "limit" | "invalid" | "error";
+    } & ModelUsage
+  | { kind: "ceiling"; at: string; app: string; tenant: string; capability: string };
+
+export interface UsageSink {
+  record(e: UsageEvent): void | Promise<void>;
+}
+
+export function memoryUsage(): UsageSink & { events: UsageEvent[] } {
+  const events: UsageEvent[] = [];
+  return { events, record: (e) => void events.push(e) };
+}
+
+export function jsonlUsage(path: string): UsageSink {
+  let ready: Promise<unknown> | null = null;
+  return {
+    async record(e) {
+      ready ??= mkdir(dirname(path), { recursive: true });
+      await ready;
+      await appendFile(path, `${JSON.stringify(e)}\n`);
+    },
+  };
+}
