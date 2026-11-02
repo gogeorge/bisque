@@ -8,7 +8,7 @@ Contract-bounded, end-user generative customization for embedded web apps. This 
 
 ```bash
 npx -y pnpm@10.34.9 install
-npx -y pnpm@10.34.9 test        # 79 tests across 9 projects
+npx -y pnpm@10.34.9 test        # 110 tests across 9 projects
 npx -y pnpm@10.34.9 demo        # 4caster-shaped demo on http://localhost:5173
 ```
 
@@ -24,24 +24,40 @@ To try it:
   - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
 - **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative.
 
+## Using it from another repository
+
+The packages export TypeScript source inside this monorepo. For a host
+outside it:
+
+```bash
+npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in out/
+```
+
+`publishConfig` points each package's exports at `dist/` and `pnpm pack`
+rewrites `workspace:*` to real versions, so the tarballs install with plain
+npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.1.0.tgz"`). Add
+`overrides` for the `@bisque/*` names so npm never asks a registry for that
+scope. Canon does exactly this; see `docs/bisque-integration.md` in that
+repository for the whole account.
+
 ## Layout
 
 | Package | What it holds |
 |---|---|
 | `packages/core` | constants (D5), errors, HS256 session tokens, hashing, count buckets |
 | `packages/contract` | `defineBisque`, `ref`, `derived`, manifest + hash, semver diff with `renamedFrom`, the model's reference text |
-| `packages/ir` | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution |
-| `packages/spec` | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol |
-| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) |
-| `packages/react` | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer and proposal card, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1) |
-| `packages/next` | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers |
+| `packages/ir` | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution, `serveQuery`/`serveDistinct` for hosts whose data lives on their server |
+| `packages/spec` | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol, theme-token validation and describer, templates (specs shared across tenants) |
+| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `propose_theme`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; pluggable `ProposalStore`; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
+| `packages/react` | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer with spec and theme proposal cards, `ThemeControls`, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1), `remoteExecutor` |
+| `packages/next` | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers; `@bisque/next/conductor`: `conductorRoute()` mounts the conductor as route handlers |
 | `packages/cli` | `bisque init [--agent]`, `introspect --from supabase`, `review [--sign]`, `check`, `push` |
 | `packages/agent-kit` | `agents.md` + `SKILL.md`: the coding-agent playbook that stops at the review sheet |
 | `eval` | canary seeding, traffic recorder, headless corpus runner, H3 CI test, latency/token report |
 | `examples/4caster-fixture` | Listing 1 adapted to 4caster's types, a seeded store, the host's write functions, reference drafts, the scripted stand-in |
 | `examples/demo` | the Vite demo above |
 
-The real 4caster integration belongs on a branch of the 4caster repository (C.4). Nothing in `../4caster` or `../curia` was modified.
+The real 4caster integration belongs on a branch of the 4caster repository (C.4). Canon (`../curia`) is integrated on its `bisque-integration` branch: its plugin sandbox, marketplace and conductor were replaced by Bisque views, a template gallery and theme proposals.
 
 ## CLI
 
@@ -102,6 +118,6 @@ The validator rejects `schedule`, `channel`, `cron` and `notify` (D3). No Vendo 
 ## Open questions for George (C.8)
 
 1. Access to the 4caster repository and a non-production Supabase project for the integration branch.
-2. Whether Canon (`curia`) code can be extracted for the L3 bridge and manifest gate.
+2. Whether Canon (`curia`) code can be extracted for the L3 bridge and manifest gate. (Canon now runs on Bisque L1; its old sandbox code is in its git history if L3 wants it.)
 3. Model and provider for the conductor. The default is `claude-opus-5-5` with server-side fallbacks, behind the `ModelProvider` seam. `BISQUE_MODEL` overrides it.
 4. Who signs the 4caster review sheet.
