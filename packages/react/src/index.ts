@@ -7,7 +7,7 @@ export { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOu
 export { memoryArtifactStore, localStorageArtifactStore, supabaseArtifactStore, RevisionConflict, type ArtifactStore } from "./store";
 export { httpConductorClient, type ConductorClient, type HttpConductorOptions } from "./client";
 export { paramValues, missingContext, useDraftQuery, type QueryState } from "./run";
-export { themeVars, DEFAULT_PALETTE, safePalette } from "./theme";
+export { themeVars, chromeVars, DEFAULT_PALETTE, safePalette, type ChromeTheme } from "./theme";
 export { formatCell, inferFormat, compact, type Fmt } from "./format";
 export { t } from "./i18n";
 export { ThemeControls, ThemeSwatches } from "./theme-controls";

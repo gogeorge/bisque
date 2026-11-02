@@ -6,7 +6,7 @@ import type { Artifact, Draft } from "@bisque/spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
-import { safePalette, themeVars } from "./theme";
+import { chromeVars, safePalette, themeVars, type ChromeTheme } from "./theme";
 import { canWorkspace } from "@bisque/contract";
 import { mergeTheme } from "@bisque/spec";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
@@ -29,6 +29,13 @@ export type BisqueProviderProps = {
   identity: Identity | (() => Identity);
   /** Current values of the contract's theme tokens. */
   theme?: Record<string, string>;
+  /**
+   * Colours for Bisque's own chrome. When given, `theme` is used only as the
+   * current token values and never becomes CSS; pass `{}` to let the chrome
+   * inherit `--bq-*` variables from the host's stylesheet. When absent,
+   * `theme` values are applied as `--bq-<token>` (the v1 behaviour).
+   */
+  chrome?: ChromeTheme;
   /**
    * Turns on theme proposals ("use our company colours"): the host persists
    * the full token set and returns, or returns `{ ok: false, message }` when
@@ -233,7 +240,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
   return (
     <BisqueContext.Provider value={ctx}>
       <style>{STYLES}</style>
-      <div className="bq-root" style={themeVars(manifest, p.theme)}>
+      <div className="bq-root" style={p.chrome ? chromeVars(p.chrome) : themeVars(manifest, p.theme)}>
         {p.children}
         {composer && <Composer target={composer} onClose={() => setComposer(null)} />}
         {confirmReq && (

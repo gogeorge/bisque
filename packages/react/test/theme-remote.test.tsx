@@ -103,3 +103,18 @@ describe("remoteExecutor", () => {
     await expect(ex.run(ir, { manifest })).resolves.toMatchObject({ total: 0 });
   });
 });
+
+describe("chrome vs theme tokens", () => {
+  it("keeps the host's theme tokens out of the chrome's CSS when chrome is given", async () => {
+    const { chromeVars, themeVars } = await import("../src");
+    expect(themeVars(manifest, { ink: "#112233" })).toEqual({ "--bq-ink": "#112233" });
+    expect(chromeVars({ ink: "#112233", radius: "url(x)", font: "mono" })).toEqual({ "--bq-ink": "#112233", "--bq-font": expect.stringContaining("monospace") });
+    const store = seedStore({ today: DEMO_TODAY });
+    const { container } = render(
+      <BisqueProvider config={contract} executor={memoryExecutor(() => store, derivedResources)} store={memoryArtifactStore()} identity={{ tenant: "t", user: "u", role: "admin", locale: "en" }} theme={{ ink: "#112233" }} chrome={{}}>
+        <span />
+      </BisqueProvider>,
+    );
+    expect((container.querySelector(".bq-root") as HTMLElement).getAttribute("style") ?? "").not.toContain("--bq-ink");
+  });
+});

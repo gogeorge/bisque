@@ -1,5 +1,5 @@
 import type { ContractManifest } from "@bisque/contract";
-import { THEME_COLOR, themeValueOk } from "@bisque/spec";
+import { THEME_COLOR, THEME_LENGTH, themeValueOk } from "@bisque/spec";
 
 /**
  * Theme tokens (Θ): names to typed values, never CSS text (P6, Invariant 7).
@@ -12,6 +12,21 @@ export function themeVars(m: ContractManifest, values: Record<string, string> | 
     if (!themeValueOk(m, name, v)) continue;
     out[`--bq-${name.replace(/[^a-z0-9-]/gi, "")}`] = name === "font" ? FONT_STACKS[v] ?? FONT_STACKS.sans : v;
   }
+  return out;
+}
+
+/**
+ * Variables for Bisque's own chrome (cards, composer, dialogs), separate
+ * from the contract's theme tokens, which are the host's and may use the
+ * same names for other things. Same rule: typed values or nothing.
+ */
+export type ChromeTheme = { accent?: string; surface?: string; ink?: string; radius?: string; font?: "sans" | "mono" | "serif" };
+
+export function chromeVars(c: ChromeTheme): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of ["accent", "surface", "ink"] as const) if (c[k] && THEME_COLOR.test(c[k]!)) out[`--bq-${k}`] = c[k]!;
+  if (c.radius && THEME_LENGTH.test(c.radius)) out["--bq-radius"] = c.radius;
+  if (c.font && FONT_STACKS[c.font]) out["--bq-font"] = FONT_STACKS[c.font];
   return out;
 }
 
