@@ -55,6 +55,15 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     for (const [id, s] of Object.entries(m.slots).sort(([a], [b]) => a.localeCompare(b)))
       lines.push(`slot ${id}: accepts ${s.accepts.join("|")}, ${s.size}${s.context.length ? `, context: ${s.context.join(", ")}` : ""}${s.label ? ` (${s.label})` : ""}`);
   }
+  if (Object.keys(m.theme ?? {}).length) {
+    lines.push("");
+    for (const [n, t] of Object.entries(m.theme).sort(([a], [b]) => a.localeCompare(b))) {
+      const meta = m.themeMeta?.[n];
+      const type = Array.isArray(t) ? `enum(${t.join("|")})` : t === "color" ? "color (#rrggbb)" : "length (e.g. 8px)";
+      const notes = [meta?.label, meta?.describe].filter(Boolean).join("; ");
+      lines.push(`theme ${n}: ${type}${notes ? ` (${notes})` : ""}`);
+    }
+  }
   if (Object.keys(m.components).length) {
     lines.push("");
     for (const [n, c] of Object.entries(m.components).sort(([a], [b]) => a.localeCompare(b)))

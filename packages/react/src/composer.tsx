@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchResolution } from "@bisque/ir";
 import { pickMatch } from "@bisque/ir";
 import {
-  adjustables, applyAdjustment, describeDraft, diffDrafts, localize, renderDiagnostics, validateDraft,
+  adjustables, applyAdjustment, describeDraft, describeTheme, diffDrafts, localize, mergeTheme, renderDiagnostics, validateDraft, validateThemeTokens,
   type Draft, type ProposeRequest, type ProposeResponse,
 } from "@bisque/spec";
+import { ThemeControls, ThemeSwatches } from "./theme-controls";
 import { ArtifactBody } from "./artifact-view";
 import type { ComposerTarget } from "./provider";
 import { useBisque } from "./provider";
@@ -17,7 +18,10 @@ type Turn =
   | { kind: "error"; text: string; problems?: { path: string; message: string }[] }
   | { kind: "ask"; question: string; options: string[] }
   | { kind: "limit"; message: string; nearest?: string }
-  | { kind: "proposal"; key: number; proposalId: string; draft: Draft; base?: Draft; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean; diagnosed: boolean };
+  | { kind: "proposal"; key: number; proposalId: string; draft: Draft; base?: Draft; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean; diagnosed: boolean }
+  | { kind: "theme"; key: number; tokens: Record<string, string>; base: Record<string, string>; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean };
+
+type ThemeTurn = Extract<Turn, { kind: "theme" }>;
 
 let keySeq = 0;
 
@@ -54,6 +58,12 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const update = (key: number, f: (p: Extract<Turn, { kind: "proposal" }>) => Extract<Turn, { kind: "proposal" }>) =>
     setTurns((ts) => ts.map((x) => (x.kind === "proposal" && x.key === key ? f(x) : x)));
+  const updateTheme = (key: number, f: (p: ThemeTurn) => ThemeTurn) =>
+    setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.key === key ? f(x) : x)));
+
+  // A theme preview never outlives the composer.
+  const preview = b.previewTheme;
+  useEffect(() => () => preview(null), [preview]);
 
   /** Host-side checks every proposal passes before the user sees it (P2). */
   const accept = useCallback((r: ProposeResponse, base: Draft | undefined): Turn => {
@@ -62,6 +72,13 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       if (!v.ok || !v.draft) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
       history.current.push({ role: "assistant", text: `Proposed: ${localize(v.draft.body.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
       return { kind: "proposal", key: ++keySeq, proposalId: r.proposalId, draft: v.draft, base, status: "open", repaired: r.repaired, note: r.note, adjusted: false, diagnosed: false };
+    }
+    if (r.type === "theme") {
+      // Host validation again (P2): the conductor's check is not the authority.
+      const v = validateThemeTokens(r.tokens, manifest, { role: b.identity().role });
+      if (!v.ok || !b.canTheme) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+      history.current.push({ role: "assistant", text: `Proposed theme: ${Object.entries(v.tokens).map(([k, x]) => `${k}=${x}`).join(", ")}${r.note ? `. ${r.note}` : ""}` });
+      return { kind: "theme", key: ++keySeq, tokens: v.tokens, base: { ...b.theme }, status: "open", repaired: r.repaired, note: r.note, adjusted: false };
     }
     if (r.type === "ask") {
       history.current.push({ role: "assistant", text: r.question });
@@ -99,11 +116,13 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       history: history.current.slice(-20),
       current,
       sharedValues: Object.keys(shared).length ? shared : undefined,
+      theme: b.canTheme ? b.theme : undefined,
     };
     history.current.push({ role: "user", text: p });
     try {
       const r = await b.conductor.propose(req);
-      if (r.type === "proposal" && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
+      if ((r.type === "proposal" || r.type === "theme") && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
+      if (r.type === "theme") setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.status === "open" ? { ...x, status: "discarded" } : x)));
       setTurns((ts) => [...ts, accept(r, current)]);
     } catch (e) {
       setTurns((ts) => [...ts, { kind: "error", text: e instanceof Error ? e.message : String(e) }]);
@@ -152,6 +171,19 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     }
   };
 
+  const applyTheme = async (p: ThemeTurn) => {
+    const next = mergeTheme(p.base, p.tokens, manifest);
+    const r = await b.applyTheme(next);
+    if (r && "ok" in r && !r.ok) {
+      setTurns((ts) => [...ts, { kind: "error", text: r.message }]);
+      return;
+    }
+    updateTheme(p.key, (x) => ({ ...x, status: "applied" }));
+    b.previewTheme(null);
+    const before = p.base;
+    b.toast(t(locale, "themeApplied"), async () => void (await b.applyTheme(before)));
+  };
+
   const heading = target.artifact
     ? localize(target.artifact.draft.body.title, locale, manifest.defaultLocale)
     : slot?.label ? `${t(locale, "composerTitle")} · ${slot.label}` : t(locale, "composerTitle");
@@ -193,6 +225,14 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
                   <p style={{ margin: "0 0 6px" }}><b>{t(locale, "notAvailable")}.</b> {x.message}</p>
                   {x.nearest && <button className="bq-chip" onClick={() => send(x.nearest!)}>{t(locale, "nearest")}: {x.nearest}</button>}
                 </div>
+              );
+            case "theme":
+              return (
+                <ThemeCard key={`th${x.key}`} p={x}
+                  onApply={() => applyTheme(x)}
+                  onDiscard={() => { updateTheme(x.key, (y) => ({ ...y, status: "discarded" })); b.previewTheme(null); }}
+                  onChange={(tokens) => updateTheme(x.key, (y) => ({ ...y, tokens, adjusted: true }))}
+                />
               );
             case "proposal":
               return (
@@ -303,3 +343,41 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
   );
 }
 
+
+function ThemeCard({ p, onApply, onDiscard, onChange }: { p: ThemeTurn; onApply: () => void; onDiscard: () => void; onChange: (tokens: Record<string, string>) => void }) {
+  const b = useBisque();
+  const { manifest, locale } = b;
+  const [adjusting, setAdjusting] = useState(false);
+  const open = p.status === "open";
+  const merged = useMemo(() => mergeTheme(p.base, p.tokens, manifest), [p.base, p.tokens, manifest]);
+  const lines = useMemo(() => describeTheme(p.base, merged, manifest), [p.base, merged, manifest]);
+  const valid = validateThemeTokens(p.tokens, manifest, { role: b.identity().role }).ok;
+  const preview = b.previewTheme;
+  useEffect(() => {
+    if (open) preview(merged);
+  }, [open, merged, preview]);
+  return (
+    <div className={`bq-proposal${open ? "" : " bq-discarded"}`} data-bisque-theme-proposal="">
+      <div className="bq-proposal-head">
+        <b>{t(locale, "themeTitle")}</b>
+        <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired || p.adjusted ? t(locale, "adjusted") : open ? t(locale, "previewing") : ""}</span>
+      </div>
+      <div className="bq-proposal-body">
+        <ul className="bq-diff">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+        <ThemeSwatches tokens={merged} />
+        {p.note && <p className="bq-muted">{p.note}</p>}
+        <dl className="bq-meta">
+          <dt>{t(locale, "changes")}</dt><dd>{t(locale, "themeScope")}</dd>
+        </dl>
+        {open && adjusting && <ThemeControls values={merged} onChange={(k, v) => onChange({ ...p.tokens, [k]: v })} />}
+        {open && (
+          <div className="bq-actions" style={{ marginTop: 4 }}>
+            <button className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
+            <button className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
+            <button className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

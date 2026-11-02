@@ -6,9 +6,9 @@ import { Conductor, ConductorError, type ConductorOptions } from "./conductor";
  * HTTP surface of the conductor. A separate service, never inside the host's
  * process, so the custody boundary is real and testable (Appendix C.4).
  */
-export function createConductorApp(opts: ConductorOptions & { conductor?: Conductor }) {
+export function createConductorApp(opts: ConductorOptions & { conductor?: Conductor; /** e.g. "/api/bisque" when mounted in a host route. */ basePath?: string }) {
   const conductor = opts.conductor ?? new Conductor(opts);
-  const app = new Hono();
+  const app = opts.basePath ? new Hono().basePath(opts.basePath.replace(/\/$/, "")) : new Hono();
 
   app.use(
     "/v1/*",

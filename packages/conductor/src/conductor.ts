@@ -1,11 +1,12 @@
-import { formatProblems, verifyToken, type TokenClaims } from "@bisque/core";
+import { formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
 import {
-  DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateDraft,
-  type DiagnosticsResponse, type Draft, type ProposeResponse,
+  DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateDraft, validateThemeTokens,
+  type DiagnosticsResponse, type ProposeResponse,
 } from "@bisque/spec";
-import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest } from "./model";
+import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
 import { systemBlocks, TOOLS } from "./prompt";
+import { memoryProposalStore, type ProposalStore } from "./proposals";
 import type { ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
 
@@ -13,6 +14,13 @@ export type ConductorOptions = {
   registry: ContractRegistry;
   model: ModelProvider;
   usage?: UsageSink;
+  /** Where open proposals wait for diagnostics. In memory by default; use a shared store on serverless hosts. */
+  proposals?: ProposalStore;
+  /**
+   * Called before every user-initiated model call (not repairs). Return a
+   * message to refuse it, e.g. a plan without the feature or a daily cap.
+   */
+  admit?: (claims: TokenClaims, callType: CallType) => Promise<string | null> | string | null;
   maxTokens?: number;
   effort?: Partial<Record<CallType, Effort>>;
   /** How long a proposal stays open for its diagnostics repair. */
@@ -21,24 +29,17 @@ export type ConductorOptions = {
 };
 
 export class ConductorError extends Error {
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 422, message: string, readonly problems?: { path: string; message: string }[]) {
+  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 422 | 429, message: string, readonly problems?: { path: string; message: string }[]) {
     super(message);
   }
 }
 
-type OpenProposal = {
-  claims: TokenClaims;
-  manifest: ContractManifest;
-  system: ModelRequest["system"];
-  messages: ModelMessage[];
-  toolUseId: string;
-  draft: Draft;
-  repairsLeft: number;
-  expires: number;
-};
-
 let seq = 0;
-const proposalId = () => `p_${Date.now().toString(36)}${(++seq).toString(36)}`;
+const proposalId = () => `p_${Date.now().toString(36)}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+type Outcome = "proposal" | "theme" | "ask" | "answer" | "limit" | "invalid" | "error";
+
+type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"] };
 
 /**
  * The conductor (Fig. 3). Propose-only: it has no tool that writes host data
@@ -47,8 +48,8 @@ const proposalId = () => `p_${Date.now().toString(36)}${(++seq).toString(36)}`;
  * the result for the host to re-validate and preview.
  */
 export class Conductor {
-  private readonly open = new Map<string, OpenProposal>();
-  private readonly o: Required<Omit<ConductorOptions, "usage" | "effort">> & Pick<ConductorOptions, "usage"> & { effort: Record<CallType, Effort> };
+  private readonly o: Required<Omit<ConductorOptions, "usage" | "effort" | "proposals" | "admit">> &
+    Pick<ConductorOptions, "usage" | "admit"> & { effort: Record<CallType, Effort>; proposals: ProposalStore };
 
   constructor(opts: ConductorOptions) {
     this.o = {
@@ -56,6 +57,7 @@ export class Conductor {
       proposalTtlMs: 30 * 60_000,
       now: Date.now,
       ...opts,
+      proposals: opts.proposals ?? memoryProposalStore(),
       effort: { spec: "medium", refine: "low", repair: "medium", ...opts.effort },
     };
   }
@@ -96,38 +98,56 @@ export class Conductor {
     const m = stored.manifest;
 
     // Custody guard, defence in depth behind the provider (P1): only declared
-    // context keys, only host-shared fields, nothing else from the page.
+    // context keys, only host-shared fields, only declared theme tokens,
+    // nothing else from the page.
     for (const k of Object.keys(req.context.values)) if (!m.context[k]) throw new ConductorError(400, `context "${k}" is not declared by the contract`);
     const shareable = new Set(sharedFieldKeys(m));
     for (const k of Object.keys(req.sharedValues ?? {})) if (!shareable.has(k)) throw new ConductorError(400, `${k} is not a shared field`);
+    for (const k of Object.keys(req.theme ?? {})) if (!m.theme?.[k]) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
     if (req.context.slot && !m.slots[req.context.slot]) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
+
+    const callType: CallType = req.current ? "refine" : "spec";
+    const refused = await this.o.admit?.(claims, callType);
+    if (refused) return { type: "error", message: refused };
 
     const system = systemBlocks(m, req.sharedValues);
     const messages: ModelMessage[] = [];
     for (const h of req.history) messages.push({ role: h.role, content: [{ type: "text", text: h.text }] });
     if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: [{ type: "text", text: "(earlier conversation)" }] });
     const turn = [
-      `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, ...req.context.values })}`,
+      `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, role: claims.role, ...req.context.values })}`,
+      req.theme ? `Current theme: ${JSON.stringify(req.theme)}` : "",
       req.current ? `Current draft (revise this):\n${JSON.stringify(req.current)}` : "",
       `User: ${req.prompt}`,
     ].filter(Boolean).join("\n\n");
     messages.push({ role: "user", content: [{ type: "text", text: turn }] });
-    const callType: CallType = req.current ? "refine" : "spec";
-    return this.turn(claims, m, system, messages, callType, 1);
+    return this.turn({ claims, m, hash: stored.hash, system }, messages, callType, 1);
   }
 
-  private async call(claims: TokenClaims, system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
+  private async call(system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
     const t0 = this.o.now();
     const res = await this.o.model.complete({ system, messages, tools: TOOLS, effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
     return { res, latencyMs: this.o.now() - t0 };
   }
 
-  private async log(claims: TokenClaims, callType: CallType, res: { usage: { input: number; output: number; cacheRead: number; cacheWrite: number }; model: string }, latencyMs: number, outcome: "proposal" | "ask" | "answer" | "limit" | "invalid" | "error") {
-    await this.o.usage?.record({ kind: "model_call", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, callType, model: res.model, latencyMs, outcome, ...res.usage });
+  private async log(claims: TokenClaims, callType: CallType, res: ModelResponse, latencyMs: number, outcome: Outcome) {
+    await this.o.usage?.record({
+      kind: "model_call", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, callType, model: res.model,
+      ...(res.provider ? { provider: res.provider } : {}), latencyMs, outcome, ...res.usage,
+    });
   }
 
-  private async turn(claims: TokenClaims, m: ContractManifest, system: ModelRequest["system"], messages: ModelMessage[], callType: CallType, repairsLeft: number): Promise<ProposeResponse> {
-    const { res, latencyMs } = await this.call(claims, system, messages, callType);
+  /** One repair turn: the host's problems go back to the model as the tool's error result. */
+  private async repair(c: TurnCtx, history: ModelMessage[], toolId: string, tool: string, problems: Problem[], repairsLeft: number): Promise<ProposeResponse> {
+    if (repairsLeft <= 0) return { type: "error", message: "The proposal did not pass validation.", problems: problems.map(({ path, message }) => ({ path, message })) };
+    history.push({ role: "user", content: [{ type: "tool_result", tool_use_id: toolId, is_error: true, content: `The host rejected this proposal:\n${formatProblems(problems)}\nFix these problems and call ${tool} again with the complete proposal, or use explain_limit if it cannot be done.` }] });
+    const repaired = await this.turn(c, history, "repair", repairsLeft - 1);
+    return repaired.type === "proposal" || repaired.type === "theme" ? { ...repaired, repaired: true } : repaired;
+  }
+
+  private async turn(c: TurnCtx, messages: ModelMessage[], callType: CallType, repairsLeft: number): Promise<ProposeResponse> {
+    const { claims, m } = c;
+    const { res, latencyMs } = await this.call(c.system, messages, callType);
     if (res.stopReason === "refusal") {
       await this.log(claims, callType, res, latencyMs, "error");
       return { type: "error", message: "The assistant declined this request." };
@@ -139,34 +159,47 @@ export class Conductor {
       return text ? { type: "answer", text } : { type: "error", message: "No proposal came back. Try rephrasing." };
     }
     const input = (tool.input ?? {}) as Record<string, unknown>;
-    if (tool.name === "ask") {
-      await this.log(claims, callType, res, latencyMs, "ask");
-      return { type: "ask", question: String(input.question ?? ""), options: Array.isArray(input.options) ? input.options.map(String).slice(0, 4) : [] };
-    }
-    if (tool.name === "explain_limit") {
-      await this.log(claims, callType, res, latencyMs, "limit");
-      const capability = String(input.capability ?? "unspecified").slice(0, 80);
-      await this.o.usage?.record({ kind: "ceiling", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, capability });
-      return { type: "limit", message: String(input.message ?? ""), capability, nearest: input.nearest ? String(input.nearest) : undefined };
-    }
-    if (tool.name !== "propose_spec") {
-      await this.log(claims, callType, res, latencyMs, "error");
-      return { type: "error", message: `unknown tool ${tool.name}` };
-    }
-    const v = validateDraft(input.draft, m, { role: claims.role });
+    const note = typeof input.note === "string" ? input.note.slice(0, 300) : undefined;
     const history: ModelMessage[] = [...messages, { role: "assistant", content: res.content }];
-    if (!v.ok || !v.draft) {
-      await this.log(claims, callType, res, latencyMs, "invalid");
-      if (repairsLeft <= 0) return { type: "error", message: "The proposal did not pass validation.", problems: v.problems.map(({ path, message }) => ({ path, message })) };
-      history.push({ role: "user", content: [{ type: "tool_result", tool_use_id: tool.id, is_error: true, content: `The host rejected this draft:\n${formatProblems(v.problems)}\nFix these problems and call propose_spec again with the complete draft.` }] });
-      const repaired = await this.turn(claims, m, system, history, "repair", repairsLeft - 1);
-      return repaired.type === "proposal" ? { ...repaired, repaired: true } : repaired;
+    switch (tool.name) {
+      case "ask":
+        await this.log(claims, callType, res, latencyMs, "ask");
+        return { type: "ask", question: String(input.question ?? ""), options: Array.isArray(input.options) ? input.options.map(String).slice(0, 4) : [] };
+      case "explain_limit": {
+        await this.log(claims, callType, res, latencyMs, "limit");
+        const capability = String(input.capability ?? "unspecified").slice(0, 80);
+        await this.o.usage?.record({ kind: "ceiling", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, capability });
+        return { type: "limit", message: String(input.message ?? ""), capability, nearest: input.nearest ? String(input.nearest) : undefined };
+      }
+      case "propose_theme": {
+        const v = validateThemeTokens(input.tokens, m, { role: claims.role });
+        if (!v.ok) {
+          await this.log(claims, callType, res, latencyMs, "invalid");
+          return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
+        }
+        await this.log(claims, callType, res, latencyMs, "theme");
+        // Nothing to diagnose for a theme: the host previews it on its own chrome.
+        return { type: "theme", proposalId: proposalId(), tokens: v.tokens, repaired: false, note };
+      }
+      case "propose_spec": {
+        const v = validateDraft(input.draft, m, { role: claims.role });
+        if (!v.ok || !v.draft) {
+          await this.log(claims, callType, res, latencyMs, "invalid");
+          return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
+        }
+        await this.log(claims, callType, res, latencyMs, "proposal");
+        const id = proposalId();
+        await this.o.proposals.gc?.(this.o.now());
+        await this.o.proposals.set(id, {
+          claims, contract: { app: m.app, hash: c.hash }, system: c.system, messages: history, toolUseId: tool.id, draft: v.draft, repairsLeft,
+          expires: this.o.now() + this.o.proposalTtlMs,
+        });
+        return { type: "proposal", proposalId: id, draft: v.draft, repaired: false, note };
+      }
+      default:
+        await this.log(claims, callType, res, latencyMs, "error");
+        return { type: "error", message: `unknown tool ${tool.name}` };
     }
-    await this.log(claims, callType, res, latencyMs, "proposal");
-    const id = proposalId();
-    this.gc();
-    this.open.set(id, { claims, manifest: m, system, messages: history, toolUseId: tool.id, draft: v.draft, repairsLeft, expires: this.o.now() + this.o.proposalTtlMs });
-    return { type: "proposal", proposalId: id, draft: v.draft, repaired: false, note: typeof input.note === "string" ? input.note.slice(0, 300) : undefined };
   }
 
   /**
@@ -174,7 +207,7 @@ export class Conductor {
    * conductor rejects anything else. May spend the proposal's one repair turn.
    */
   async diagnostics(claims: TokenClaims, id: string, body: unknown): Promise<DiagnosticsResponse> {
-    const p = this.open.get(id);
+    const p = await this.o.proposals.get(id);
     if (!p || p.expires < this.o.now()) throw new ConductorError(404, "unknown or expired proposal");
     if (p.claims.tenant !== claims.tenant || p.claims.sub !== claims.sub) throw new ConductorError(403, "not your proposal");
     const parsed = DiagnosticsSchema.safeParse(body);
@@ -186,20 +219,17 @@ export class Conductor {
     const reason = repairReason(d);
     if (!reason) return { type: "ok" };
     if (p.repairsLeft <= 0) return { type: "ok", note: "repair budget used" };
-    this.open.delete(id);
+    const stored = await this.o.registry.get(p.contract.app, p.contract.hash);
+    if (!stored) return { type: "ok", note: "contract no longer available" };
+    await this.o.proposals.delete(id);
     const messages: ModelMessage[] = [
       ...p.messages,
       { role: "user", content: [{ type: "tool_result", tool_use_id: p.toolUseId, is_error: true, content: `The preview rendered, but: ${reason}. Shape seen: ${JSON.stringify({ rows: d.rows, distinct: d.distinct, nullShare: d.nullShare, renderErrors: d.renderErrors })}. Propose a corrected complete draft, or ask the user if you cannot tell what they meant.` }] },
     ];
-    const r = await this.turn(claims, p.manifest, p.system, messages, "repair", 0);
+    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system }, messages, "repair", 0);
     if (r.type === "proposal") return { ...r, repaired: true };
     if (r.type === "error") return r;
     return { type: "ok", note: r.type === "answer" ? r.text : undefined };
-  }
-
-  private gc() {
-    const now = this.o.now();
-    for (const [k, v] of this.open) if (v.expires < now) this.open.delete(k);
   }
 }
 

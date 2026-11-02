@@ -105,7 +105,7 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       current = v.ok ? v.draft : current;
       history.push({ role: "assistant", text: `Proposed ${res.component}` });
     } else {
-      res.message = r.type === "ask" ? r.question : r.type === "limit" ? r.message : r.type === "answer" ? r.text : r.message;
+      res.message = r.type === "ask" ? r.question : r.type === "limit" ? r.message : r.type === "answer" ? r.text : r.type === "theme" ? `theme: ${JSON.stringify(r.tokens)}` : r.message;
       history.push({ role: "assistant", text: res.message.slice(0, 400) });
     }
     res.latencyMs = Math.round(performance.now() - t0);

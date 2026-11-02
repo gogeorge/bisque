@@ -7,7 +7,8 @@ export type ModelTool = { name: string; description: string; input_schema: Recor
 
 export type ModelBlock =
   | { type: "text"; text: string }
-  | { type: "tool_use"; id: string; name: string; input: unknown }
+  /** `provider` holds provider-specific data (e.g. Gemini's thought signature) that must go back unchanged. */
+  | { type: "tool_use"; id: string; name: string; input: unknown; provider?: unknown }
   | { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }
   /** Provider-specific blocks (thinking, fallback markers) passed back unchanged. */
   | { type: "opaque"; raw: unknown };
@@ -35,7 +36,20 @@ export type ModelResponse = {
   stopReason: "end_turn" | "tool_use" | "max_tokens" | "refusal" | string;
   usage: ModelUsage;
   model: string;
+  /** Which provider answered, when a fallback chain is in front of several. */
+  provider?: string;
 };
+
+/**
+ * A failed provider call with its HTTP status, so a fallback chain can tell
+ * a rate limit (try the next provider) from a bad request (stop).
+ */
+export class ProviderError extends Error {
+  constructor(readonly provider: string, readonly status: number, message: string) {
+    super(`${provider} ${status}: ${message}`);
+    this.name = "ProviderError";
+  }
+}
 
 export interface ModelProvider {
   readonly name: string;

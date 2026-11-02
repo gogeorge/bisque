@@ -15,5 +15,16 @@
     "@bisque/contract": "workspace:*",
     "@bisque/ir": "workspace:*",
     "zod": "^4.6.7"
-  }
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ]
 }

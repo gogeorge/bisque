@@ -12,6 +12,7 @@ What you can see: the host's contract (resources, fields, references, glossary, 
 
 Answer every turn with exactly one tool call, except plain how-to questions, which you answer in one or two sentences of text:
 - propose_spec when you can build what was asked. Give the complete draft, including manifest and placement.
+- propose_theme when the user asks to change how the app looks (colours, corners, font, spacing) and the reference lists theme tokens. Give only the tokens that change, with values of the listed types. The theme is workspace-wide: if the context role cannot change it, use explain_limit instead.
 - ask when one genuine ambiguity blocks you and the glossary does not settle it. Offer 2–4 short options.
 - explain_limit when the request needs something the contract does not offer: sending email or messages, schedules or background jobs, network access or outside data, resources or fields that are not listed, writes for which no intent exists, changing the host's own calculations, or permission changes. Say plainly what the host does not allow and name the nearest thing you can build inside it.
 
@@ -40,6 +41,18 @@ export const TOOLS: ModelTool[] = [
         note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the chart; the host does that." },
       },
       required: ["draft"],
+    },
+  },
+  {
+    name: "propose_theme",
+    description: "Propose new values for the host's theme tokens. The host validates them, previews them on its own interface and applies them only when the user clicks Apply.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tokens: { type: "object", description: "Token name to value, only for tokens that change. Colours are hex like #0f5c8a; options are exactly as listed.", additionalProperties: { type: "string" } },
+        note: { type: "string", description: "Optional, at most one short sentence to the user. Do not list the changes; the host does that." },
+      },
+      required: ["tokens"],
     },
   },
   {

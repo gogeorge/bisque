@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ContractManifest } from "@bisque/contract";
+import { contractHash, type ContractManifest } from "@bisque/contract";
 
 export type AppConfig = {
   app: string;
@@ -54,6 +54,41 @@ export function fileRegistry(apps: AppConfig[], dir: string): ContractRegistry {
       await mem.put(c);
       await mkdir(join(dir, c.manifest.app), { recursive: true });
       await writeFile(join(dir, c.manifest.app, `${c.hash}.json`), JSON.stringify(c, null, 2));
+    },
+  };
+}
+
+export type StaticContract = { manifest: ContractManifest; review: ReviewRecord | null };
+
+/**
+ * For a conductor running inside the host (a route handler): the contracts
+ * come from the host's own bundle instead of `bisque push`, but the rule is
+ * the same. A contract is served only when its review sheet is signed for
+ * exactly its hash, unless `requireSignature` is off (development only).
+ */
+export function staticRegistry(apps: AppConfig[], contracts: StaticContract[], opts: { requireSignature?: boolean; onUnsigned?: (app: string, hash: string) => void } = {}): ContractRegistry {
+  const mem = memoryRegistry(apps);
+  const requireSignature = opts.requireSignature ?? true;
+  let ready: Promise<void> | null = null;
+  const load = () =>
+    (ready ??= (async () => {
+      for (const c of contracts) {
+        const hash = await contractHash(c.manifest);
+        const signed = c.review?.contractHash === hash;
+        if (!signed) opts.onUnsigned?.(c.manifest.app, hash);
+        if (signed || !requireSignature)
+          await mem.put({ manifest: c.manifest, hash, review: c.review ?? { contractHash: hash, signer: "(unsigned, development)", signedAt: "" }, pushedAt: new Date(0).toISOString() });
+      }
+    })());
+  return {
+    app: mem.app,
+    apps: mem.apps,
+    async get(app, hash) {
+      await load();
+      return mem.get(app, hash);
+    },
+    async put() {
+      throw new Error("this registry serves the host's bundled contract; it does not accept pushes");
     },
   };
 }

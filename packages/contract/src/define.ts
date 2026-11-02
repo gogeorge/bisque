@@ -18,6 +18,8 @@ export function ref(target: string, opts: { describe?: string; label?: string } 
 export type Policy = "silent" | "toast-undo" | "confirm";
 export type SlotKind = "spec" | "code" | "page";
 export type ThemeTokenType = "color" | "length" | readonly string[];
+/** A theme token with words for the proposal card and the model ("Brand colour"). */
+export type ThemeTokenInput = ThemeTokenType | { type: ThemeTokenType; label?: string; describe?: string };
 
 export type ResourceInput = {
   describe?: string;
@@ -110,7 +112,11 @@ export type ContractInput = {
   components?: Record<string, ComponentInput>;
   /** Deferred after v1 (Appendix C); accepted, published, and ignored by the validator. */
   extensionPoints?: Record<string, ExtensionPointInput>;
-  theme?: Record<string, ThemeTokenType>;
+  /**
+   * Typed tokens users may change by asking ("use our company colours").
+   * Values only, never CSS text; the host turns them into styles (P6).
+   */
+  theme?: Record<string, ThemeTokenInput>;
   /** Per-role permissions. Omit to give every role every read and intent. */
   roles?: Record<Role, RoleInput>;
 };
@@ -123,7 +129,7 @@ export type Contract = Required<Pick<ContractInput, "app" | "version" | "locales
     context: Record<string, ContextInput>;
     slots: Record<string, SlotInput>;
     components: Record<string, ComponentInput>;
-    theme: Record<string, ThemeTokenType>;
+    theme: Record<string, ThemeTokenInput>;
   };
 
 const SEMVER = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
@@ -183,11 +189,22 @@ function checkContract(c: Contract): Problem[] {
     for (const k of s.context ?? []) if (!c.context[k]) out.push(problem(`slots.${id}.context`, "context", `context "${k}" is not declared`));
     if (!s.accepts?.length) out.push(problem(`slots.${id}.accepts`, "schema", "a slot accepts at least one kind"));
   }
+  for (const [name, t] of Object.entries(c.theme)) {
+    if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) out.push(problem(`theme.${name}`, "schema", "theme token names are camelCase words, e.g. brand"));
+    const type = themeTokenType(t);
+    const ok = type === "color" || type === "length" || (Array.isArray(type) && type.length > 0 && type.every((v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v)));
+    if (!ok) out.push(problem(`theme.${name}`, "schema", 'a theme token is "color", "length" or a list of lower-case options'));
+  }
   for (const [role, r] of Object.entries(c.roles ?? {})) {
     if (Array.isArray(r.reads)) for (const res of r.reads) if (!c.resources[res]) out.push(problem(`roles.${role}.reads`, "unknown_resource", `"${res}" is not a resource`));
     if (Array.isArray(r.intents)) for (const it of r.intents) if (!c.intents[it]) out.push(problem(`roles.${role}.intents`, "unknown_intent", `"${it}" is not an intent`));
   }
   return out;
+}
+
+/** The value type of a theme token, whichever way it was declared. */
+export function themeTokenType(t: ThemeTokenInput): ThemeTokenType {
+  return typeof t === "object" && !Array.isArray(t) ? (t as { type: ThemeTokenType }).type : (t as ThemeTokenType);
 }
 
 /** The resource a field references, if it was declared with ref(). */

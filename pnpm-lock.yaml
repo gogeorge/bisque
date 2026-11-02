@@ -11,6 +11,9 @@ importers:
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       fast-check:
         specifier: ^4.10.2
         version: 4.10.2
@@ -153,15 +156,16 @@ importers:
       '@bisque/spec':
         specifier: workspace:*
         version: link:../spec
-      '@hono/node-server':
-        specifier: ^2.1.5
-        version: 2.1.5(hono@4.13.16)
       hono:
         specifier: ^4.13.16
         version: 4.13.16
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@hono/node-server':
+        specifier: ^2.1.5
+        version: 2.1.5(hono@4.13.16)
 
   packages/contract:
     dependencies:
@@ -188,6 +192,9 @@ importers:
 
   packages/next:
     dependencies:
+      '@bisque/conductor':
+        specifier: workspace:*
+        version: link:../conductor
       '@bisque/contract':
         specifier: workspace:*
         version: link:../contract

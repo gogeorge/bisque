@@ -1,4 +1,4 @@
-export { BisqueProvider, useBisque, type BisqueProviderProps, type ComposerTarget } from "./provider";
+export { BisqueProvider, useBisque, type BisqueProviderProps, type ComposerTarget, type ThemeApplyResult } from "./provider";
 export { BisqueSlot, BisqueNav, BisquePage, useSlotArtifacts, type BisqueSlotProps, type BisqueNavProps } from "./slot";
 export { ArtifactView, ArtifactBody, ParamControls } from "./artifact-view";
 export { Composer } from "./composer";
@@ -10,3 +10,5 @@ export { paramValues, missingContext, useDraftQuery, type QueryState } from "./r
 export { themeVars, DEFAULT_PALETTE, safePalette } from "./theme";
 export { formatCell, inferFormat, compact, type Fmt } from "./format";
 export { t } from "./i18n";
+export { ThemeControls, ThemeSwatches } from "./theme-controls";
+export { remoteExecutor, type RemoteExecutor, type RemoteTransport } from "./remote";

@@ -28,12 +28,19 @@ export const ProposeRequestSchema = z
     current: DraftSchema.optional(),
     /** Values of fields the host marks `values: "share"` (P1 exception a), keyed `resource.field`. */
     sharedValues: z.record(z.string().max(80), z.array(z.string().max(120)).max(500)).optional(),
+    /**
+     * Current values of the contract's theme tokens, sent only when the host
+     * lets users change the theme by asking. Host settings, not records:
+     * typed colours, lengths and options.
+     */
+    theme: z.record(z.string().max(40), z.string().max(64)).optional(),
   })
   .strict();
 export type ProposeRequest = z.input<typeof ProposeRequestSchema>;
 
 export type ProposeResponse =
   | { type: "proposal"; proposalId: string; draft: z.infer<typeof DraftSchema>; repaired: boolean; note?: string }
+  | { type: "theme"; proposalId: string; tokens: Record<string, string>; repaired: boolean; note?: string }
   | { type: "ask"; question: string; options: string[] }
   | { type: "answer"; text: string }
   | { type: "limit"; message: string; capability: string; nearest?: string }

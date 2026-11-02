@@ -8,6 +8,7 @@ const STRINGS = {
     cancel: "Cancel", confirm: "Confirm", by: "by", which: "Which one did you mean?", noMatch: "No match for", adjusted: "Adjusted after the preview",
     notAvailable: "Not available here", nearest: "Nearest option", close: "Close", workspace: "shared with team", undeclared: "This artifact asked for something it did not declare",
     runs: "Runs on your data in this browser; the assistant never sees it.", empty: "No rows for this selection.", waiting: "Waiting for page context",
+    themeTitle: "New look", themeScope: "the look of the app for everyone in the workspace", previewing: "previewing", themeApplied: "Theme applied",
   },
   ro: {
     addView: "Adaugă o vizualizare", addPage: "Adaugă o pagină", try: "Încearcă:", apply: "Aplică", adjust: "Ajustează", discard: "Renunță", reads: "Citește", changes: "Modifică", placed: "Plasat",
@@ -17,6 +18,7 @@ const STRINGS = {
     cancel: "Anulează", confirm: "Confirmă", by: "de", which: "La care te-ai referit?", noMatch: "Nicio potrivire pentru", adjusted: "Ajustat după previzualizare",
     notAvailable: "Indisponibil aici", nearest: "Cea mai apropiată opțiune", close: "Închide", workspace: "partajat cu echipa", undeclared: "Acest artefact a cerut ceva nedeclarat",
     runs: "Rulează pe datele tale în acest browser; asistentul nu le vede.", empty: "Niciun rând pentru această selecție.", waiting: "Se așteaptă contextul paginii",
+    themeTitle: "Aspect nou", themeScope: "aspectul aplicației pentru toată echipa", previewing: "previzualizare", themeApplied: "Tema a fost aplicată",
   },
 } as const;
 

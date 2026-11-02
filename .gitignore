@@ -8,3 +8,4 @@ coverage
 .bisque/usage.jsonl
 examples/demo/.bisque-data
 .tmp
+out

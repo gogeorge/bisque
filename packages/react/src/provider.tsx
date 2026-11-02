@@ -7,10 +7,14 @@ import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
 import { safePalette, themeVars } from "./theme";
+import { canWorkspace } from "@bisque/contract";
+import { mergeTheme } from "@bisque/spec";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
 import { Composer } from "./composer";
 import { STYLES } from "./styles";
 import { t } from "./i18n";
+
+export type ThemeApplyResult = void | { ok: true } | { ok: false; message: string };
 
 export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; prompt?: string };
 
@@ -23,8 +27,17 @@ export type BisqueProviderProps = {
   intents?: Record<string, IntentHandler>;
   navigation?: Record<string, NavigationHandler>;
   identity: Identity | (() => Identity);
-  /** Values for the contract's theme tokens. */
+  /** Current values of the contract's theme tokens. */
   theme?: Record<string, string>;
+  /**
+   * Turns on theme proposals ("use our company colours"): the host persists
+   * the full token set and returns, or returns `{ ok: false, message }` when
+   * its own checks (contrast, say) refuse it. Absent: theme requests get the
+   * model's explain_limit answer.
+   */
+  onThemeApply?: (tokens: Record<string, string>) => Promise<ThemeApplyResult> | ThemeApplyResult;
+  /** Live preview while a theme proposal is open; called with null when it closes. */
+  onThemePreview?: (tokens: Record<string, string> | null) => void;
   palette?: string[];
   /** Today's date for `{today: n}`; defaults to the real date. */
   today?: string;
@@ -60,6 +73,12 @@ type Ctx = {
   remove: (a: Artifact) => Promise<void>;
   hide: (a: Artifact) => Promise<void>;
   refresh: () => void;
+  /** Current theme token values (only declared, well-typed ones). */
+  theme: Record<string, string>;
+  /** Whether the host accepts theme proposals and this role may make them. */
+  canTheme: boolean;
+  applyTheme: (tokens: Record<string, string>) => Promise<ThemeApplyResult>;
+  previewTheme: (tokens: Record<string, string> | null) => void;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -189,10 +208,26 @@ export function BisqueProvider(p: BisqueProviderProps) {
     refresh();
   }, [p.store, identity, refresh]);
 
+  const themeRef = useRef({ apply: p.onThemeApply, preview: p.onThemePreview });
+  themeRef.current = { apply: p.onThemeApply, preview: p.onThemePreview };
+  const theme = useMemo(() => mergeTheme(undefined, p.theme ?? {}, manifest), [p.theme, manifest]);
+  const canTheme = !!p.onThemeApply && Object.keys(manifest.theme ?? {}).length > 0 && canWorkspace(manifest, identity().role);
+  const applyTheme = useCallback(async (tokens: Record<string, string>): Promise<ThemeApplyResult> => {
+    const f = themeRef.current.apply;
+    if (!f) return { ok: false, message: "This app does not let its theme be changed here." };
+    try {
+      return (await f(mergeTheme(undefined, tokens, manifest))) ?? { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+  }, [manifest]);
+  const previewTheme = useCallback((tokens: Record<string, string> | null) => themeRef.current.preview?.(tokens && mergeTheme(undefined, tokens, manifest)), [manifest]);
+
   const ctx: Ctx = {
     config: p.config, manifest, hash, identity, locale, executor: p.executor, store: p.store, conductor: p.conductor,
     palette: safePalette(p.palette), today: p.today, page: p.page, dataVersion, artifactsVersion, runIntent, navigate,
     openComposer: setComposer, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh,
+    theme, canTheme, applyTheme, previewTheme,
   };
 
   return (
