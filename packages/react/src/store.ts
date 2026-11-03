@@ -112,7 +112,11 @@ export function localStorageArtifactStore(key = `${PRODUCT.slug}.artifacts`): Ar
  */
 type SupabaseLike = {
   from(table: string): any;
+  rpc(fn: string, args: Record<string, unknown>): any;
 };
+
+/** Quotes a value for a PostgREST filter string, so commas or parentheses in it cannot add conditions. */
+const pgrstQuote = (v: string) => `"${v.replace(/[\\"]/g, "\\$&")}"`;
 
 type Row = {
   id: string; rev: number; tenant: string; owner: string; owner_name: string | null; visibility: Visibility; status: Artifact["status"];
@@ -126,15 +130,16 @@ const toArtifact = (r: Row): Artifact => ({
 });
 
 /**
- * One row per revision; `is_head` marks the current one. The compare-and-set
- * relies on a unique index on (id, rev): a concurrent save of the same
- * revision number fails at the database.
+ * One row per revision; `is_head` marks the current one. Saves go through the
+ * `<table>_save` function from `bisque init`'s migration, which locks the
+ * head, checks the revision, retires the old head and inserts the new one in
+ * one transaction, so there is never more or less than one head.
  */
 export function supabaseArtifactStore(client: SupabaseLike, table: string = PRODUCT.artifactsTable): ArtifactStore {
   const heads = () => client.from(table).select("*").eq("is_head", true);
   return {
     async list({ tenant, user, slot }) {
-      let q = heads().eq("tenant", tenant).in("status", ["live", "broken"]).or(`owner.eq.${user},visibility.eq.workspace`);
+      let q = heads().eq("tenant", tenant).in("status", ["live", "broken"]).or(`owner.eq.${pgrstQuote(user)},visibility.eq.workspace`);
       if (slot) q = q.eq("slot", slot);
       const { data, error } = await q.order("created_at");
       if (error) throw error;
@@ -151,18 +156,16 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
       return (data as Row[]).map((r) => ({ id: r.id, rev: r.rev, draft: r.draft, updatedAt: r.updated_at, updatedBy: r.updated_by }));
     },
     async saveRevision(a, expectedRev) {
-      const cur = await this.get(a.id);
-      if ((cur?.rev ?? null) !== expectedRev) throw new RevisionConflict(cur);
-      const rev = (cur?.rev ?? 0) + 1;
-      const row: Row = {
-        id: a.id, rev, tenant: a.tenant, owner: a.owner, owner_name: a.ownerName ?? null, visibility: a.visibility, status: a.status, draft: a.draft,
+      // rev and is_head are set by the database function.
+      const row: Omit<Row, "rev" | "is_head"> = {
+        id: a.id, tenant: a.tenant, owner: a.owner, owner_name: a.ownerName ?? null, visibility: a.visibility, status: a.status, draft: a.draft,
         contract_version: a.contractVersion, format: a.format, created_at: a.createdAt, updated_at: a.updatedAt, updated_by: a.updatedBy,
-        hidden_by: a.hiddenBy ?? [], history: a.history ?? null, slot: a.draft.placement.slot, is_head: true,
+        hidden_by: a.hiddenBy ?? [], history: a.history ?? null, slot: a.draft.placement.slot,
       };
-      const { error } = await client.from(table).insert(row);
-      if (error) throw error.code === "23505" ? new RevisionConflict(await this.get(a.id)) : error;
-      if (cur) await client.from(table).update({ is_head: false }).eq("id", a.id).eq("rev", cur.rev);
-      return { ...a, rev };
+      const { data, error } = await client.rpc(`${table}_save`, { p_row: row, p_expected_rev: expectedRev });
+      // 40001: the head moved since expectedRev. 23505: two first saves of one id raced.
+      if (error) throw error.code === "40001" || error.code === "23505" ? new RevisionConflict(await this.get(a.id)) : error;
+      return { ...a, rev: data as number };
     },
     async archive(id) {
       const { error } = await client.from(table).update({ status: "archived" }).eq("id", id).eq("is_head", true);

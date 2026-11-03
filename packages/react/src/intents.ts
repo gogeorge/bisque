@@ -12,7 +12,7 @@ export type ConfirmRequest = {
 
 export type IntentOutcome =
   | { ok: true; results: IntentResult[]; undo?: () => Promise<void> }
-  | { ok: false; error: "undeclared" | "role" | "batch" | "args" | "rate" | "cancelled" | "failed"; message: string };
+  | { ok: false; error: "undeclared" | "role" | "batch" | "args" | "rate" | "cancelled" | "failed"; message: string; undo?: () => Promise<void> };
 
 export type IntentRunnerDeps = {
   contract: Contract;
@@ -73,15 +73,18 @@ export function createIntentRunner(d: IntentRunnerDeps) {
     try {
       for (const args of parsed) results.push(await handler(args, { identity: id, artifactId: req.artifactId }));
     } catch (e) {
-      return { ok: false, error: "failed", message: e instanceof Error ? e.message : String(e) };
+      // Calls before the failing one are already written: say so, and offer to undo them.
+      const message = e instanceof Error ? e.message : String(e);
+      return { ok: false, error: "failed", message: results.length ? `${message} (${results.length} of ${parsed.length} done)` : message, undo: undoAll(results) };
     }
-    const undos = results.map((r) => (r && typeof r === "object" ? r.undo : undefined)).filter((u): u is NonNullable<typeof u> => !!u);
-    return {
-      ok: true,
-      results,
-      undo: undos.length ? async () => { for (const u of undos.reverse()) await u(); } : undefined,
-    };
+    return { ok: true, results, undo: undoAll(results) };
   };
+}
+
+/** Undoes the results in reverse order of writing. */
+function undoAll(results: IntentResult[]): (() => Promise<void>) | undefined {
+  const undos = results.map((r) => (r && typeof r === "object" ? r.undo : undefined)).filter((u): u is NonNullable<typeof u> => !!u).reverse();
+  return undos.length ? async () => { for (const u of undos) await u(); } : undefined;
 }
 
 export type IntentRunner = ReturnType<typeof createIntentRunner>;

@@ -113,5 +113,24 @@ end $$;
 
 create trigger ${t}_guard before update on public.${t}
   for each row execute function public.${t}_guard();
+
+-- Compare-and-set save: lock the head, check its revision, retire it and insert
+-- the next one in one transaction. Runs as the caller, so the policies above apply.
+create or replace function public.${t}_save(p_row jsonb, p_expected_rev int) returns int
+language plpgsql security invoker as $$
+declare
+  cur int;
+begin
+  select rev into cur from public.${t} where id = p_row->>'id' and is_head for update;
+  if cur is distinct from p_expected_rev then
+    raise exception '${PRODUCT.name}: artifact was changed by someone else' using errcode = '40001';
+  end if;
+  if cur is not null then
+    update public.${t} set is_head = false where id = p_row->>'id' and rev = cur;
+  end if;
+  insert into public.${t}
+    select * from jsonb_populate_record(null::public.${t}, p_row || jsonb_build_object('rev', coalesce(cur, 0) + 1, 'is_head', true));
+  return coalesce(cur, 0) + 1;
+end $$;
 `;
 }

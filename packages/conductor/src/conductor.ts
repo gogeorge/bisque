@@ -1,4 +1,4 @@
-import { formatProblems, verifyToken, type TokenClaims } from "@bisque/core";
+import { constantTimeEqual, formatProblems, verifyToken, type TokenClaims } from "@bisque/core";
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
 import {
   DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateDraft,
@@ -37,8 +37,8 @@ type OpenProposal = {
   expires: number;
 };
 
-let seq = 0;
-const proposalId = () => `p_${Date.now().toString(36)}${(++seq).toString(36)}`;
+// Unguessable, so a proposal id alone gives nothing; ownership is still checked.
+const proposalId = () => `p_${crypto.randomUUID()}`;
 
 /**
  * The conductor (Fig. 3). Propose-only: it has no tool that writes host data
@@ -75,7 +75,7 @@ export class Conductor {
   /** `bisque push`: stores a contract manifest, only with a review signed for exactly this hash. */
   async push(app: string, secret: string | undefined, body: unknown): Promise<{ hash: string; version: string }> {
     const cfg = this.o.registry.app(app);
-    if (!cfg || !secret || secret.replace(/^Bearer\s+/i, "") !== cfg.secretKey) throw new ConductorError(401, "bad secret key");
+    if (!cfg || !secret || !constantTimeEqual(secret.replace(/^Bearer\s+/i, ""), cfg.secretKey)) throw new ConductorError(401, "bad secret key");
     const parsed = PushRequestSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "bad push body");
     const manifest = parsed.data.manifest as unknown as ContractManifest;
@@ -176,7 +176,7 @@ export class Conductor {
   async diagnostics(claims: TokenClaims, id: string, body: unknown): Promise<DiagnosticsResponse> {
     const p = this.open.get(id);
     if (!p || p.expires < this.o.now()) throw new ConductorError(404, "unknown or expired proposal");
-    if (p.claims.tenant !== claims.tenant || p.claims.sub !== claims.sub) throw new ConductorError(403, "not your proposal");
+    if (p.claims.app !== claims.app || p.claims.tenant !== claims.tenant || p.claims.sub !== claims.sub) throw new ConductorError(403, "not your proposal");
     const parsed = DiagnosticsSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "diagnostics must be bucketed counts only");
     const d = parsed.data;

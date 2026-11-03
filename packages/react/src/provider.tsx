@@ -83,7 +83,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
   const [dataVersion, setDataVersion] = useState(0);
   const [artifactsVersion, setArtifactsVersion] = useState(0);
   const [composer, setComposer] = useState<ComposerTarget | null>(null);
-  const [confirmReq, setConfirmReq] = useState<{ req: ConfirmRequest; resolve: (ok: boolean) => void } | null>(null);
+  // A queue, so a second confirm waits its turn instead of replacing (and stranding) the first.
+  const [confirms, setConfirms] = useState<{ id: number; req: ConfirmRequest; resolve: (ok: boolean) => void }[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   useEffect(() => {
@@ -108,7 +109,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       manifest,
       handlers: new Proxy({}, { get: (_, k: string) => handlersRef.current[k] }) as Record<string, IntentHandler>,
       identity,
-      confirm: (req) => new Promise<boolean>((resolve) => setConfirmReq({ req, resolve })),
+      confirm: (req) => new Promise<boolean>((resolve) => setConfirms((q) => [...q, { id: ++idSeq, req, resolve }])),
       flag: (_, message) => toast(`⚠ ${t(identity().locale, "undeclared")}: ${message}`),
     });
     return async (req: Parameters<typeof run>[0]) => {
@@ -119,7 +120,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
         const label = p.config.intents[req.intent]?.label;
         const name = typeof label === "string" ? label : label?.[identity().locale] ?? label?.[manifest.defaultLocale] ?? req.intent;
         toast(`${name}${n > 1 ? ` × ${n}` : ""} ✓`, out.undo);
-      } else if (!out.ok && out.error !== "cancelled") toast(out.message);
+      } else if (!out.ok && out.error !== "cancelled") toast(out.message, out.undo);
       return out;
     };
   }, [p.config, manifest, identity, toast]);
@@ -201,12 +202,15 @@ export function BisqueProvider(p: BisqueProviderProps) {
       <div className="bq-root" style={themeVars(manifest, p.theme)}>
         {p.children}
         {composer && <Composer target={composer} onClose={() => setComposer(null)} />}
-        {confirmReq && (
+        {confirms[0] && (
           <ConfirmDialog
-            req={confirmReq.req}
+            key={confirms[0].id}
+            req={confirms[0].req}
             onDone={(ok) => {
-              confirmReq.resolve(ok);
-              setConfirmReq(null);
+              const head = confirms[0];
+              head.resolve(ok);
+              // Guarded so a double click cannot also dismiss the next request.
+              setConfirms((q) => (q[0]?.id === head.id ? q.slice(1) : q));
             }}
           />
         )}

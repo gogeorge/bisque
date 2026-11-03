@@ -1,4 +1,4 @@
-import { BisqueError, MAX_ROWS, fnv1a, canonicalJson } from "@bisque/core";
+import { BisqueError, MAX_ROWS, canonicalJson } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
@@ -192,12 +192,15 @@ export function memoryExecutor<S extends object>(
   return {
     async run(ir, ro) {
       const store = getStore();
-      const key = fnv1a(canonicalJson({ ir, params: ro.params ?? {}, today: ro.today ?? null }));
+      // Pin the date now, so `{today: n}` results do not outlive the day they were computed on.
+      const today = ro.today ?? new Date().toISOString().slice(0, 10);
+      // The full canonical text, not a hash of it: a collision would return another query's rows.
+      const key = canonicalJson({ ir, params: ro.params ?? {}, today });
       let cache = resultCache.get(store);
       if (!cache) resultCache.set(store, (cache = new Map()));
       const hit = cache.get(key);
       if (hit) return hit;
-      const res = runIR(ir, source(store), ro);
+      const res = runIR(ir, source(store), { ...ro, today });
       cache.set(key, res);
       return res;
     },

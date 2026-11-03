@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { contract, createHostState, derivedResources, monthTableSalesTotal, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
 import { toManifest, type ContractManifest } from "@bisque/contract";
@@ -146,6 +146,21 @@ describe("in-memory executor", () => {
     expect(await ex.run(q, { manifest: m })).toBe(a);
     h.update((s) => ({ campaigns: [...s.campaigns, { ...s.campaigns[0], id: "c_2" }] }));
     expect((await ex.run(q, { manifest: m })).rows[0].n).toBe(2);
+  });
+
+  it("does not serve a cached {today: n} result on a later day", async () => {
+    const ex = memoryExecutor(() => store, derivedResources);
+    const q: IR = { scan: "stock_lots", where: [["expiry_date", "<=", { today: 0 }]], measures: [{ count: "*", as: "n" }], limit: 1 };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2020-01-01T12:00:00Z"));
+      const before = (await ex.run(q, { manifest: m })).rows[0].n;
+      vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
+      const after = (await ex.run(q, { manifest: m })).rows[0].n;
+      expect(after).toBeGreaterThan(before as number);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses undeclared joins even if called without validation", () => {

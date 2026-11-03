@@ -68,6 +68,32 @@ describe("intent runner (P3, Invariant 5)", () => {
     expect(host.get().campaigns.length).toBe(before);
   });
 
+  it("reports a batch that fails part way and offers to undo the calls already written", async () => {
+    const host = createHostState(seedStore());
+    const actions = createActions(host);
+    const failOnThird = async (args: { name: string }, ctx: never) => {
+      if (args.name === "Clearance 3") throw new Error("database unavailable");
+      return actions["campaign.draft"](args as never, ctx);
+    };
+    const run = createIntentRunner({ contract, manifest, handlers: { ...actions, "campaign.draft": failOnThird } as never, identity: () => ana, confirm: async () => true });
+    const before = host.get().campaigns.length;
+    const out = await run({ artifactId: "a1", acts: ["campaign.draft"], intent: "campaign.draft", calls: [1, 2, 3, 4].map(draftCall) });
+    expect(out).toMatchObject({ ok: false, error: "failed", message: "database unavailable (2 of 4 done)" });
+    expect(host.get().campaigns.length).toBe(before + 2);
+    await out.undo!();
+    expect(host.get().campaigns.length).toBe(before);
+  });
+
+  it("undoes in reverse order of writing, every time it is called", async () => {
+    const order: string[] = [];
+    const handler = async (args: { name: string }) => ({ undo: () => void order.push(args.name) });
+    const run = createIntentRunner({ contract, manifest, handlers: { "campaign.draft": handler } as never, identity: () => ana, confirm: async () => true });
+    const out = await run({ artifactId: "a1", acts: ["campaign.draft"], intent: "campaign.draft", calls: [1, 2, 3].map(draftCall) });
+    await out.undo!();
+    await out.undo!();
+    expect(order).toEqual(["Clearance 3", "Clearance 2", "Clearance 1", "Clearance 3", "Clearance 2", "Clearance 1"]);
+  });
+
   it("rate-limits per artifact, counting a batch as one unit", async () => {
     let t = 0;
     const { run } = setup(true, () => t);

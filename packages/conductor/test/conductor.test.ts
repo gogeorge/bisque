@@ -5,6 +5,7 @@ import { contract, sankeyDraft, expiringDraft } from "../../../examples/4caster-
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, TOOLS, type ModelBlock, type ModelRequest } from "../src";
 
 const SECRET = "sk_test_4caster";
+const OTHER_SECRET = "sk_test_other";
 const ORIGIN = "http://localhost:5173";
 const manifest = toManifest(contract);
 let hash: string;
@@ -12,7 +13,7 @@ let hash: string;
 async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[]) {
   const model = new ScriptedProvider(respond);
   const usage = memoryUsage();
-  const registry = memoryRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] }]);
+  const registry = memoryRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] }, { app: "other", secretKey: OTHER_SECRET, allowedOrigins: [] }]);
   const app = createConductorApp({ registry, model, usage });
   hash = await contractHash(manifest);
   const push = await app.request("/v1/apps/4caster/contracts", {
@@ -153,5 +154,20 @@ describe("diagnostics", () => {
     const p = await (await propose("sankey")).json();
     const other = await signToken({ app: "4caster", tenant: "stv-foods", sub: "mihai", role: "member" }, SECRET);
     expect((await post(`/v1/proposals/${p.proposalId}/diagnostics`, { ...good, proposal: p.proposalId }, other)).status).toBe(403);
+  });
+
+  it("a user with the same tenant and id in another app cannot send diagnostics", async () => {
+    const { propose, post } = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })]);
+    const p = await (await propose("sankey")).json();
+    const twin = await signToken({ app: "other", tenant: "stv-foods", sub: "ana", role: "member" }, OTHER_SECRET);
+    expect((await post(`/v1/proposals/${p.proposalId}/diagnostics`, { ...good, proposal: p.proposalId }, twin)).status).toBe(403);
+  });
+
+  it("issues proposal ids that cannot be guessed from the previous one", async () => {
+    const { propose } = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })]);
+    const a = (await (await propose("sankey")).json()).proposalId as string;
+    const b = (await (await propose("sankey")).json()).proposalId as string;
+    expect(a).toMatch(/^p_[0-9a-f-]{36}$/);
+    expect(b.slice(0, 10)).not.toBe(a.slice(0, 10));
   });
 });
