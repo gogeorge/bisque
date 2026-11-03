@@ -53,11 +53,27 @@ describe("theme proposals in the conductor", () => {
 describe("hosting the conductor inside the host", () => {
   it("serves the bundled contract only when the review is signed for its hash", async () => {
     const unsigned = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })], { signed: false });
-    expect((await unsigned.propose("x")).status).toBe(409);
+    const refused = await unsigned.propose("x");
+    expect(refused.status).toBe(409);
+    // Says what to do, not "run bisque push", which an in-process host never needs.
+    expect((await refused.json()).error).toMatch(/no signed review sheet; run bisque review --sign/);
+    expect(unsigned.model.requests.length).toBe(0);
     const dev = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })], { signed: false, requireSignature: false });
     expect((await (await dev.propose("x")).json()).type).toBe("proposal");
     const signed = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })]);
     expect((await (await signed.propose("x")).json()).type).toBe("proposal");
+  });
+
+  it("tells a stale page to reload instead of blaming the contract", async () => {
+    const { app } = await setup(() => []);
+    const token = await signToken({ app: "4caster", tenant: "t", sub: "u", role: "member" }, SECRET);
+    const r = await app.request("/v1/propose", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ prompt: "x", context: { locale: "en", values: {} }, contract: { app: "4caster", version: "0.0.1", hash: "b".repeat(64) } }),
+    });
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toMatch(/reload/);
   });
 
   it("mounts under a base path", async () => {

@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { contractHash, type ContractManifest } from "@bisque/contract";
+import { ConductorError } from "./conductor";
 
 export type AppConfig = {
   app: string;
@@ -69,6 +70,8 @@ export type StaticContract = { manifest: ContractManifest; review: ReviewRecord 
 export function staticRegistry(apps: AppConfig[], contracts: StaticContract[], opts: { requireSignature?: boolean; onUnsigned?: (app: string, hash: string) => void } = {}): ContractRegistry {
   const mem = memoryRegistry(apps);
   const requireSignature = opts.requireSignature ?? true;
+  /** Bundled contracts refused for want of a signature, so the error can say so instead of "not pushed". */
+  const unsigned = new Map<string, ReviewRecord | null>();
   let ready: Promise<void> | null = null;
   const load = () =>
     (ready ??= (async () => {
@@ -76,6 +79,7 @@ export function staticRegistry(apps: AppConfig[], contracts: StaticContract[], o
         const hash = await contractHash(c.manifest);
         const signed = c.review?.contractHash === hash;
         if (!signed) opts.onUnsigned?.(c.manifest.app, hash);
+        if (!signed && requireSignature) unsigned.set(`${c.manifest.app}/${hash}`, c.review);
         if (signed || !requireSignature)
           await mem.put({ manifest: c.manifest, hash, review: c.review ?? { contractHash: hash, signer: "(unsigned, development)", signedAt: "" }, pushedAt: new Date(0).toISOString() });
       }
@@ -85,7 +89,20 @@ export function staticRegistry(apps: AppConfig[], contracts: StaticContract[], o
     apps: mem.apps,
     async get(app, hash) {
       await load();
-      return mem.get(app, hash);
+      const hit = await mem.get(app, hash);
+      if (hit) return hit;
+      if (unsigned.has(`${app}/${hash}`)) {
+        const review = unsigned.get(`${app}/${hash}`);
+        throw new ConductorError(
+          409,
+          review
+            ? `the review sheet was signed for a different version of the ${app} contract (${review.contractHash.slice(0, 12)}…, not ${hash.slice(0, 12)}…); run bisque review --sign again and redeploy`
+            : `the ${app} contract has no signed review sheet; run bisque review --sign and redeploy with bisque.review.json`,
+        );
+      }
+      // The browser sent a contract this server is not running: an old tab after a deploy, usually.
+      if (mem.app(app)) throw new ConductorError(409, "this page was built with a different version of the app; reload it");
+      return undefined;
     },
     async put() {
       throw new Error("this registry serves the host's bundled contract; it does not accept pushes");
