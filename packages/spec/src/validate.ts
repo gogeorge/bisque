@@ -28,16 +28,18 @@ const DEFERRED_KEYS = ["schedule", "channel", "cron", "notify"];
  */
 const UNSAFE = [/<\s*\/?\s*[a-z!]/i, /[a-z][a-z0-9+.-]*:\/\//i, /javascript:/i, /data:[a-z]+\//i, /url\s*\(/i, /expression\s*\(/i, /@import/i, /\bstyle\s*=/i, /\bon[a-z]+\s*=/i];
 
+const at = (path: string, k: string | number) => (path ? `${path}.${k}` : String(k));
+
 function scanStrings(v: unknown, path: string, out: Problem[]) {
   if (typeof v === "string") {
     if (UNSAFE.some((re) => re.test(v))) out.push(problem(path, "unsafe_text", "text may not contain HTML, CSS or URLs"));
     return;
   }
-  if (Array.isArray(v)) return v.forEach((x, i) => scanStrings(x, `${path}.${i}`, out));
+  if (Array.isArray(v)) return v.forEach((x, i) => scanStrings(x, at(path, i), out));
   if (v && typeof v === "object")
     for (const [k, x] of Object.entries(v)) {
-      if (DEFERRED_KEYS.includes(k)) out.push(problem(`${path}.${k}`, "deferred", "scheduled or background delivery is not supported: artifacts run only while open"));
-      scanStrings(x, `${path}.${k}`, out);
+      if (DEFERRED_KEYS.includes(k)) out.push(problem(at(path, k), "deferred", "scheduled or background delivery is not supported: artifacts run only while open"));
+      scanStrings(x, at(path, k), out);
     }
 }
 

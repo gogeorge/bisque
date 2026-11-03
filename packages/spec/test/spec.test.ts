@@ -67,7 +67,7 @@ describe("validateDraft", () => {
     for (const bad of ["<img src=x onerror=alert(1)>", "see https://evil.example", "url(javascript:alert(1))"]) {
       const d = clone(sankeyDraft);
       d.body.title.en = bad;
-      expect(ok(d).problems.map((p) => p.code)).toContain("unsafe_text");
+      expect(ok(d).problems).toContainEqual(expect.objectContaining({ code: "unsafe_text", path: "body.title.en" }));
     }
   });
 
