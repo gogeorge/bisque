@@ -3,7 +3,8 @@ import type { Column } from "@bisque/ir";
 export type Fmt = "number" | "money" | "percent" | "date" | "month" | "text";
 
 const MONTH = /^\d{4}-\d{2}(-01)?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A date, or an ISO date-time whose date part is shown (2026-06-10T09:00:00Z). */
+const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export function inferFormat(col: Column | undefined): Fmt {
   if (!col) return "text";
@@ -29,7 +30,9 @@ export function formatCell(v: unknown, fmt: Fmt, locale: string): string {
     case "month":
       return typeof v === "string" && MONTH.test(v) ? new Date(`${v.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" }) : String(v);
     case "date":
-      return typeof v === "string" && DATE.test(v) ? new Date(`${v}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" }) : String(v);
+      if (typeof v !== "string" || !DATE.test(v)) return String(v);
+      // Day and month; the year too when it is not this year, so an old deadline does not look recent.
+      return new Date(`${v.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", ...(v.slice(0, 4) === String(new Date().getUTCFullYear()) ? {} : { year: "numeric" }), timeZone: "UTC" });
     default:
       return String(v);
   }

@@ -300,21 +300,19 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
           </div>
         ))}
         {resolution.filter((r) => r.status === "unmatched").map((r) => <p key={`${r.field}|${r.literal}`} className="bq-error">{t(locale, "noMatch")} “{r.literal}”.</p>)}
-        {open && (
-          <div className="bq-preview" aria-label={t(locale, "livePreview")}>
-            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>{t(locale, "livePreview")}</div>
-            <ArtifactBody
-              draft={p.draft} artifactId={null} context={slotContext}
-              onRenderError={() => (renderError.current = true)}
-              onQuery={(q) => { setResolution(q.result?.resolution ?? []); onQuery(q, renderError.current); }}
-            />
-          </div>
-        )}
+        {/* Actions before the preview: a 50-row table must not push Apply out of sight. */}
         <dl className="bq-meta">
           <dt>{t(locale, "reads")}</dt><dd>{d.reads.join(", ")}</dd>
           <dt>{t(locale, "changes")}</dt><dd>{d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</dd>
           <dt>{t(locale, "placed")}</dt><dd>{d.placed} · {t(locale, "forYou")}</dd>
         </dl>
+        {open && (
+          <div className="bq-actions" style={{ marginTop: 4 }}>
+            <button className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
+            <button className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
+            <button className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+          </div>
+        )}
         {open && adjusting && (
           <div className="bq-adjust">
             {controls.map((c) => (
@@ -332,10 +330,13 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
           </div>
         )}
         {open && (
-          <div className="bq-actions" style={{ marginTop: 4 }}>
-            <button className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
-            <button className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
-            <button className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+          <div className="bq-preview" aria-label={t(locale, "livePreview")}>
+            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>{t(locale, "livePreview")}</div>
+            <ArtifactBody
+              draft={p.draft} artifactId={null} context={slotContext}
+              onRenderError={() => (renderError.current = true)}
+              onQuery={(q) => { setResolution(q.result?.resolution ?? []); onQuery(q, renderError.current); }}
+            />
           </div>
         )}
       </div>

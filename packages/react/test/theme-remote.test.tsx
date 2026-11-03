@@ -118,3 +118,36 @@ describe("chrome vs theme tokens", () => {
     expect((container.querySelector(".bq-root") as HTMLElement).getAttribute("style") ?? "").not.toContain("--bq-ink");
   });
 });
+
+describe("proposal card layout and dates", () => {
+  it("formats ISO date-times as dates, with the year only when it is not this year", async () => {
+    const { formatCell } = await import("../src");
+    const year = new Date().getUTCFullYear();
+    expect(formatCell(`${year}-06-10T09:00:00.000Z`, "date", "en")).toBe("Jun 10");
+    expect(formatCell("2019-06-10T09:00:00Z", "date", "en")).toBe("Jun 10, 2019");
+    expect(formatCell("not a date", "date", "en")).toBe("not a date");
+  });
+
+  it("puts Apply above the live preview, so a long table cannot hide it", async () => {
+    const draft = { ...(await import("../../../examples/4caster-fixture/src")).sankeyDraft };
+    const model = new ScriptedProvider(() => [toolUse("propose_spec", { draft })]);
+    const app = createConductorApp({ registry: staticRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }), model, usage: memoryUsage() });
+    const identity: Identity = { tenant: "t", user: "u", role: "member", locale: "en" };
+    const conductor = httpConductorClient({
+      url: "http://c.test", tokenUrl: "/token",
+      fetch: async (url, init) => url === "/token"
+        ? new Response(JSON.stringify({ token: await signToken({ app: "4caster", tenant: "t", sub: "u", role: "member" }, SECRET), expiresAt: Date.now() + 9e5 }))
+        : app.request(String(url), init),
+    });
+    const store = seedStore({ today: DEMO_TODAY });
+    render(
+      <BisqueProvider config={contract} executor={memoryExecutor(() => store, derivedResources)} store={memoryArtifactStore()} conductor={conductor} identity={identity}>
+        <BisqueSlot id="month.below-table" context={{ month: "2026-10-01" }} />
+      </BisqueProvider>,
+    );
+    await ask("sankey");
+    const apply = await screen.findByRole("button", { name: "Apply" });
+    const preview = document.querySelector(".bq-preview")!;
+    expect(apply.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
