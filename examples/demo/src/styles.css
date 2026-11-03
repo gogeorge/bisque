@@ -1,4 +1,5 @@
 :root {
+  --insp-left: 236px;
   --ink: #1d2420; --muted: #66706a; --line: #e3e7e4; --soft: #f4f6f4; --accent: #2f7d4f; --surface: #fff; --bg: #f7f8f7;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg);
 }
@@ -51,6 +52,7 @@ main { padding: 20px 28px 80px; min-width: 0; }
 .pill.planned { background: #e8f1fb; color: #2b5d9c; }
 .pill.done { background: #eef5ef; color: #2f7d4f; }
 @media (max-width: 800px) {
+  :root { --insp-left: 16px; }
   .app { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; }
   .two-col { grid-template-columns: 1fr; }

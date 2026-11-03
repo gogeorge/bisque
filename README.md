@@ -24,6 +24,22 @@ To try it:
   - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
 - **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative.
 
+### Testing tools
+
+Both pages are served by `pnpm demo`.
+
+- **Inspector.** On both pages, the **Inspector** pill (bottom left) opens a drawer that lists everything Bisque does in the tab:
+  - token mints, with the claims each request ran as;
+  - every request to the conductor and its answer, as exact JSON;
+  - every intent an artifact runs, with its checked arguments and whether undo is available;
+  - every artifact save.
+
+  For each proposal, it shows the host's own re-validation and the describer's text. Each request also gets a live custody scan. The scan checks the request against the text values of the host's records, which mirrors H3 from `eval`. A value found outside what the user typed is flagged in red.
+- **Playground** (`/playground.html`). This is the conductor and the host's checks without a host page around them.
+  - Pick the user and role, slot and context. Send prompts, and answer `ask` turns with one click.
+  - The proposal lands in an editable JSON draft. Every edit is re-validated, re-described and re-previewed on local data. You can also load the reference drafts for Flows A and B, so specs can be tested without a model.
+  - The preview panel shows the query result and the bucketed diagnostics, which you can send to the conductor. **Live actions** lets the preview run intents through the host confirm. **Save to demo** stores the draft as an artifact that the demo page then shows in its slot.
+
 ## Layout
 
 | Package | What it holds |

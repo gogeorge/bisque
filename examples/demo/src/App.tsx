@@ -1,19 +1,10 @@
 import { useMemo, useState } from "react";
-import type { Identity } from "@bisque/core";
 import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
-import { actions, artifactStore, conductor, executor, MONTHS, useHost } from "./host";
+import { actions, artifactStore, ARTIFACTS_KEY, bisqueIntents, conductor, executor, host, MONTHS, readUser, signInAs, useHost, USERS } from "./host";
+import { Inspector } from "./inspector/Inspector";
 
 type Route = { page: "month" } | { page: "campaigns" } | { page: "bisque"; id: string };
-
-const USERS: Record<string, Identity> = {
-  ana: { tenant: "stv-foods", user: "ana", role: "member", locale: "en", name: "Ana" },
-  mihai: { tenant: "stv-foods", user: "mihai", role: "admin", locale: "ro", name: "Mihai" },
-};
-
-function readUser(): string {
-  return /(?:^|;\s*)demo_user=(\w+)/.exec(document.cookie)?.[1] ?? "ana";
-}
 
 const ron = (n: number) => n.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
 const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
@@ -27,7 +18,7 @@ export function App() {
   const identity = useMemo(() => ({ ...USERS[userId], locale }), [userId, locale]);
 
   const switchUser = (u: string) => {
-    document.cookie = `demo_user=${u}; path=/; samesite=lax`;
+    signInAs(u);
     setUserId(u);
     setLocale(USERS[u].locale);
     location.reload();
@@ -39,7 +30,7 @@ export function App() {
       executor={executor}
       store={artifactStore}
       conductor={conductor}
-      intents={actions as never}
+      intents={bisqueIntents as never}
       navigation={{
         "open.product": ({ productId }) => { setRoute({ page: "month" }); setProductId(String(productId)); },
         "open.month": ({ month }) => { setRoute({ page: "month" }); setMonth(String(month)); },
@@ -81,7 +72,8 @@ export function App() {
               </select>
             </label>
             <div className="muted">Model: {__MODEL_LABEL__}</div>
-            <button className="link" onClick={() => { localStorage.removeItem("bisque.demo.artifacts"); location.reload(); }}>Reset added views</button>
+            <button className="link" onClick={() => { localStorage.removeItem(ARTIFACTS_KEY); location.reload(); }}>Reset added views</button>
+            <a className="link" href="/playground.html">Open the playground →</a>
           </div>
         </aside>
         <main>
@@ -91,6 +83,7 @@ export function App() {
         </main>
         {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
       </div>
+      <Inspector getStore={host.get} />
     </BisqueProvider>
   );
 }

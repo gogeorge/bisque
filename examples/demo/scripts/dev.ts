@@ -57,3 +57,4 @@ const vite = await createServer({
 await vite.listen();
 console.log(`${PRODUCT.name} conductor  http://localhost:${CONDUCTOR_PORT}  (model: ${modelLabel})`);
 console.log(`4caster demo        http://localhost:${HOST_PORT}`);
+console.log(`playground         http://localhost:${HOST_PORT}/playground.html`);

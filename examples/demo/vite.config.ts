@@ -29,6 +29,8 @@ function tokenRoute(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tokenRoute()],
+  // Two pages: the 4caster-shaped host and the playground.
+  build: { rollupOptions: { input: { demo: "index.html", playground: "playground.html" } } },
   define: {
     __CONDUCTOR_URL__: JSON.stringify("http://localhost:8787"),
     __MODEL_LABEL__: JSON.stringify("scripted stand-in"),
