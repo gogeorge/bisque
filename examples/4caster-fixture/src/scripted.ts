@@ -14,6 +14,7 @@ export type BrainTurn =
 
 type Msg = { role: string; content: { type: string; text?: string; content?: string; is_error?: boolean }[] };
 
+// biome-ignore lint/suspicious/noExplicitAny: the stand-in edits draft shapes freely; the validator checks what comes out.
 const clone = <T,>(x: T): any => JSON.parse(JSON.stringify(x));
 
 function salesBy(dim: "key_accounts" | "products", measure: "value_ron" | "qty_pieces", slot: string) {

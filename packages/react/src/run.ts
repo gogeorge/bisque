@@ -48,6 +48,7 @@ export function useDraftQuery(draft: Draft, context: Record<string, unknown>, ov
   const [state, setState] = useState<{ key: string; result?: QueryResult; error?: string } | null>(null);
   const key = `${dataVersion}|${paramKey}|${JSON.stringify(draft.body.data)}`;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: params is a new object each render; `key` already carries its value.
   useEffect(() => {
     if (!validation.ok || !validation.draft) return;
     let live = true;
@@ -56,7 +57,6 @@ export function useDraftQuery(draft: Draft, context: Record<string, unknown>, ov
       .then((result) => live && setState({ key, result }))
       .catch((e: unknown) => live && setState({ key, error: e instanceof Error ? e.message : String(e) }));
     return () => void (live = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [validation, key, executor, manifest, today]);
 
   const current = state?.key === key ? state : null;

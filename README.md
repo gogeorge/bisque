@@ -8,7 +8,7 @@ Contract-bounded, end-user generative customization for embedded web apps. This 
 
 ```bash
 npx -y pnpm@10.34.9 install
-npx -y pnpm@10.34.9 test        # 79 tests across 9 projects
+npx -y pnpm@10.34.9 test
 npx -y pnpm@10.34.9 demo        # 4caster-shaped demo on http://localhost:5173
 ```
 
@@ -34,11 +34,42 @@ Both pages are served by `pnpm demo`.
   - every intent an artifact runs, with its checked arguments and whether undo is available;
   - every artifact save.
 
-  For each proposal, it shows the host's own re-validation and the describer's text. Each request also gets a live custody scan. The scan checks the request against the text values of the host's records, which mirrors H3 from `eval`. A value found outside what the user typed is flagged in red.
+  For each proposal, it shows the host's own re-validation and the describer's text. Each request also gets a live custody scan. The scan checks the request against the text and numeric values of the host's records, which mirrors H3 from `eval`. A value found outside what the user typed is flagged in red. A number inside the draft under revision is listed as possible only, since a limit or threshold usually matches by chance. The scan skips small whole numbers, round hundreds, years and computed totals, and the panel says so.
 - **Playground** (`/playground.html`). This is the conductor and the host's checks without a host page around them.
   - Pick the user and role, slot and context. Send prompts, and answer `ask` turns with one click.
   - The proposal lands in an editable JSON draft. Every edit is re-validated, re-described and re-previewed on local data. You can also load the reference drafts for Flows A and B, so specs can be tested without a model.
   - The preview panel shows the query result and the bucketed diagnostics, which you can send to the conductor. **Live actions** lets the preview run intents through the host confirm. **Save to demo** stores the draft as an artifact that the demo page then shows in its slot.
+
+## Development
+
+```bash
+npx -y pnpm@10.34.9 lint         # Biome; warnings fail
+npx -y pnpm@10.34.9 typecheck
+npx -y pnpm@10.34.9 test
+npx -y pnpm@10.34.9 build        # packages/*/dist, then the demo
+npx -y pnpm@10.34.9 smoke:pack   # after build: installs the tarballs in a clean project and runs them
+npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
+```
+
+- **End-to-end tests** run against the scripted stand-in, even when the shell has `ANTHROPIC_API_KEY` set. The first run needs a browser: `npx -y pnpm@10.34.9 --filter @bisque/demo exec playwright install chromium`.
+- **Packages** export `src/*.ts` inside this repository. `publishConfig` points the packed copies at `dist/`. They stay `private` until the name is cleared (D5), so tarballs are the way to consume them for now.
+- **Formatting.** `biome.jsonc` configures the formatter, but it has not been applied to the code yet, so CI enforces lint only.
+- **CI** (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`.
+- **Nightly corpus** (`.github/workflows/nightly-corpus.yml`) runs the eval corpus against the real model and writes the report to the run's summary. It costs money per run, and it is skipped until the repository has an `ANTHROPIC_API_KEY` secret. A custody hit or a failed model call fails the run. Cases with an unexpected outcome only show in the report.
+
+## Running the conductor
+
+Limits apply per session token's user and tenant, before any model call. Over a limit, the answer is a 429 with `Retry-After`. A failed model call is logged in the usage log (status and error class only) and answered with a 503. Request bodies over 1 MiB get a 413 (`maxBodyBytes`).
+
+| Variable | Default | |
+|---|---|---|
+| `BISQUE_LIMIT_USER_PER_MINUTE` | 20 | requests per minute for one user |
+| `BISQUE_LIMIT_TENANT_PER_MINUTE` | 120 | requests per minute for one tenant |
+| `BISQUE_LIMIT_TENANT_TOKENS_PER_DAY` | 5,000,000 | model tokens per UTC day for one tenant |
+| `BISQUE_PROPOSALS_DIR` | in memory | where open proposals wait, as owner-only files |
+
+- **Several instances.** The built-in limiter counts per process, so each instance enforces these limits on its own. To limit across instances, implement `Limiter` over a shared store and pass it as `limiter`.
+- **Open proposals** only serve the diagnostics repair turn, so losing one costs that turn and nothing else. `BISQUE_PROPOSALS_DIR` keeps them across restarts, or across instances on a shared volume. Those files hold the user's prompts and shared values until the proposal expires. `ProposalStore` is the seam for anything else.
 
 ## Layout
 
@@ -48,14 +79,15 @@ Both pages are served by `pnpm demo`.
 | `packages/contract` | `defineBisque`, `ref`, `derived`, manifest + hash, semver diff with `renamedFrom`, the model's reference text |
 | `packages/ir` | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution |
 | `packages/spec` | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol |
-| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) |
+| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2), `Limiter` and `ProposalStore` seams |
 | `packages/react` | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer and proposal card, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1) |
 | `packages/next` | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers |
 | `packages/cli` | `bisque init [--agent]`, `introspect --from supabase`, `review [--sign]`, `check`, `push` |
 | `packages/agent-kit` | `agents.md` + `SKILL.md`: the coding-agent playbook that stops at the review sheet |
 | `eval` | canary seeding, traffic recorder, headless corpus runner, H3 CI test, latency/token report |
 | `examples/4caster-fixture` | Listing 1 adapted to 4caster's types, a seeded store, the host's write functions, reference drafts, the scripted stand-in |
-| `examples/demo` | the Vite demo above |
+| `examples/demo` | the Vite demo above, with its inspector, playground and end-to-end tests |
+| `scripts` | the package build and the tarball smoke test |
 
 The real 4caster integration belongs on a branch of the 4caster repository (C.4). Nothing in `../4caster` or `../curia` was modified.
 
@@ -99,7 +131,7 @@ npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 unt
 | M2 | ✓ in the demo and tests (A1–A7, A10–A11 equivalents); latency and tokens logged per call type |
 | M3 | ✓ one confirm for a batch, audit rows carry the artifact id, undeclared or bad-arg intents refused |
 | M4 | ✓ CLI and agent kit. Not yet run against a fresh copy of 4caster by an agent. |
-| M5 | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisque/eval corpus` runs the same corpus against the real model when a key is set |
+| M5 | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisque/eval corpus` runs the same corpus against the real model when a key is set, nightly once the secret is added |
 | M6, M7 | not started (stretch / after v1) |
 
 ## Not in v1 (C.2)

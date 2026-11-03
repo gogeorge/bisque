@@ -73,7 +73,9 @@ function aggregate(agg: string, field: string, rows: Row[]): unknown {
   if (!vals.length) return agg === "sum" ? 0 : null;
   if (agg === "sum") return clean((vals as number[]).reduce((a, b) => a + b, 0));
   if (agg === "avg") return clean((vals as number[]).reduce((a, b) => a + b, 0) / vals.length);
+  // biome-ignore lint/complexity/useMathMinMax: also compares dates and strings, which Math.min would turn into NaN.
   if (agg === "min") return vals.reduce((a, b) => ((b as number) < (a as number) ? b : a));
+  // biome-ignore lint/complexity/useMathMinMax: as for min.
   if (agg === "max") return vals.reduce((a, b) => ((b as number) > (a as number) ? b : a));
   throw new BisqueError(`unknown aggregate ${agg}`);
 }

@@ -13,6 +13,11 @@ import { recordingFetch, recordIntents, recordStore } from "./inspector/bus";
 export const host = createHostState(seedStore({ today: DEMO_TODAY }));
 export const actions = createActions(host);
 export const executor = memoryExecutor(host.get, derivedResources, { subscribe: host.subscribe });
+/** Every resource's rows, derived ones included: what the inspector's custody scan checks against. */
+export const allRecords = () => {
+  const s = host.get();
+  return { ...s, ...Object.fromEntries(Object.entries(derivedResources).map(([name, derive]) => [name, derive(s)])) };
+};
 /** The same handlers, recorded by the inspector: what Bisque artifacts are given. */
 export const bisqueIntents = recordIntents(actions);
 export const ARTIFACTS_KEY = "bisque.demo.artifacts";
@@ -33,6 +38,7 @@ export function readUser(): string {
 }
 
 export function signInAs(user: string) {
+  // biome-ignore lint/suspicious/noDocumentCookie: the demo's sign-in is this cookie, which the token route reads.
   document.cookie = `demo_user=${user}; path=/; samesite=lax`;
 }
 

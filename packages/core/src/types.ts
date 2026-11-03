@@ -24,8 +24,10 @@ export type IntentContext = { identity: Identity; artifactId: string | null };
 export type IntentResult = { id?: string; undo?: () => Promise<void> | void; [k: string]: unknown } | void;
 
 /** A host write path, shared by the host's own UI and Bisque (Listing 7). */
+// biome-ignore lint/suspicious/noExplicitAny: a host's handlers each take their own argument type, and parameters are contravariant.
 export type IntentHandler<A = any> = (args: A, ctx: IntentContext) => Promise<IntentResult> | IntentResult;
 
+// biome-ignore lint/suspicious/noExplicitAny: as for IntentHandler.
 export type NavigationHandler<A = any> = (args: A) => void;
 
 export type Json =string | number | boolean | null | Json[] | { [k: string]: Json };

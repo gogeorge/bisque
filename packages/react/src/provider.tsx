@@ -158,7 +158,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       refresh();
       return saved;
     } catch (e) {
-      if (e instanceof RevisionConflict) throw new Error("Someone else changed this artifact. Your version is kept as a new proposal; open it again to merge.");
+      if (e instanceof RevisionConflict) throw new Error(t(identity().locale, "conflict"));
       throw e;
     }
   }, [identity, manifest.version, p.store, refresh]);
@@ -170,7 +170,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
     if (!prev) {
       await p.store.archive(a.id, identity().user);
     } else {
-      await p.store.saveRevision({ ...a, draft: prev.draft, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
+      // Revisions saved before visibility was recorded keep the current one.
+      await p.store.saveRevision({ ...a, draft: prev.draft, visibility: prev.visibility ?? a.visibility, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
     }
     refresh();
   }, [p.store, identity, refresh]);
@@ -190,11 +191,17 @@ export function BisqueProvider(p: BisqueProviderProps) {
     refresh();
   }, [p.store, identity, refresh]);
 
-  const ctx: Ctx = {
+  // Compared by value: hosts usually write the palette inline, a new array on every render.
+  const paletteKey = p.palette?.join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: paletteKey is the palette's value.
+  const palette = useMemo(() => safePalette(p.palette), [paletteKey]);
+
+  // Memoized so re-rendering the provider (a toast, a confirm, a parent's state) leaves slots and artifacts alone.
+  const ctx = useMemo<Ctx>(() => ({
     config: p.config, manifest, hash, identity, locale, executor: p.executor, store: p.store, conductor: p.conductor,
-    palette: safePalette(p.palette), today: p.today, page: p.page, dataVersion, artifactsVersion, runIntent, navigate,
+    palette, today: p.today, page: p.page, dataVersion, artifactsVersion, runIntent, navigate,
     openComposer: setComposer, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh,
-  };
+  }), [p.config, manifest, hash, identity, locale, p.executor, p.store, p.conductor, palette, p.today, p.page, dataVersion, artifactsVersion, runIntent, navigate, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh]);
 
   return (
     <BisqueContext.Provider value={ctx}>

@@ -6,26 +6,29 @@
   "type": "module",
   "scripts": {
     "dev": "tsx scripts/dev.ts",
+    "build": "vite build --configLoader runner",
+    "test:e2e": "playwright test",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@bisque/core": "workspace:*",
-    "@bisque/contract": "workspace:*",
-    "@bisque/ir": "workspace:*",
-    "@bisque/spec": "workspace:*",
-    "@bisque/react": "workspace:*",
     "@bisque/conductor": "workspace:*",
+    "@bisque/contract": "workspace:*",
+    "@bisque/core": "workspace:*",
     "@bisque/fixture-4caster": "workspace:*",
+    "@bisque/ir": "workspace:*",
+    "@bisque/react": "workspace:*",
+    "@bisque/spec": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@bisque/next": "workspace:*",
     "@hono/node-server": "^2.1.5",
+    "@playwright/test": "^1.64.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.2.0",
-    "vite": "^8.3.5",
-    "@bisque/next": "workspace:*",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "vite": "^8.3.5"
   }
 }

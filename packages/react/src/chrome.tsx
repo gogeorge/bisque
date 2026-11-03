@@ -31,7 +31,9 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (o
   const shown = req.calls.slice(0, 5);
   const keys = Object.keys(req.calls[0] ?? {});
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop cancels; Escape does the same, above.
     <div className="bq-overlay" role="presentation" onClick={() => onDone(false)}>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps clicks inside the dialog from reaching the backdrop. */}
       <div className="bq-dialog" role="alertdialog" aria-modal="true" aria-labelledby="bq-confirm-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="bq-confirm-title" className="bq-dialog-title">
           {t(locale, "confirm")}: {req.label}{n > 1 ? ` (${n})` : ""} <span className="bq-muted">· {config.app}</span>
@@ -51,8 +53,8 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (o
           {n > shown.length && <p className="bq-muted bq-small">… {n - shown.length} more</p>}
         </div>
         <div className="bq-actions">
-          <button className="bq-btn" onClick={() => onDone(false)}>{t(locale, "cancel")}</button>
-          <button ref={okRef} className="bq-btn bq-primary" onClick={() => onDone(true)}>{n > 1 ? `${req.label} × ${n}` : t(locale, "confirm")}</button>
+          <button type="button" className="bq-btn" onClick={() => onDone(false)}>{t(locale, "cancel")}</button>
+          <button type="button" ref={okRef} className="bq-btn bq-primary" onClick={() => onDone(true)}>{n > 1 ? `${req.label} × ${n}` : t(locale, "confirm")}</button>
         </div>
       </div>
     </div>
@@ -68,11 +70,11 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
         <div key={x.id} className="bq-toast">
           <span>{x.text}</span>
           {x.undo && (
-            <button className="bq-link" onClick={async () => { await x.undo!(); onDismiss(x.id); }}>
+            <button type="button" className="bq-link" onClick={async () => { await x.undo!(); onDismiss(x.id); }}>
               {t(locale, "undo")}
             </button>
           )}
-          <button className="bq-link bq-muted" aria-label="Dismiss" onClick={() => onDismiss(x.id)}>×</button>
+          <button type="button" className="bq-link bq-muted" aria-label="Dismiss" onClick={() => onDismiss(x.id)}>×</button>
         </div>
       ))}
     </div>

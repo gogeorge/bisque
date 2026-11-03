@@ -46,7 +46,7 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
   const manifest = toManifest(contract);
   const hash = await contractHash(manifest);
   const usage = memoryUsage();
-  const app = createConductorApp({ registry: memoryRegistry([{ app: manifest.app, secretKey: SECRET, allowedOrigins: [ORIGIN] }]), model: recorder.provider(opts.provider), usage });
+  const app = createConductorApp({ registry: memoryRegistry([{ app: manifest.app, secretKey: SECRET, allowedOrigins: [ORIGIN] }]), model: recorder.provider(opts.provider), usage, limiter: false });
   await app.request(`/v1/apps/${manifest.app}/contracts`, {
     method: "POST",
     headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },

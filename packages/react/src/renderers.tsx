@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Column, Row } from "@bisque/ir";
 import type { Spec } from "@bisque/spec";
 import { compact, formatCell, inferFormat, type Fmt } from "./format";
@@ -96,7 +96,7 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
         const clickable = !!(l.row && p.onItemClick);
         return (
           <path key={i} d={`M${xL + nodeW},${y0} C${mx},${y0} ${mx},${y1} ${xR},${y1}`} fill="none" stroke={colorOf.get(l.s)} strokeOpacity={0.35} strokeWidth={Math.max(1, h)}
-            className={clickable ? "bq-clickable" : undefined} onClick={clickable ? () => p.onItemClick!(l.row!) : undefined}>
+            {...clickProps(clickable ? () => p.onItemClick!(l.row!) : undefined)}>
             <title>{`${l.s} → ${l.t}: ${formatCell(l.v, fmt, p.locale)}${share(l)}`}</title>
           </path>
         );
@@ -108,7 +108,7 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
         </g>
       ); })}
       {model.targets.map((t) => { const q = tPos.get(t)!; const row = model.links.find((l) => l.t === t)?.row; return (
-        <g key={`t-${t}`} className={row && p.onItemClick ? "bq-clickable" : undefined} onClick={row && p.onItemClick ? () => p.onItemClick!(row) : undefined}>
+        <g key={`t-${t}`} {...clickProps(row && p.onItemClick ? () => p.onItemClick!(row) : undefined)}>
           <rect x={xR} y={q.y} width={nodeW} height={q.h} fill="var(--bq-muted)" rx={2} />
           <text x={xR + nodeW + 6} y={q.y + q.h / 2} dominantBaseline="middle" fontSize={12}>{truncate(t, 20)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan></text>
         </g>
@@ -119,9 +119,25 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
 
 // ── Bar, line, area ────────────────────────────────────────────────────────
 
+/** Makes a chart mark a keyboard-reachable control when it has a click action, and leaves it inert otherwise. */
+function clickProps(onClick: (() => void) | undefined) {
+  if (!onClick) return {};
+  return {
+    className: "bq-clickable",
+    role: "button",
+    tabIndex: 0,
+    onClick,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      onClick();
+    },
+  };
+}
+
 function niceMax(v: number): number {
   if (v <= 0) return 1;
-  const e = Math.pow(10, Math.floor(Math.log10(v)));
+  const e = 10 ** Math.floor(Math.log10(v));
   return [1, 2, 2.5, 5, 10].map((m) => m * e).find((x) => x >= v)!;
 }
 
@@ -130,6 +146,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   const ys = Array.isArray(p.spec.encode.y) ? p.spec.encode.y : [p.spec.encode.y];
   const kind = p.spec.component;
   const stacked = kind === "bar" ? !!p.spec.encode.stacked : kind === "area";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ys is rebuilt each render; its joined value is what can change.
   const model = useMemo(() => {
     let cats = [...new Set(p.rows.map((r) => label(r[x])))];
     if (kind !== "bar") cats.sort();
@@ -176,7 +193,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             let acc = 0;
             const y = i * rowH + 4;
             return (
-              <g key={c} className={click(c) ? "bq-clickable" : undefined} onClick={click(c)}>
+              <g key={c} {...clickProps(click(c))}>
                 <text x={left - 8} y={y + rowH / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>{truncate(c, 24)}</text>
                 {seriesKeys.map((s, j) => {
                   const w = sx(get(c, s));
@@ -222,7 +239,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             let acc = 0;
             const bw = stacked ? band * 0.7 : (band * 0.8) / seriesKeys.length;
             return (
-              <g key={c} className={click(c) ? "bq-clickable" : undefined} onClick={click(c)}>
+              <g key={c} {...clickProps(click(c))}>
                 {seriesKeys.map((s, j) => {
                   const v = get(c, s);
                   const x0 = m.l + band * i + (stacked ? band * 0.15 : band * 0.1 + j * bw);
@@ -249,7 +266,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
                 <g key={s}>
                   {kind === "area" && <path d={area} fill={color(j)} fillOpacity={0.25} />}
                   <path d={line} fill="none" stroke={color(j)} strokeWidth={2} />
-                  {pts.map((q) => <circle key={q.c} cx={q.x} cy={q.y} r={3} fill={color(j)} className={click(q.c) ? "bq-clickable" : undefined} onClick={click(q.c)}><title>{tip(q.c, s)}</title></circle>)}
+                  {pts.map((q) => <circle key={q.c} cx={q.x} cy={q.y} r={3} fill={color(j)} {...clickProps(click(q.c))}><title>{tip(q.c, s)}</title></circle>)}
                 </g>
               );
             });
@@ -330,7 +347,7 @@ export function Grid(p: RendererProps<Extract<Spec, { component: "grid" }>>) {
         const k = `${String(row[rowKey])}|${c.field}`;
         if (editing !== k)
           return (
-            <button className="bq-link" onClick={(e) => { e.stopPropagation(); setEditing(k); setDraft(String(row[c.field] ?? "")); }}>
+            <button type="button" className="bq-link" onClick={(e) => { e.stopPropagation(); setEditing(k); setDraft(String(row[c.field] ?? "")); }}>
               {formatCell(row[c.field], fmtOf(p, c.field, c.format), p.locale)} ✎
             </button>
           );
@@ -342,6 +359,7 @@ export function Grid(p: RendererProps<Extract<Spec, { component: "grid" }>>) {
           await p.onEdit!(row, c.field, v);
         };
         return (
+          // biome-ignore lint/a11y/noAutofocus: the user just clicked this cell to edit it.
           <input autoFocus type={p.columns[c.field]?.type === "number" ? "number" : "text"} value={draft}
             onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(null); }} />
         );
@@ -379,7 +397,7 @@ export function ActionTable(p: RendererProps<Extract<Spec, { component: "actionT
         }}
       />
       <div className="bq-actions">
-        <button className="bq-btn bq-primary" disabled={!selected.length || busy || !p.onAction}
+        <button type="button" className="bq-btn bq-primary" disabled={!selected.length || busy || !p.onAction}
           onClick={async () => { setBusy(true); try { await p.onAction!(selected.map((row) => ({ row, inputs: inputOf(row) }))); } finally { setBusy(false); } }}>
           {actionLabel} ({selected.length})
         </button>

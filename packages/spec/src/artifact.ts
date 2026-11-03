@@ -28,4 +28,5 @@ export type Artifact = {
   history?: { role: "user" | "assistant"; text: string }[];
 };
 
-export type ArtifactRevision = Pick<Artifact, "id" | "rev" | "draft" | "updatedAt" | "updatedBy">;
+/** `visibility` is absent on revisions saved before it was recorded. */
+export type ArtifactRevision = Pick<Artifact, "id" | "rev" | "draft" | "updatedAt" | "updatedBy"> & Partial<Pick<Artifact, "visibility">>;

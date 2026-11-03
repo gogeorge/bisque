@@ -31,6 +31,8 @@ const model = key
 const modelLabel = key ? (model as AnthropicProvider).model : "scripted stand-in";
 
 const conductor = createConductorApp({
+  // Every end-to-end test signs in as the same user, which would trip the per-user limit under --repeat-each.
+  ...(process.env.DEMO_NO_LIMITS ? { limiter: false as const } : {}),
   registry: memoryRegistry([{ app: contract.app, secretKey: secret, allowedOrigins: [`http://localhost:${HOST_PORT}`, `http://127.0.0.1:${HOST_PORT}`] }]),
   model,
   usage: jsonlUsage(fileURLToPath(new URL("../.bisque-data/usage.jsonl", import.meta.url))),

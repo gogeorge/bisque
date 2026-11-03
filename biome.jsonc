@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": ["**", "!**/dist", "!**/node_modules", "!**/.turbo", "!.tmp", "!pnpm-lock.yaml", "!eval/results", "!examples/demo/.bisque-data", "!examples/demo/test-results", "!examples/demo/playwright-report"]
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      // Off because they contradict how this codebase is written, not because they found nothing:
+      "style": {
+        // `x!` after a check TypeScript cannot follow, such as a Map lookup of a key just set.
+        "noNonNullAssertion": "off",
+        // The stylesheets group rules by component, not by specificity.
+        "noDescendingSpecificity": "off"
+      },
+      "suspicious": {
+        // Rendered lists here are append-only or rebuilt whole, so an index is a stable key.
+        "noArrayIndexKey": "off",
+        // `cache.set(k, (v = make()))` and `(live = false)` in effect cleanups.
+        "noAssignInExpressions": "off",
+        // `list.forEach((x) => problems.push(...))`, and early `return problems.push(...)`.
+        "useIterableCallbackReturn": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/test/**", "**/e2e/**"],
+      "linter": {
+        "rules": {
+          "suspicious": { "noExplicitAny": "off" },
+          // Tests define small components next to the state they assert on.
+          "correctness": { "noComponentHookFactories": "off" }
+        }
+      }
+    }
+  ],
+  // Not applied yet: running `pnpm format` rewrites most files, so it belongs in a commit of its own.
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 180 },
+  "assist": { "enabled": false }
+}

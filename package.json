@@ -4,15 +4,21 @@
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
-    "build": "turbo run build",
+    "build": "tsx scripts/build-packages.ts && npx -y pnpm@10.34.9 --filter @bisque/demo build",
     "typecheck": "turbo run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "npx -y pnpm@10.34.9 --filter @bisque/demo test:e2e",
+    "smoke:pack": "tsx scripts/smoke-pack.ts",
+    "lint": "biome lint . --error-on-warnings",
+    "format": "biome format --write .",
     "demo": "npx -y pnpm@10.34.9 --filter @bisque/demo dev",
     "bisque": "tsx packages/cli/src/bin.ts"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.4",
     "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.10.2",
     "tsx": "^4.23.15",
     "turbo": "^2.11.10",

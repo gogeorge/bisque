@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 import { signToken } from "@bisque/core";
 import { contractHash, toManifest } from "@bisque/contract";
 import { contract, sankeyDraft, expiringDraft } from "../../../examples/4caster-fixture/src";
-import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, TOOLS, type ModelBlock, type ModelRequest } from "../src";
+import { createConductorApp, fileProposals, memoryLimiter, memoryProposals, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, TOOLS, type ConductorOptions, type ModelBlock, type ModelRequest, type OpenProposal } from "../src";
 
 const SECRET = "sk_test_4caster";
 const OTHER_SECRET = "sk_test_other";
@@ -10,11 +13,11 @@ const ORIGIN = "http://localhost:5173";
 const manifest = toManifest(contract);
 let hash: string;
 
-async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[]) {
+async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[], extra: Partial<ConductorOptions> & { maxBodyBytes?: number } = {}) {
   const model = new ScriptedProvider(respond);
   const usage = memoryUsage();
   const registry = memoryRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] }, { app: "other", secretKey: OTHER_SECRET, allowedOrigins: [] }]);
-  const app = createConductorApp({ registry, model, usage });
+  const app = createConductorApp({ registry, model, usage, ...extra });
   hash = await contractHash(manifest);
   const push = await app.request("/v1/apps/4caster/contracts", {
     method: "POST",
@@ -62,7 +65,7 @@ describe("propose", () => {
   it("spends exactly one repair turn on invalid drafts, feeding problems back", async () => {
     const broken = structuredClone(sankeyDraft) as any;
     broken.manifest.reads = ["sales"];
-    const { propose, model } = await setup((req, call) => [toolUse("propose_spec", { draft: call === 0 ? broken : sankeyDraft })]);
+    const { propose, model } = await setup((_, call) => [toolUse("propose_spec", { draft: call === 0 ? broken : sankeyDraft })]);
     const body = await (await propose("sankey")).json();
     expect(body).toMatchObject({ type: "proposal", repaired: true });
     const feedback = model.requests[1].messages.at(-1)!.content[0];
@@ -169,5 +172,166 @@ describe("diagnostics", () => {
     const b = (await (await propose("sankey")).json()).proposalId as string;
     expect(a).toMatch(/^p_[0-9a-f-]{36}$/);
     expect(b.slice(0, 10)).not.toBe(a.slice(0, 10));
+  });
+});
+
+describe("limits", () => {
+  const sankey = () => [toolUse("propose_spec", { draft: sankeyDraft })];
+
+  it("refuses a user over their rate with 429 and Retry-After, without calling the model", async () => {
+    const { propose, model, usage } = await setup(sankey, { limiter: memoryLimiter({ userPerMinute: 2 }) });
+    expect((await propose("a")).status).toBe(200);
+    expect((await propose("b")).status).toBe(200);
+    const refused = await propose("c");
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await refused.json()).error).toMatch(/Too many requests/);
+    expect(model.requests).toHaveLength(2);
+    expect(usage.events.at(-1)).toMatchObject({ kind: "limited", reason: "user_rate", tenant: "stv-foods" });
+  });
+
+  it("frees the rate after a minute, and counts each user apart within the tenant limit", async () => {
+    let t = Date.parse("2026-11-03T10:00:00Z");
+    const { post } = await setup(sankey, { now: () => t, limiter: memoryLimiter({ userPerMinute: 1, tenantPerMinute: 2 }) });
+    const mihai = await signToken({ app: "4caster", tenant: "stv-foods", sub: "mihai", role: "member" }, SECRET, 900, t);
+    const ioana = await signToken({ app: "4caster", tenant: "stv-foods", sub: "ioana", role: "member" }, SECRET, 900, t);
+    const asUser = (tok: string) => post("/v1/propose", { prompt: "x", context: { locale: "en", values: {} }, contract: { app: "4caster", version: "1.3.0", hash } }, tok);
+    const ana = await signToken({ app: "4caster", tenant: "stv-foods", sub: "ana", role: "member" }, SECRET, 900, t);
+    expect((await asUser(ana)).status).toBe(200);
+    expect((await asUser(ana)).status).toBe(429);
+    expect((await asUser(mihai)).status).toBe(200);
+    // Ana and Mihai used the tenant's two, so Ioana's own unused allowance does not help.
+    expect((await asUser(ioana)).status).toBe(429);
+    t += 61_000;
+    expect((await asUser(ana)).status).toBe(200);
+  });
+
+  it("stops a tenant at its daily token budget until the next UTC day", async () => {
+    let t = Date.parse("2026-11-03T23:00:00Z");
+    const sign = () => signToken({ app: "4caster", tenant: "stv-foods", sub: "ana", role: "member" }, SECRET, 900, t);
+    const { post } = await setup(sankey, { now: () => t, limiter: memoryLimiter({ tenantTokensPerDay: 1 }) });
+    const ask = async () => post("/v1/propose", { prompt: "x", context: { locale: "en", values: {} }, contract: { app: "4caster", version: "1.3.0", hash } }, await sign());
+    expect((await ask()).status).toBe(200);
+    const over = await ask();
+    expect(over.status).toBe(429);
+    expect((await over.json()).error).toMatch(/today's limit/);
+    expect(Number(over.headers.get("retry-after"))).toBe(3600);
+    t += 3_600_000;
+    expect((await ask()).status).toBe(200);
+  });
+
+  it("applies the limit to a diagnostics repair, which also calls the model", async () => {
+    const { propose, post, model } = await setup(sankey, { limiter: memoryLimiter({ userPerMinute: 1 }) });
+    const p = await (await propose("sankey")).json();
+    const empty = { proposal: p.proposalId, valid: true, rows: "0", distinct: { "key_accounts.name": "0", "products.name": "0" }, nullShare: { value: 0 }, otherBucket: "applied", truncated: false, renderErrors: ["empty"] };
+    expect((await post(`/v1/proposals/${p.proposalId}/diagnostics`, empty)).status).toBe(429);
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it("can be turned off", async () => {
+    const { propose } = await setup(sankey, { limiter: false });
+    for (let i = 0; i < 25; i++) expect((await propose("x")).status).toBe(200);
+  });
+});
+
+describe("request handling", () => {
+  // Room for setup's push of the manifest, which goes through the same limit.
+  const room = JSON.stringify(manifest).length + 1000;
+
+  it("refuses an oversized body with 413 before reading it", async () => {
+    const { propose, model } = await setup(() => [], { maxBodyBytes: room });
+    const res = await propose("x".repeat(room));
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "the request body is too large" });
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("refuses an oversized body that does not declare its length", async () => {
+    const { app, token, model } = await setup(() => [], { maxBodyBytes: room });
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(JSON.stringify({ prompt: "x".repeat(room) })));
+        c.close();
+      },
+    });
+    const res = await app.request("/v1/propose", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, duplex: "half" } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("answers malformed JSON with 400, not 500", async () => {
+    const { app, token } = await setup(() => []);
+    const res = await app.request("/v1/propose", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{not json" });
+    expect(res.status).toBe(400);
+  });
+
+  it("logs a failed model call and answers 503, without the provider's error text", async () => {
+    const failure = Object.assign(new Error("overloaded: prompt was secret words"), { status: 529 });
+    const { propose, usage } = await setup(() => { throw failure; });
+    const res = await propose("secret words");
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toContain("secret");
+    const logged = usage.events.find((e) => e.kind === "model_error");
+    expect(logged).toMatchObject({ kind: "model_error", callType: "spec", provider: "scripted", status: 529, error: "Error", tenant: "stv-foods" });
+    expect(JSON.stringify(logged)).not.toContain("secret");
+  });
+});
+
+describe("proposal stores", () => {
+  const proposal = (expires: number) => ({ expires, repairsLeft: 1, messages: [{ role: "assistant", content: [{ type: "opaque", raw: { kept: true } }] }] }) as unknown as OpenProposal;
+  const id = (n: number) => `p_00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+  it("memory: drops expired proposals, and the oldest beyond its cap", async () => {
+    const store = memoryProposals(2);
+    await store.put(id(1), proposal(100), 0);
+    await store.put(id(2), proposal(100), 0);
+    await store.put(id(3), proposal(100), 0);
+    expect(await store.get(id(1))).toBeUndefined();
+    expect(await store.get(id(3))).toBeDefined();
+    await store.put(id(4), proposal(900), 500);
+    expect(await store.get(id(2))).toBeUndefined();
+  });
+
+  it("file: survives a new store instance, in owner-only files, and refuses ids that name a path", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bisque-proposals-"));
+    try {
+      await fileProposals(dir).put(id(1), proposal(9_999), 0);
+      const reopened = fileProposals(dir);
+      expect(await reopened.get(id(1))).toEqual(proposal(9_999));
+      expect(statSync(join(dir, `${id(1)}.json`)).mode & 0o777).toBe(0o600);
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+      expect(await reopened.get("../../etc/passwd")).toBeUndefined();
+      await expect(reopened.put("../escape", proposal(1), 0)).rejects.toThrow(/bad proposal id/);
+      await reopened.delete(id(1));
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("file: purges expired proposals as new ones arrive", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bisque-proposals-"));
+    try {
+      const store = fileProposals(dir);
+      await store.put(id(1), proposal(100), 70_000);
+      await store.put(id(2), proposal(999_999), 140_000);
+      expect(readdirSync(dir)).toEqual([`${id(2)}.json`]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("carries a repair across conductor restarts when the store is shared", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bisque-proposals-"));
+    try {
+      const sankey = () => [toolUse("propose_spec", { draft: sankeyDraft })];
+      const first = await setup(sankey, { proposals: fileProposals(dir) });
+      const p = await (await first.propose("sankey")).json();
+      const second = await setup(sankey, { proposals: fileProposals(dir) });
+      const empty = { proposal: p.proposalId, valid: true, rows: "0", distinct: { "key_accounts.name": "0", "products.name": "0" }, nullShare: { value: 0 }, otherBucket: "applied", truncated: false, renderErrors: ["empty"] };
+      expect(await (await second.post(`/v1/proposals/${p.proposalId}/diagnostics`, empty)).json()).toMatchObject({ type: "proposal", repaired: true });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

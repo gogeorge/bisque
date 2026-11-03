@@ -8,6 +8,21 @@
     ".": "./src/index.ts",
     "./server": "./src/server.ts"
   },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./server": {
+        "types": "./dist/types/server.d.ts",
+        "default": "./dist/server.js"
+      }
+    }
+  },
   "scripts": {
     "typecheck": "tsc -p ."
   },

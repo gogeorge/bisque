@@ -13,8 +13,18 @@
     "./SKILL.md": "./SKILL.md"
   },
   "files": [
+    "dist",
     "agents.md",
-    "SKILL.md",
-    "src"
-  ]
+    "SKILL.md"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./agents.md": "./agents.md",
+      "./SKILL.md": "./SKILL.md"
+    }
+  }
 }

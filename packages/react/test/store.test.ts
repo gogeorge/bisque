@@ -18,8 +18,14 @@ function fakeSupabase(rpcResult: { data?: unknown; error?: { code: string } | nu
     });
   return {
     calls,
-    from: (table: string) => (calls.push({ op: "from", args: [table] }), query()),
-    rpc: async (fn: string, args: Record<string, unknown>) => (calls.push({ op: "rpc", args: [fn, args] }), { data: null, error: null, ...rpcResult }),
+    from: (table: string) => {
+      calls.push({ op: "from", args: [table] });
+      return query();
+    },
+    rpc: async (fn: string, args: Record<string, unknown>) => {
+      calls.push({ op: "rpc", args: [fn, args] });
+      return { data: null, error: null, ...rpcResult };
+    },
   };
 }
 

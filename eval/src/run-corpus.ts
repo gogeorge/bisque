@@ -4,7 +4,7 @@ import { ENV } from "@bisque/core";
 import { AnthropicProvider } from "@bisque/conductor";
 import { scanCanaries, seedCanaries } from "./canary";
 import { runCorpus, scriptedProvider } from "./harness";
-import { RESULTS_DIR, summarize, type SavedRun } from "./report";
+import { RESULTS_DIR, runFailures, summarize, type SavedRun } from "./report";
 
 /**
  * `pnpm --filter @bisque/eval corpus`: runs the corpus against the real
@@ -28,4 +28,6 @@ const file = join(RESULTS_DIR, `run-${run.at.replace(/[:.]/g, "-")}.json`);
 writeFileSync(file, JSON.stringify(saved, null, 2));
 console.log(summarize(saved).join("\n"));
 console.log(`wrote ${file}`);
-process.exit(saved.h3.recordHits.length ? 1 : 0);
+const failures = runFailures(saved);
+for (const f of failures) console.error(`✗ ${f}`);
+process.exit(failures.length ? 1 : 0);

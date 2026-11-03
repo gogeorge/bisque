@@ -5,7 +5,26 @@
   "description": "Authoring service: propose-only model calls, validation, one repair turn",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./serve": "./src/serve.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./serve": {
+        "types": "./dist/types/serve.d.ts",
+        "default": "./dist/serve.js"
+      }
+    },
+    "bin": {
+      "bisque-conductor": "./dist/serve.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc -p .",

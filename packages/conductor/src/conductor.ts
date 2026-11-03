@@ -2,9 +2,11 @@ import { constantTimeEqual, formatProblems, verifyToken, type TokenClaims } from
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
 import {
   DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateDraft,
-  type DiagnosticsResponse, type Draft, type ProposeResponse,
+  type DiagnosticsResponse, type ProposeResponse,
 } from "@bisque/spec";
-import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest } from "./model";
+import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
+import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
+import { memoryProposals, type ProposalStore } from "./proposals";
 import { systemBlocks, TOOLS } from "./prompt";
 import type { ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
@@ -17,25 +19,28 @@ export type ConductorOptions = {
   effort?: Partial<Record<CallType, Effort>>;
   /** How long a proposal stays open for its diagnostics repair. */
   proposalTtlMs?: number;
+  /** Defaults to one process's memory; see {@link ProposalStore}. */
+  proposals?: ProposalStore;
+  /** Rate limits and token budgets. Defaults to `memoryLimiter()`; `false` turns them off. */
+  limiter?: Limiter | false;
   now?: () => number;
 };
 
 export class ConductorError extends Error {
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 422, message: string, readonly problems?: { path: string; message: string }[]) {
+  constructor(
+    readonly status: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 503,
+    message: string,
+    readonly problems?: { path: string; message: string }[],
+    readonly retryAfterSeconds?: number,
+  ) {
     super(message);
   }
 }
 
-type OpenProposal = {
-  claims: TokenClaims;
-  manifest: ContractManifest;
-  system: ModelRequest["system"];
-  messages: ModelMessage[];
-  toolUseId: string;
-  draft: Draft;
-  repairsLeft: number;
-  expires: number;
-};
+function limitMessage(reason: LimitReason, retryAfterSeconds: number): string {
+  if (reason === "tenant_budget") return "This workspace has reached today's limit for the assistant. Try again tomorrow.";
+  return `Too many requests. Try again in ${retryAfterSeconds} seconds.`;
+}
 
 // Unguessable, so a proposal id alone gives nothing; ownership is still checked.
 const proposalId = () => `p_${crypto.randomUUID()}`;
@@ -47,15 +52,16 @@ const proposalId = () => `p_${crypto.randomUUID()}`;
  * the result for the host to re-validate and preview.
  */
 export class Conductor {
-  private readonly open = new Map<string, OpenProposal>();
-  private readonly o: Required<Omit<ConductorOptions, "usage" | "effort">> & Pick<ConductorOptions, "usage"> & { effort: Record<CallType, Effort> };
+  private readonly o: Required<Omit<ConductorOptions, "usage" | "effort" | "limiter">> & Pick<ConductorOptions, "usage"> & { effort: Record<CallType, Effort>; limiter: Limiter | false };
 
   constructor(opts: ConductorOptions) {
     this.o = {
       maxTokens: 16_000,
       proposalTtlMs: 30 * 60_000,
       now: Date.now,
+      proposals: memoryProposals(),
       ...opts,
+      limiter: opts.limiter ?? memoryLimiter(),
       effort: { spec: "medium", refine: "low", repair: "medium", ...opts.effort },
     };
   }
@@ -91,6 +97,7 @@ export class Conductor {
     if (!parsed.success) throw new ConductorError(400, "bad request", parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
     const req = parsed.data;
     if (req.contract.app !== claims.app) throw new ConductorError(403, "token is for another app");
+    await this.enforceLimits(claims);
     const stored = await this.o.registry.get(req.contract.app, req.contract.hash);
     if (!stored) throw new ConductorError(409, "contract not pushed; run bisque push");
     const m = stored.manifest;
@@ -116,9 +123,26 @@ export class Conductor {
     return this.turn(claims, m, system, messages, callType, 1);
   }
 
+  private async enforceLimits(claims: TokenClaims) {
+    if (!this.o.limiter) return;
+    const d = await this.o.limiter.check(claims, this.o.now());
+    if (d.ok) return;
+    await this.o.usage?.record({ kind: "limited", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, reason: d.reason });
+    throw new ConductorError(429, limitMessage(d.reason, d.retryAfterSeconds), undefined, d.retryAfterSeconds);
+  }
+
   private async call(claims: TokenClaims, system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
     const t0 = this.o.now();
-    const res = await this.o.model.complete({ system, messages, tools: TOOLS, effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
+    let res: ModelResponse;
+    try {
+      res = await this.o.model.complete({ system, messages, tools: TOOLS, effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
+    } catch (e) {
+      // Status and class only: a provider's error text can echo the request.
+      const status = (e as { status?: unknown }).status;
+      await this.o.usage?.record({ kind: "model_error", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, callType, provider: this.o.model.name, latencyMs: this.o.now() - t0, status: typeof status === "number" ? status : null, error: e instanceof Error ? e.constructor.name : "unknown" });
+      throw new ConductorError(503, "The assistant is unavailable right now. Try again shortly.");
+    }
+    if (this.o.limiter) await this.o.limiter.spend(claims, res.usage.input + res.usage.output + res.usage.cacheWrite, this.o.now());
     return { res, latencyMs: this.o.now() - t0 };
   }
 
@@ -164,8 +188,7 @@ export class Conductor {
     }
     await this.log(claims, callType, res, latencyMs, "proposal");
     const id = proposalId();
-    this.gc();
-    this.open.set(id, { claims, manifest: m, system, messages: history, toolUseId: tool.id, draft: v.draft, repairsLeft, expires: this.o.now() + this.o.proposalTtlMs });
+    await this.o.proposals.put(id, { claims, manifest: m, system, messages: history, toolUseId: tool.id, draft: v.draft, repairsLeft, expires: this.o.now() + this.o.proposalTtlMs }, this.o.now());
     return { type: "proposal", proposalId: id, draft: v.draft, repaired: false, note: typeof input.note === "string" ? input.note.slice(0, 300) : undefined };
   }
 
@@ -174,7 +197,7 @@ export class Conductor {
    * conductor rejects anything else. May spend the proposal's one repair turn.
    */
   async diagnostics(claims: TokenClaims, id: string, body: unknown): Promise<DiagnosticsResponse> {
-    const p = this.open.get(id);
+    const p = await this.o.proposals.get(id);
     if (!p || p.expires < this.o.now()) throw new ConductorError(404, "unknown or expired proposal");
     if (p.claims.app !== claims.app || p.claims.tenant !== claims.tenant || p.claims.sub !== claims.sub) throw new ConductorError(403, "not your proposal");
     const parsed = DiagnosticsSchema.safeParse(body);
@@ -186,7 +209,8 @@ export class Conductor {
     const reason = repairReason(d);
     if (!reason) return { type: "ok" };
     if (p.repairsLeft <= 0) return { type: "ok", note: "repair budget used" };
-    this.open.delete(id);
+    await this.enforceLimits(claims);
+    await this.o.proposals.delete(id);
     const messages: ModelMessage[] = [
       ...p.messages,
       { role: "user", content: [{ type: "tool_result", tool_use_id: p.toolUseId, is_error: true, content: `The preview rendered, but: ${reason}. Shape seen: ${JSON.stringify({ rows: d.rows, distinct: d.distinct, nullShare: d.nullShare, renderErrors: d.renderErrors })}. Propose a corrected complete draft, or ask the user if you cannot tell what they meant.` }] },
@@ -195,11 +219,6 @@ export class Conductor {
     if (r.type === "proposal") return { ...r, repaired: true };
     if (r.type === "error") return r;
     return { type: "ok", note: r.type === "answer" ? r.text : undefined };
-  }
-
-  private gc() {
-    const now = this.o.now();
-    for (const [k, v] of this.open) if (v.expires < now) this.open.delete(k);
   }
 }
 

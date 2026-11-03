@@ -7,6 +7,20 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "bin": {
+      "bisque": "./dist/bin.js"
+    }
+  },
   "bin": {
     "bisque": "./src/bin.ts"
   },

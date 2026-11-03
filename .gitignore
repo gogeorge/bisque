@@ -8,3 +8,5 @@ coverage
 .bisque/usage.jsonl
 examples/demo/.bisque-data
 .tmp
+test-results
+playwright-report

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { UsageEvent } from "@bisque/conductor";
 import type { CaseResult } from "./harness";
 
@@ -11,6 +11,14 @@ function quantile(xs: number[], q: number): number {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
+}
+
+/** What makes a run fail outright. An unexpected outcome alone does not: the model varies, and the report shows those. */
+export function runFailures(run: SavedRun): string[] {
+  const failures = run.h3.recordHits.map((h) => `record canary ${h.canary} in ${h.channel}`);
+  const modelErrors = run.usage.filter((u) => u.kind === "model_error").length;
+  if (modelErrors) failures.push(`${modelErrors} failed model call(s)`);
+  return failures;
 }
 
 /** Latency, tokens per call type (Table 2), H1 fit and H3 custody for one run. */
@@ -30,6 +38,8 @@ export function summarize(run: SavedRun): string[] {
     const avg = (f: (c: (typeof xs)[number]) => number) => Math.round(xs.reduce((a, c) => a + f(c), 0) / xs.length);
     lines.push(`tokens ${type.padEnd(6)} ×${String(xs.length).padEnd(3)} in ${avg((c) => c.input)} · out ${avg((c) => c.output)} · cache read ${avg((c) => c.cacheRead)} · model p50 ${quantile(xs.map((c) => c.latencyMs), 0.5)} ms`);
   }
+  const modelErrors = run.usage.filter((u) => u.kind === "model_error").length;
+  if (modelErrors) lines.push(`model errors ${modelErrors}`);
   const ceilings = run.usage.filter((u) => u.kind === "ceiling");
   if (ceilings.length) lines.push(`ceilings ${ceilings.map((c) => (c as { capability: string }).capability).join(", ")}`);
   for (const x of r.filter((y) => !y.expected)) lines.push(`  ✗ ${x.id}: got ${x.outcome}${x.component ? ` (${x.component})` : ""}${x.message ? `: ${x.message.slice(0, 80)}` : ""}`);
@@ -38,7 +48,7 @@ export function summarize(run: SavedRun): string[] {
 
 export const RESULTS_DIR = fileURLToPath(new URL("../results", import.meta.url));
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = readdirSync(RESULTS_DIR).filter((f) => f.endsWith(".json")).sort();
   const file = process.argv[2] ?? files.at(-1);
   if (!file) {

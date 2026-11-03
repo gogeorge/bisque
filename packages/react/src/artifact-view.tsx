@@ -73,6 +73,7 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
   const q = useDraftQuery(draft, context, overrides);
   const onQueryRef = useRef(onQuery);
   onQueryRef.current = onQuery;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: q is a new object each render; these are the parts that mean it changed.
   useEffect(() => {
     if (!q.loading) onQueryRef.current?.(q);
   }, [q.loading, q.result, q.validation]);
@@ -173,10 +174,10 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
           {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
           {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}
           <div className="bq-menu">
-            <button className="bq-link" aria-label="Artifact menu" aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); }}>⋯</button>
+            <button type="button" className="bq-link" aria-label="Artifact menu" aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); }}>⋯</button>
             {menu && (
               <div className="bq-menu-list" role="menu">
-                {items.map(([label, f]) => <button key={label} role="menuitem" onClick={() => { setMenu(false); f(); }}>{label}</button>)}
+                {items.map(([label, f]) => <button type="button" key={label} role="menuitem" onClick={() => { setMenu(false); f(); }}>{label}</button>)}
               </div>
             )}
           </div>
@@ -187,7 +188,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
           <p>The app changed since this was made, so it no longer passes the app's checks:</p>
           <ul>{validation.problems.slice(0, 4).map((p, i) => <li key={i}>{p.message}</li>)}</ul>
           {b.conductor && mine && (
-            <button className="bq-btn" onClick={() => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: "Fix this so it works with the app again." })}>
+            <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: "Fix this so it works with the app again." })}>
               {t(locale, "edit")}
             </button>
           )}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
-import { actions, artifactStore, ARTIFACTS_KEY, bisqueIntents, conductor, executor, host, MONTHS, readUser, signInAs, useHost, USERS } from "./host";
+import { actions, allRecords, artifactStore, ARTIFACTS_KEY, bisqueIntents, conductor, executor, MONTHS, readUser, signInAs, useHost, USERS } from "./host";
 import { Inspector } from "./inspector/Inspector";
 
 type Route = { page: "month" } | { page: "campaigns" } | { page: "bisque"; id: string };
@@ -45,15 +45,15 @@ export function App() {
         <aside className="sidebar">
           <div className="brand">4caster</div>
           <nav aria-label="Main">
-            <button className={route.page === "month" ? "active" : ""} onClick={() => setRoute({ page: "month" })}>Month</button>
-            <button className={route.page === "campaigns" ? "active" : ""} onClick={() => setRoute({ page: "campaigns" })}>Campaigns</button>
+            <button type="button" className={route.page === "month" ? "active" : ""} onClick={() => setRoute({ page: "month" })}>Month</button>
+            <button type="button" className={route.page === "campaigns" ? "active" : ""} onClick={() => setRoute({ page: "campaigns" })}>Campaigns</button>
             <div className="nav-sep">Added</div>
             <BisqueNav
               slot="nav.primary"
               current={route.page === "bisque" ? route.id : null}
               onSelect={(id) => setRoute({ page: "bisque", id })}
               context={{ month }}
-              renderItem={(it) => <button className={it.active ? "active" : ""} onClick={it.select}>{it.label}</button>}
+              renderItem={(it) => <button type="button" className={it.active ? "active" : ""} onClick={it.select}>{it.label}</button>}
             />
           </nav>
           <div className="sidebar-foot">
@@ -72,7 +72,7 @@ export function App() {
               </select>
             </label>
             <div className="muted">Model: {__MODEL_LABEL__}</div>
-            <button className="link" onClick={() => { localStorage.removeItem(ARTIFACTS_KEY); location.reload(); }}>Reset added views</button>
+            <button type="button" className="link" onClick={() => { localStorage.removeItem(ARTIFACTS_KEY); location.reload(); }}>Reset added views</button>
             <a className="link" href="/playground.html">Open the playground →</a>
           </div>
         </aside>
@@ -83,14 +83,14 @@ export function App() {
         </main>
         {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
       </div>
-      <Inspector getStore={host.get} />
+      <Inspector getRecords={allRecords} />
     </BisqueProvider>
   );
 }
 
 function AddButton({ slot, context }: { slot: string; context: Record<string, unknown> }) {
   const b = useBisque();
-  return <button className="btn primary" onClick={() => b.openComposer({ slot, context })}>✦ Add with AI</button>;
+  return <button type="button" className="btn primary" onClick={() => b.openComposer({ slot, context })}>✦ Add with AI</button>;
 }
 
 function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: (m: string) => void; openProduct: (id: string) => void }) {
@@ -103,7 +103,7 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
       <header className="page-head">
         <h1>Month</h1>
         <div className="tabs" role="tablist">
-          {MONTHS.map((m) => <button key={m} role="tab" aria-selected={m === month} className={m === month ? "active" : ""} onClick={() => setMonth(m)}>{monthLabel(m, locale)}</button>)}
+          {MONTHS.map((m) => <button type="button" key={m} role="tab" aria-selected={m === month} className={m === month ? "active" : ""} onClick={() => setMonth(m)}>{monthLabel(m, locale)}</button>)}
         </div>
         <AddButton slot="month.below-table" context={{ month }} />
       </header>
@@ -165,7 +165,7 @@ function DetailPanel({ productId, month, onClose }: { productId: string; month: 
     <aside className="detail" aria-label={`Product ${p.name}`}>
       <div className="detail-head">
         <h2>{p.name}</h2>
-        <button className="link" onClick={onClose} aria-label="Close">×</button>
+        <button type="button" className="link" onClick={onClose} aria-label="Close">×</button>
       </div>
       <dl className="facts">
         <dt>Brand</dt><dd>{p.brand ?? "—"}</dd>
@@ -177,7 +177,7 @@ function DetailPanel({ productId, month, onClose }: { productId: string; month: 
       {notes.length ? <ul>{notes.map((n) => <li key={n.id}>{n.body}</li>)}</ul> : <p className="muted">No notes.</p>}
       <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) { void actions["note.add"]({ productId, body: note, kind: "general" }, null as never); setNote(""); } }}>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note" />
-        <button className="btn">Add</button>
+        <button type="submit" className="btn">Add</button>
       </form>
       <BisqueSlot id="product.detail" context={{ month, productId }} />
     </aside>

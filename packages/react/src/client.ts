@@ -21,20 +21,33 @@ export type HttpConductorOptions = {
 export function httpConductorClient(opts: HttpConductorOptions): ConductorClient {
   const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   let cached: { token: string; expiresAt: number } | null = null;
-  const token = async () => {
-    if (cached && cached.expiresAt - 30_000 > Date.now()) return cached.token;
-    const r = await f(opts.tokenUrl, { method: "POST", credentials: "same-origin" });
-    if (!r.ok) throw new Error(`token route returned ${r.status}`);
-    const j = (await r.json()) as { token: string; expiresAt: number };
-    cached = j;
-    return j.token;
+  // Calls made while a token is on its way share it, rather than each minting their own.
+  let pending: Promise<string> | null = null;
+  const token = (): Promise<string> => {
+    if (cached && cached.expiresAt - 30_000 > Date.now()) return Promise.resolve(cached.token);
+    pending ??= (async () => {
+      const r = await f(opts.tokenUrl, { method: "POST", credentials: "same-origin" });
+      if (!r.ok) throw new Error(`token route returned ${r.status}`);
+      cached = (await r.json()) as { token: string; expiresAt: number };
+      return cached.token;
+    })().finally(() => {
+      pending = null;
+    });
+    return pending;
   };
   const post = async <T,>(path: string, body: unknown): Promise<T> => {
-    const r = await f(`${opts.url.replace(/\/$/, "")}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify(body),
-    });
+    const send = async () =>
+      f(`${opts.url.replace(/\/$/, "")}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+        body: JSON.stringify(body),
+      });
+    let r = await send();
+    if (r.status === 401) {
+      // The cached token looked fine here but not to the conductor (a clock difference, a rotated key). One fresh try.
+      cached = null;
+      r = await send();
+    }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { type: "error", message: (j as { error?: string }).error ?? `conductor returned ${r.status}`, problems: (j as { problems?: [] }).problems } as T;
     return j as T;

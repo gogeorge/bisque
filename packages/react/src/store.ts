@@ -59,7 +59,7 @@ export function memoryArtifactStore(persist?: Persist): ArtifactStore {
       if ((cur?.rev ?? null) !== expectedRev) throw new RevisionConflict(cur);
       const next = { ...a, rev: (cur?.rev ?? 0) + 1 };
       artifacts.set(a.id, next);
-      revisions.push({ id: next.id, rev: next.rev, draft: next.draft, updatedAt: next.updatedAt, updatedBy: next.updatedBy });
+      revisions.push({ id: next.id, rev: next.rev, draft: next.draft, visibility: next.visibility, updatedAt: next.updatedAt, updatedBy: next.updatedBy });
       changed();
       return next;
     },
@@ -111,7 +111,9 @@ export function localStorageArtifactStore(key = `${PRODUCT.slug}.artifacts`): Ar
  * under the host's own RLS (see `bisque init` for the migration).
  */
 type SupabaseLike = {
+  // biome-ignore lint/suspicious/noExplicitAny: supabase-js's builder types are deep generics this package cannot name without depending on it.
   from(table: string): any;
+  // biome-ignore lint/suspicious/noExplicitAny: as above.
   rpc(fn: string, args: Record<string, unknown>): any;
 };
 
@@ -151,9 +153,9 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
       return data ? toArtifact(data as Row) : undefined;
     },
     async history(id) {
-      const { data, error } = await client.from(table).select("id,rev,draft,updated_at,updated_by").eq("id", id).order("rev");
+      const { data, error } = await client.from(table).select("id,rev,draft,visibility,updated_at,updated_by").eq("id", id).order("rev");
       if (error) throw error;
-      return (data as Row[]).map((r) => ({ id: r.id, rev: r.rev, draft: r.draft, updatedAt: r.updated_at, updatedBy: r.updated_by }));
+      return (data as Row[]).map((r) => ({ id: r.id, rev: r.rev, draft: r.draft, visibility: r.visibility, updatedAt: r.updated_at, updatedBy: r.updated_by }));
     },
     async saveRevision(a, expectedRev) {
       // rev and is_head are set by the database function.

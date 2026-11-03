@@ -10,6 +10,7 @@ export function useSlotArtifacts(slot: string): Artifact[] {
   const { store, identity, artifactsVersion } = useBisque();
   const [list, setList] = useState<Artifact[]>([]);
   const { tenant, user } = identity();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: artifactsVersion is the signal to list again.
   useEffect(() => {
     let live = true;
     store.list({ tenant, user, slot }).then((xs) => live && setList(xs.filter((a) => !a.hiddenBy?.includes(user))));
@@ -48,11 +49,11 @@ export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlo
       {artifacts.map((a) => <ArtifactView key={a.id} artifact={a} context={ctx} renderers={renderers} />)}
       {canAuthor && (
         <div className="bq-empty">
-          <button className="bq-btn" onClick={() => b.openComposer({ slot: id, context: ctx })}>+ {t(b.locale, "addView")}</button>
+          <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: id, context: ctx })}>+ {t(b.locale, "addView")}</button>
           {!artifacts.length && slot.starters.length > 0 && (
             <>
               <span>{t(b.locale, "try")}</span>
-              {slot.starters.map((s) => <button key={s} className="bq-chip" onClick={() => b.openComposer({ slot: id, context: ctx, prompt: s })}>{s}</button>)}
+              {slot.starters.map((s) => <button type="button" key={s} className="bq-chip" onClick={() => b.openComposer({ slot: id, context: ctx, prompt: s })}>{s}</button>)}
             </>
           )}
         </div>
@@ -89,11 +90,11 @@ export function BisqueNav({ slot, current, onSelect, renderItem, context = {} }:
     <>
       {items.map((it) =>
         renderItem ? <span key={it.id}>{renderItem(it)}</span> : (
-          <button key={it.id} className={`bq-link${it.active ? " bq-active" : ""}`} aria-current={it.active ? "page" : undefined} onClick={it.select}>{it.label}</button>
+          <button type="button" key={it.id} className={`bq-link${it.active ? " bq-active" : ""}`} aria-current={it.active ? "page" : undefined} onClick={it.select}>{it.label}</button>
         ),
       )}
       {canAuthor && (
-        <button className="bq-link bq-muted" onClick={() => b.openComposer({ slot, context })}>+ {t(b.locale, "addPage")}</button>
+        <button type="button" className="bq-link bq-muted" onClick={() => b.openComposer({ slot, context })}>+ {t(b.locale, "addPage")}</button>
       )}
     </>
   );

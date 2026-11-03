@@ -41,6 +41,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   const slotId = target.slot ?? target.artifact?.draft.placement.slot;
   const slot = slotId ? manifest.slots[slotId] : undefined;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls to the newest turn whenever one is added.
   useEffect(() => {
     bodyRef.current?.scrollTo?.({ top: bodyRef.current.scrollHeight });
   }, [turns]);
@@ -78,6 +79,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     return { kind: "error", text: r.message, problems: r.problems };
   }, [manifest, locale, b]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: openProposal reads turns, listed below; update only calls setTurns.
   const send = useCallback(async (prompt: string) => {
     const p = prompt.trim();
     if (!p || busy || !b.conductor) return;
@@ -110,7 +112,6 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     } finally {
       setBusy(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, b, target, manifest, locale, slotId, accept, turns]);
 
   useEffect(() => {
@@ -124,6 +125,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
    * The one diagnostics round (issue I1): shape only, bucketed. If the
    * conductor answers with a repaired proposal, it replaces this one.
    */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: update only calls setTurns.
   const diagnose = useCallback(async (p: Extract<Turn, { kind: "proposal" }>, q: QueryState, renderError: boolean) => {
     if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result) return;
     diagnosed.current.add(p.key);
@@ -160,13 +162,13 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     <aside className="bq-sheet" role="dialog" aria-label={heading}>
       <div className="bq-sheet-head">
         <h2>{heading}</h2>
-        <button className="bq-link" onClick={onClose} aria-label={t(locale, "close")}>×</button>
+        <button type="button" className="bq-link" onClick={onClose} aria-label={t(locale, "close")}>×</button>
       </div>
       <div className="bq-sheet-body" ref={bodyRef}>
         {!turns.length && slot && slot.starters.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             <span className="bq-muted bq-small">{t(locale, "try")}</span>
-            {slot.starters.map((s) => <button key={s} className="bq-chip" onClick={() => send(s)}>{s}</button>)}
+            {slot.starters.map((s) => <button type="button" key={s} className="bq-chip" onClick={() => send(s)}>{s}</button>)}
           </div>
         )}
         {turns.map((x, i) => {
@@ -184,14 +186,14 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
               return (
                 <div key={`t${i}`} className="bq-msg-bot">
                   <p style={{ margin: "0 0 6px" }}>{x.question}</p>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{x.options.map((o) => <button key={o} className="bq-chip" onClick={() => send(o)}>{o}</button>)}</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{x.options.map((o) => <button type="button" key={o} className="bq-chip" onClick={() => send(o)}>{o}</button>)}</div>
                 </div>
               );
             case "limit":
               return (
                 <div key={`t${i}`} className="bq-msg-bot">
                   <p style={{ margin: "0 0 6px" }}><b>{t(locale, "notAvailable")}.</b> {x.message}</p>
-                  {x.nearest && <button className="bq-chip" onClick={() => send(x.nearest!)}>{t(locale, "nearest")}: {x.nearest}</button>}
+                  {x.nearest && <button type="button" className="bq-chip" onClick={() => send(x.nearest!)}>{t(locale, "nearest")}: {x.nearest}</button>}
                 </div>
               );
             case "proposal":
@@ -256,12 +258,12 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
         {resolution.filter((r) => r.status === "ambiguous").map((r) => (
           <div key={`${r.field}|${r.literal}`}>
             <span className="bq-small">{t(locale, "which")} “{r.literal}”: </span>
-            {r.values.map((v) => <button key={v} className="bq-chip" disabled={!open} onClick={() => pick(r, v)}>{v}</button>)}
+            {r.values.map((v) => <button type="button" key={v} className="bq-chip" disabled={!open} onClick={() => pick(r, v)}>{v}</button>)}
           </div>
         ))}
         {resolution.filter((r) => r.status === "unmatched").map((r) => <p key={`${r.field}|${r.literal}`} className="bq-error">{t(locale, "noMatch")} “{r.literal}”.</p>)}
         {open && (
-          <div className="bq-preview" aria-label={t(locale, "livePreview")}>
+          <div className="bq-preview">
             <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>{t(locale, "livePreview")}</div>
             <ArtifactBody
               draft={p.draft} artifactId={null} context={slotContext}
@@ -278,6 +280,7 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
         {open && adjusting && (
           <div className="bq-adjust">
             {controls.map((c) => (
+              // biome-ignore lint/a11y/noLabelWithoutControl: the control is inside, one of the two branches below.
               <label key={c.id} style={{ display: "contents" }}>
                 <span>{c.label}</span>
                 {c.type === "number" ? (
@@ -293,9 +296,9 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
         )}
         {open && (
           <div className="bq-actions" style={{ marginTop: 4 }}>
-            <button className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
-            <button className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
-            <button className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+            <button type="button" className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
+            <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
+            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
           </div>
         )}
       </div>

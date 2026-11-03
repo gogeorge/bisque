@@ -6,7 +6,7 @@ import {
   describeDraft, localize, renderDiagnostics, validateDraft,
   type DiagnosticsResponse, type ProposeRequest, type ProposeResponse,
 } from "@bisque/spec";
-import { artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
+import { allRecords, artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
 import { Inspector, Json } from "../inspector/Inspector";
 import "./playground.css";
 
@@ -20,6 +20,7 @@ export function Playground() {
   const [userId, setUserId] = useState(readUser);
   const [locale, setLocale] = useState(USERS[userId].locale);
   // A fresh client per user: each caches its own session token.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: userId is what makes a new client necessary.
   const conductor = useMemo(() => makeConductor(), [userId]);
   const identity = useMemo<Identity>(() => ({ ...USERS[userId], locale }), [userId, locale]);
   const [nav, setNav] = useState<{ at: number; name: string; args: Record<string, unknown> }[]>([]);
@@ -59,7 +60,7 @@ export function Playground() {
         <span className="pg-model">Model: {__MODEL_LABEL__}</span>
       </header>
       <Workbench key={userId} conductor={conductor} nav={nav} />
-      <Inspector getStore={host.get} />
+      <Inspector getRecords={allRecords} />
     </BisqueProvider>
   );
 }
@@ -234,7 +235,7 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
             <div className="pg-starters">
               <p className="pg-hint">Try one:</p>
               {[...(slotDecl?.starters ?? []), "Sankey of each product's % of sales by key account", "Draft a 10% campaign for every product with lots expiring in 30 days", "email me expiring lots every Monday"].map((s) => (
-                <button key={s} className="pg-chip" onClick={() => void send(s)} disabled={busy || !b.hash}>{s}</button>
+                <button type="button" key={s} className="pg-chip" onClick={() => void send(s)} disabled={busy || !b.hash}>{s}</button>
               ))}
             </div>
           )}
@@ -256,7 +257,7 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
               <input type="checkbox" checked={refine} onChange={(e) => setRefine(e.target.checked)} /> Revise the current draft
             </label>
             <button type="button" className="pg-btn" onClick={reset}>Reset</button>
-            <button className="pg-btn primary" disabled={busy || !prompt.trim() || !b.hash}>Send</button>
+            <button type="submit" className="pg-btn primary" disabled={busy || !prompt.trim() || !b.hash}>Send</button>
           </div>
         </form>
       </section>
@@ -271,7 +272,7 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
             <option value="">Load example…</option>
             {Object.entries(EXAMPLES).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}
           </select>
-          <button className="pg-btn" disabled={!parsed?.ok} onClick={() => parsed?.ok && setDraftText(pretty(parsed.value))}>Format</button>
+          <button type="button" className="pg-btn" disabled={!parsed?.ok} onClick={() => parsed?.ok && setDraftText(pretty(parsed.value))}>Format</button>
         </div>
         <textarea
           className="pg-editor"
@@ -314,7 +315,7 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
           <label className="pg-check" title="Lets clicks navigate and actions run intents, as a saved artifact would">
             <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live actions
           </label>
-          <button className="pg-btn primary" disabled={!draft} onClick={() => void apply()}>Save to demo</button>
+          <button type="button" className="pg-btn primary" disabled={!draft} onClick={() => void apply()}>Save to demo</button>
         </div>
         {saved && <p className="pg-note">{saved}</p>}
         <div className="pg-preview">
@@ -352,7 +353,7 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
               <h3>Diagnostics</h3>
               <span className="pg-muted">bucketed shape the composer sends once per proposal</span>
               <span className="pg-spacer" />
-              <button className="pg-btn" onClick={() => void sendDiagnostics()}>Send to conductor</button>
+              <button type="button" className="pg-btn" onClick={() => void sendDiagnostics()}>Send to conductor</button>
             </div>
             <Json value={diagnostics} />
             {diag && <p className={diag.type === "failed" || diag.type === "error" ? "pg-bad" : "pg-good"}>{diagLabel(diag)}</p>}
@@ -388,7 +389,7 @@ function TurnView({ t, onOption, busy }: { t: Turn; onOption: (o: string) => voi
     return (
       <div className="pg-turn">
         <span className="pg-tag">ask</span> {r.question}{ms}
-        <div className="pg-options">{r.options.map((o) => <button key={o} className="pg-chip" disabled={busy} onClick={() => onOption(o)}>{o}</button>)}</div>
+        <div className="pg-options">{r.options.map((o) => <button type="button" key={o} className="pg-chip" disabled={busy} onClick={() => onOption(o)}>{o}</button>)}</div>
       </div>
     );
   if (r.type === "limit") return <div className="pg-turn"><span className="pg-tag limit">limit</span> {r.message}{ms}{r.nearest && <p className="pg-muted">Nearest: {r.nearest}</p>}</div>;

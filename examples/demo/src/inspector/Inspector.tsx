@@ -27,7 +27,7 @@ const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : 
  * the exact bytes that crossed to the conductor, the host's own re-check of
  * every proposal, and a live custody scan of each request.
  */
-export function Inspector({ getStore }: { getStore: () => object }) {
+export function Inspector({ getRecords }: { getRecords: () => object }) {
   const { manifest } = useBisque();
   const events = useInspectorEvents();
   const [open, setOpen] = useState(readOpen);
@@ -46,9 +46,9 @@ export function Inspector({ getStore }: { getStore: () => object }) {
   // Each request is scanned once, against the host data as it was when it was first seen.
   const scanned = useRef(new Map<number, CustodyReport>());
   const custody = useMemo(() => {
-    for (const e of events) if (e.kind === "conductor" && e.request !== undefined && !scanned.current.has(e.id)) scanned.current.set(e.id, scanCustody(e.request, getStore(), manifest));
+    for (const e of events) if (e.kind === "conductor" && e.request !== undefined && !scanned.current.has(e.id)) scanned.current.set(e.id, scanCustody(e.request, getRecords(), manifest));
     return scanned.current;
-  }, [events, getStore, manifest]);
+  }, [events, getRecords, manifest]);
   const leaks = events.reduce((n, e) => n + (custody.get(e.id)?.leaked.length ?? 0), 0);
 
   const shown = events.filter((e) => filter === "all" || e.kind === filter || (filter === "conductor" && e.kind === "token"));
@@ -57,7 +57,7 @@ export function Inspector({ getStore }: { getStore: () => object }) {
   return (
     <>
       {!open && (
-        <button className={`insp-launcher${leaks ? " bad" : ""}`} onClick={() => setOpen(true)} aria-expanded={false}>
+        <button type="button" className={`insp-launcher${leaks ? " bad" : ""}`} onClick={() => setOpen(true)} aria-expanded={false}>
           <span className="insp-dot" aria-hidden />
           Inspector · {events.length}
           <span className="insp-launcher-custody">{custodyLabel(leaks)}</span>
@@ -69,23 +69,23 @@ export function Inspector({ getStore }: { getStore: () => object }) {
             <strong>Inspector</strong>
             <div className="insp-filters" role="tablist">
               {(["all", "conductor", "intent", "artifact"] as Filter[]).map((f) => (
-                <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+                <button type="button" key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
                   {f === "all" ? "All" : f === "conductor" ? "Conductor" : f === "intent" ? "Intents" : "Artifacts"}
                 </button>
               ))}
             </div>
             <span className="insp-spacer" />
             <span className={leaks ? "insp-err" : "insp-ok"}>{custodyLabel(leaks)}</span>
-            <button className="insp-btn" onClick={() => { inspector.clear(); setSelected(null); }}>Clear</button>
-            <button className="insp-btn" onClick={() => setTall((t) => !t)} aria-label={tall ? "Shrink" : "Expand"}>{tall ? "▾" : "▴"}</button>
-            <button className="insp-btn" onClick={() => setOpen(false)} aria-label="Close inspector">×</button>
+            <button type="button" className="insp-btn" onClick={() => { inspector.clear(); setSelected(null); }}>Clear</button>
+            <button type="button" className="insp-btn" onClick={() => setTall((t) => !t)} aria-label={tall ? "Shrink" : "Expand"}>{tall ? "▾" : "▴"}</button>
+            <button type="button" className="insp-btn" onClick={() => setOpen(false)} aria-label="Close inspector">×</button>
           </header>
           <div className="insp-body">
             <ol className="insp-list">
               {shown.length === 0 && <li className="insp-empty">Nothing yet. Requests to the conductor, intents and artifact saves show up here as they happen.</li>}
               {[...shown].reverse().map((e) => (
                 <li key={e.id}>
-                  <button className={e.id === current?.id ? "sel" : ""} onClick={() => setSelected(e.id)}>
+                  <button type="button" className={e.id === current?.id ? "sel" : ""} onClick={() => setSelected(e.id)}>
                     <span className="insp-time">{time(e.at)}</span>
                     <Badge e={e} />
                     <span className="insp-summary">{summary(e)}</span>
@@ -115,7 +115,7 @@ function Status({ e, custody }: { e: InspectorEvent; custody?: CustodyReport }) 
   return (
     <span className="insp-status">
       {custody?.leaked.length ? <span className="insp-warn" title="record values in this request">⚠</span> : null}
-      {pending || (e.kind === "intent" && e.status === "running") ? <span className="insp-spin" aria-label="pending" /> : failed ? <span className="insp-err">✗</span> : <span className="insp-ok">✓</span>}
+      {pending || (e.kind === "intent" && e.status === "running") ? <span className="insp-spin" role="status" aria-label="pending" /> : failed ? <span className="insp-err">✗</span> : <span className="insp-ok">✓</span>}
       <span className="insp-ms">{ms(e.ms)}</span>
     </span>
   );
@@ -145,7 +145,7 @@ function Detail({ e, custody }: { e: InspectorEvent; custody?: CustodyReport }) 
     <>
       <div className="insp-tabs" role="tablist">
         {tabs.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+          <button type="button" key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
             {t === "custody" && custody ? (custody.leaked.length ? " ⚠" : " ✓") : ""}
           </button>
@@ -290,7 +290,7 @@ function ProposalCheck({ res, req, role, manifest, locale }: { res: ProposeRespo
 function Custody({ r }: { r: CustodyReport }) {
   return (
     <>
-      <p className="insp-muted">Checked this request against {r.checked} text values from the host's records (every declared text field except shared ones).</p>
+      <p className="insp-muted">Checked this request against the host's records, derived ones included: {r.checked.text} text values (every declared text field except shared ones) and {r.checked.numbers} distinctive numbers. Whole numbers under 100, round hundreds and years are not checked, and neither are totals computed on the page.</p>
       {r.leaked.length === 0 ? <p className="insp-ok">✓ No record values outside the prompt and history.</p> : (
         <>
           <p className="insp-err">✗ Record values in parts of the request the user did not type:</p>
@@ -298,6 +298,7 @@ function Custody({ r }: { r: CustodyReport }) {
         </>
       )}
       {r.typed.length > 0 && <><h4>Typed by the user (their own disclosure)</h4><HitTable hits={r.typed} /></>}
+      {r.possible.length > 0 && <><h4>Numbers in the draft that also occur in records (usually a limit or threshold, by chance)</h4><HitTable hits={r.possible} /></>}
       <h4>Shared lookup values (allowed: the host marks these fields “share”)</h4>
       {Object.keys(r.shared).length ? <Facts>{Object.entries(r.shared).map(([k, n]) => <Fact key={k} k={k}>{n} values</Fact>)}</Facts> : <p className="insp-muted">None in this request.</p>}
     </>
@@ -331,7 +332,7 @@ export function Json({ value }: { value: unknown }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="insp-json">
-      <button className="insp-btn insp-copy" onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
+      <button type="button" className="insp-btn insp-copy" onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
         {copied ? "Copied" : "Copy"}
       </button>
       <pre>{text}</pre>
