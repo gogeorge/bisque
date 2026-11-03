@@ -4,6 +4,10 @@
  * trademark clearance, so a rename must stay mechanical). Domains use the
  * reserved `.example` TLD until real ones are registered.
  */
+// Note for the rename: the unscoped npm name "bisque" belongs to an unrelated
+// package, so `npx bisque` without a local install runs someone else's code.
+// Docs and printed hints use `npx --no bisque`; a final CLI name should be
+// one nobody else holds on the registry.
 export const PRODUCT = {
   name: "Bisque",
   slug: "bisque",

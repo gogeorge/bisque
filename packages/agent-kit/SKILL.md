@@ -9,7 +9,7 @@ Read `agents.md` in this package and follow it step by step. It is the
 playbook. This file only says when to use it and what "done" means.
 
 **Done** means all of these are true:
-- `npx bisque check` fails only because the review sheet is unsigned;
+- `npx --no bisque check` fails only because the review sheet is unsigned;
 - the app builds and its own tests pass;
 - you have reported the review sheet and the open questions;
 - you have **not** signed the review sheet or pushed the contract. The

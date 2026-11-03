@@ -33,9 +33,15 @@ a step says STOP, stop and report to the developer.
 
 ## S1: scaffold
 
+Install the CLI first, as a dev dependency of the app (from wherever the
+SDK comes from: the registry, or vendored tarballs), and only ever run it
+with `npx --no bisque` or a package script. A different, unrelated package
+named `bisque` exists on the public npm registry: plain `npx --no bisque`
+without a local install downloads and runs *that*.
+
 ```bash
-npx bisque init --agent   # prints the plan as JSON; read it first
-npx bisque init
+npx --no bisque init --agent   # prints the plan as JSON; read it first
+npx --no bisque init
 ```
 
 Install the packages the plan lists. Fill nothing in `.env.local`: the
@@ -44,7 +50,7 @@ developer copies the keys from the dashboard.
 ## S2: draft the contract
 
 ```bash
-npx bisque introspect --from supabase
+npx --no bisque introspect --from supabase
 ```
 
 Open the generated `bisque.config.ts`. For every line marked
@@ -127,14 +133,14 @@ code.
 
 ## S10: CI
 
-Add `npx bisque check --artifacts <export>` to CI, and `npx bisque push`
+Add `npx --no bisque check --artifacts <export>` to CI, and `npx --no bisque push`
 on deploy.
 
 ## STOP: review
 
 ```bash
-npx bisque review
-npx bisque check
+npx --no bisque review
+npx --no bisque check
 ```
 
 Report to the developer:
@@ -143,4 +149,4 @@ Report to the developer:
 - every derived resource and its fixture result;
 - every inline write you extracted, with file and line.
 
-Then ask them to read the sheet and run `npx bisque review --sign "<their name>"`.
+Then ask them to read the sheet and run `npx --no bisque review --sign "<their name>"`.

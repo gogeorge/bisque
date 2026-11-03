@@ -3,8 +3,8 @@ import { PRODUCT } from "@bisque/core";
 export function configStub(app: string, importFrom: string): string {
   return `import { defineBisque, z } from "${importFrom}";
 
-// ${PRODUCT.name} contract (stub: 0 resources). Run \`npx ${PRODUCT.cli} introspect --from supabase\`
-// to draft it from your schema, then \`npx ${PRODUCT.cli} review\`.
+// ${PRODUCT.name} contract (stub: 0 resources). Run \`npx --no ${PRODUCT.cli} introspect --from supabase\`
+// to draft it from your schema, then \`npx --no ${PRODUCT.cli} review\`.
 export default defineBisque({
   app: ${JSON.stringify(app)},
   version: "0.1.0",
