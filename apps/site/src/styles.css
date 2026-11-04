@@ -252,7 +252,8 @@ button, input, textarea { font: inherit; color: inherit; }
   .wrap { padding-inline: 16px; }
   .preview-bar { padding-inline: 16px; text-align: left; }
   .hide-narrow { display: none; }
-  .site-nav { gap: 14px; font-size: 14.5px; }
+  .site-head-row { flex-wrap: wrap; row-gap: 2px; padding-block: 8px; }
+  .site-nav { flex-wrap: wrap; gap: 4px 14px; font-size: 14.5px; }
   .demo-prompt { width: 100%; }
   .demo-prompts-label { width: 100%; }
   .steps { grid-template-columns: 1fr; }

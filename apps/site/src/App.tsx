@@ -6,6 +6,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
 import { LogIn, SignUp } from "./pages/Auth";
+import { Playground } from "./pages/Playground";
 import { Link, navigate, useLocation } from "./router";
 
 function Header() {
@@ -23,6 +24,7 @@ function Header() {
           {account ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
+              <Link to="/playground">Playground</Link>
               <button
                 type="button"
                 className="link-button"
@@ -78,6 +80,7 @@ function Route({ path }: { path: string }) {
   if (path === "/login") return <LogIn />;
   if (path === "/docs" || path.startsWith("/docs/")) return <Docs slug={path.slice("/docs/".length)} />;
   if (path === "/dashboard" || path.startsWith("/dashboard/")) return <Dashboard path={path} />;
+  if (path === "/playground") return <Playground />;
   return <NotFound />;
 }
 
