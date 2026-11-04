@@ -1,0 +1,43 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "site": {
+      "root": "apps/site",
+      "framework": "vite",
+      "buildCommand": "pnpm build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/((?!src/|@|node_modules/).*)",
+          "destination": "/index.html"
+        }
+      ]
+    },
+    "conductor": {
+      "root": "packages/conductor",
+      "framework": "hono",
+      "buildCommand": "pnpm build:vercel",
+      "outputDirectory": "dist-vercel"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/v1/(.*)",
+      "destination": {
+        "service": "conductor"
+      }
+    },
+    {
+      "source": "/health",
+      "destination": {
+        "service": "conductor"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "site"
+      }
+    }
+  ]
+}

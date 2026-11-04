@@ -10,3 +10,5 @@ examples/demo/.bisque-data
 .tmp
 test-results
 playwright-report
+.vercel
+dist-vercel

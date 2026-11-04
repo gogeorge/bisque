@@ -2,9 +2,9 @@ import { serve } from "@hono/node-server";
 import { ENV, PRODUCT } from "@bisque/core";
 import { AnthropicProvider } from "./anthropic";
 import { createConductorApp } from "./app";
-import { memoryLimiter } from "./limits";
+import { appsFromEnv, limiterFromEnv } from "./env";
 import { fileProposals } from "./proposals";
-import { fileRegistry, type AppConfig } from "./registry";
+import { fileRegistry } from "./registry";
 import { jsonlUsage } from "./usage";
 
 /**
@@ -20,24 +20,6 @@ import { jsonlUsage } from "./usage";
  *   BISQUE_LIMIT_TENANT_TOKENS_PER_DAY  override the limits in DEFAULT_LIMITS
  *   ANTHROPIC_API_KEY  the conductor's own provider key (decision D2)
  */
-function appsFromEnv(): AppConfig[] {
-  if (process.env.BISQUE_APPS) return JSON.parse(process.env.BISQUE_APPS);
-  const app = process.env.BISQUE_APP;
-  const secretKey = process.env[ENV.secretKey];
-  if (!app || !secretKey) throw new Error(`Set BISQUE_APPS, or BISQUE_APP and ${ENV.secretKey}`);
-  return [{ app, secretKey, allowedOrigins: (process.env.BISQUE_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean) }];
-}
-
-function positiveInt(name: string): number | undefined {
-  const raw = process.env[name];
-  if (raw === undefined) return undefined;
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a positive whole number`);
-  return n;
-}
-
-const withValue = <K extends string>(k: K, v: number | undefined) => (v === undefined ? {} : ({ [k]: v } as Record<K, number>));
-
 const dataDir = process.env.BISQUE_DATA_DIR ?? `.${PRODUCT.slug}-conductor`;
 const port = Number(process.env.PORT ?? 8787);
 const app = createConductorApp({
@@ -45,11 +27,7 @@ const app = createConductorApp({
   model: new AnthropicProvider({ model: process.env[ENV.model] }),
   usage: jsonlUsage(`${dataDir}/usage.jsonl`),
   ...(process.env.BISQUE_PROPOSALS_DIR ? { proposals: fileProposals(process.env.BISQUE_PROPOSALS_DIR) } : {}),
-  limiter: memoryLimiter({
-    ...withValue("userPerMinute", positiveInt("BISQUE_LIMIT_USER_PER_MINUTE")),
-    ...withValue("tenantPerMinute", positiveInt("BISQUE_LIMIT_TENANT_PER_MINUTE")),
-    ...withValue("tenantTokensPerDay", positiveInt("BISQUE_LIMIT_TENANT_TOKENS_PER_DAY")),
-  }),
+  limiter: limiterFromEnv(),
 });
 serve({ fetch: app.fetch, port });
 console.log(`${PRODUCT.name} conductor on http://localhost:${port}`);

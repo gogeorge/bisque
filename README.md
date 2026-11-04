@@ -55,6 +55,7 @@ npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
 
 - **End-to-end tests** run against the scripted stand-in, even when the shell has `ANTHROPIC_API_KEY` set. The first run needs a browser: `npx -y pnpm@10.34.9 --filter @bisque/demo exec playwright install chromium`.
 - **Packages** export `src/*.ts` inside this repository. `publishConfig` points the packed copies at `dist/`. They stay `private` until the name is cleared (D5), so tarballs are the way to consume them for now.
+- **Vercel.** `vercel.json` deploys `apps/site` and the conductor as one project, so leave the project's Root Directory at the repository root. The conductor's function keeps pushed contracts, open proposals and limit counts in one instance's memory (see `packages/conductor/server.ts`). `vercel dev` serves the site, but can't start the conductor yet, so run that with `tsx packages/conductor/src/serve.ts`.
 - **Formatting.** `biome.jsonc` configures the formatter, but it has not been applied to the code yet, so CI enforces lint only.
 - **CI** (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`.
 - **Nightly corpus** (`.github/workflows/nightly-corpus.yml`) runs the eval corpus against the real model and writes the report to the run's summary. It costs money per run, and it is skipped until the repository has an `ANTHROPIC_API_KEY` secret. A custody hit or a failed model call fails the run. Cases with an unexpected outcome only show in the report.

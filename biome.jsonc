@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/node_modules", "!**/.turbo", "!.tmp", "!pnpm-lock.yaml", "!eval/results", "!examples/demo/.bisque-data", "!examples/demo/test-results", "!examples/demo/playwright-report"]
+    "includes": ["**", "!**/dist", "!**/dist-vercel", "!**/node_modules", "!**/.turbo", "!.tmp", "!pnpm-lock.yaml", "!eval/results", "!examples/demo/.bisque-data", "!examples/demo/test-results", "!examples/demo/playwright-report"]
   },
   "linter": {
     "enabled": true,
