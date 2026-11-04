@@ -4,8 +4,26 @@
     {
       "name": "demo",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["-y", "pnpm@10.34.9", "--filter", "@bisque/demo", "dev"],
+      "runtimeArgs": [
+        "-y",
+        "pnpm@10.34.9",
+        "--filter",
+        "@bisque/demo",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "pnpm@10.34.9",
+        "--filter",
+        "@bisque/site",
+        "dev"
+      ],
+      "port": 5180
     }
   ]
 }

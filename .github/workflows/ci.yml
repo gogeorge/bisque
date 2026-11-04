@@ -51,4 +51,6 @@ jobs:
           path: |
             examples/demo/playwright-report
             examples/demo/test-results
+            apps/site/playwright-report
+            apps/site/test-results
           retention-days: 14

@@ -1,0 +1,90 @@
+# React components
+
+## The provider
+
+```tsx
+<BisqueProvider
+  config={contract}
+  executor={executor}
+  store={store}
+  conductor={conductor}
+  intents={intents}
+  navigation={navigation}
+  identity={identity}
+  theme={{ accent: "#2f7d4f", surface: "#ffffff", ink: "#1d2420", radius: "8px", font: "sans" }}
+>
+```
+
+| Prop | Required | What it does |
+|---|---|---|
+| `config` | Yes | Your contract |
+| `executor` | Yes | Runs queries on data in the browser |
+| `store` | Yes | Where artifacts are saved |
+| `identity` | Yes | `{ tenant, user, role, locale, name? }`, or a function returning it. `name` is never sent to the conductor |
+| `conductor` | No | Without it, saved views still render, but nobody can create new ones |
+| `intents` | No | Your write functions, by intent name |
+| `navigation` | No | Your screen-opening functions, by navigation name |
+| `theme` | No | Values for the contract's theme tokens. Values only, never CSS text |
+| `palette` | No | Chart colors |
+| `today` | No | Today's date for relative filters. Defaults to the real date |
+| `page` | No | The page path sent with prompts. Defaults to `location.pathname` |
+
+Saved views keep working if the conductor is down, because only creating them depends on it.
+
+## Slots, navigation and pages
+
+```tsx
+<BisqueSlot id="month.below-table" context={{ month }} />
+
+<BisqueNav slot="nav.primary" current={currentId} onSelect={openArtifact} />
+<BisquePage slot="nav.primary" id={currentId} context={{ month }} />
+```
+
+- **`BisqueSlot`** shows the saved views for a slot, plus a way to add one. Pass a value for each context key that the slot declares.
+- **`BisqueNav`** lists a page slot's artifacts. Use `renderItem` to draw them with your own nav markup.
+- **`BisquePage`** renders one artifact as a page.
+
+Pass `renderers` to `BisqueSlot` or `BisquePage` to replace catalog components with your own, such as your existing chart library.
+
+## Executors
+
+An executor runs a spec's query. In this version it runs over data your app already holds in the browser:
+
+```ts
+import { memoryExecutor } from "{{scope}}/ir";
+
+const executor = memoryExecutor(() => store, derived, { subscribe });
+```
+
+- **`() => store`** returns your working set, keyed by resource name.
+- **`derived`** binds each derived resource to your app's own calculation.
+- **`subscribe`** tells {{name}} when data changes, so open views re-run their queries.
+
+## Artifact stores
+
+```ts
+import { localStorageArtifactStore, memoryArtifactStore, supabaseArtifactStore } from "{{scope}}/react";
+```
+
+- **`supabaseArtifactStore(client)`** uses the table from the migration `init` generates, with row-level security. Use this in production.
+- **`localStorageArtifactStore()`** is for prototypes and demos.
+- **`memoryArtifactStore()`** is for tests.
+
+To use another database, implement `ArtifactStore`. Saving is compare-and-set: if another tab saved first, the save fails with `RevisionConflict`, and the user is told their version wasn't kept.
+
+## Intents
+
+Keep writes in shared functions, called by both your own components and the intent:
+
+```ts
+export async function addNote(input, ctx) {
+  // the same code your component ran
+  return { id, undo: () => removeNote(id) };
+}
+```
+
+Pass them as `intents={{ "note.add": addNote }}`. Arguments are checked against the contract's schema before your function runs. Returning `undo` makes the toast offer it.
+
+## Theming
+
+Map your design tokens to the contract's `theme` and pass the values to the provider. Specs can't carry CSS, URLs or HTML, so views can only be styled through these tokens.

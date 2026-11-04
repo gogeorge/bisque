@@ -24,6 +24,8 @@ To try it:
   - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
 - **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative.
 
+The website runs with `npx -y pnpm@10.34.9 site`, on http://localhost:5180. Its accounts, apps and keys are simulated and stay in the browser's localStorage. To connect a real service, replace `apps/site/src/account.ts`.
+
 ### Testing tools
 
 Both pages are served by `pnpm demo`.
@@ -87,6 +89,7 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `eval` | canary seeding, traffic recorder, headless corpus runner, H3 CI test, latency/token report |
 | `examples/4caster-fixture` | Listing 1 adapted to 4caster's types, a seeded store, the host's write functions, reference drafts, the scripted stand-in |
 | `examples/demo` | the Vite demo above, with its inspector, playground and end-to-end tests |
+| `apps/site` | the website for teams adding Bisque: homepage, simulated sign-up and login, dashboard, documentation |
 | `scripts` | the package build and the tarball smoke test |
 
 The real 4caster integration belongs on a branch of the 4caster repository (C.4). Nothing in `../4caster` or `../curia` was modified.

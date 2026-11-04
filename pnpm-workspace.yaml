@@ -2,3 +2,4 @@ packages:
   - "packages/*"
   - "eval"
   - "examples/*"
+  - "apps/*"
