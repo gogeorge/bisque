@@ -35,6 +35,9 @@ importers:
 
   apps/site:
     dependencies:
+      '@bisque/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
       '@bisque/contract':
         specifier: workspace:*
         version: link:../../packages/contract

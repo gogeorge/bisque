@@ -19,6 +19,7 @@ function Header() {
           {PRODUCT.name}
         </Link>
         <nav className="site-nav" aria-label="Main">
+          <Link to="/playground">Playground</Link>
           <Link to="/docs">Docs</Link>
           <Link to="/docs/security" className="hide-narrow">
             Security
@@ -26,7 +27,6 @@ function Header() {
           {account ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
-              <Link to="/playground">Playground</Link>
               <button
                 type="button"
                 className="link-button"
@@ -58,6 +58,7 @@ function Footer() {
       <div className="wrap site-foot-row">
         <span>{PRODUCT.name} is a working name.</span>
         <nav aria-label="Footer">
+          <Link to="/playground">Playground</Link>
           <Link to="/docs/quickstart">Quickstart</Link>
           <Link to="/docs/contract">Contract</Link>
           <Link to="/docs/security">Security</Link>

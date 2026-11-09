@@ -11,6 +11,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@bisque/cli": "workspace:*",
     "@bisque/contract": "workspace:*",
     "@bisque/core": "workspace:*",
     "@bisque/ir": "workspace:*",

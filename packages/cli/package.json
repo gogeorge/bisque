@@ -5,7 +5,8 @@
   "description": "bisque init, introspect, review, check, push",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./review": "./src/review.ts"
   },
   "files": [
     "dist"
@@ -15,6 +16,10 @@
       ".": {
         "types": "./dist/types/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./review": {
+        "types": "./dist/types/review.d.ts",
+        "default": "./dist/review.js"
       }
     },
     "bin": {

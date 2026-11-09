@@ -73,8 +73,8 @@ export function Home() {
             model never sees a record.
           </p>
           <div className="actions">
-            <Link to="/signup" className="btn">
-              Create an account
+            <Link to="/playground" className="btn">
+              Try it in the playground
             </Link>
             <Link to="/docs/quickstart" className="btn btn-quiet">
               Read the quickstart
@@ -149,8 +149,8 @@ export function Home() {
         <h2>What it doesn't do yet</h2>
         <p className="section-lede">Better you hear this now than in week three.</p>
         <ul>
-          <li>Views run on data already in the browser. Server-side query adapters come next.</li>
-          <li>Nothing runs on a schedule or sends email. Users who ask are told so and offered the closest alternative.</li>
+          <li>Views run on data in the browser, or on your server through one query route. Translating queries to SQL comes next.</li>
+          <li>Automations deliver only to the person who set them up, on channels your app declares. Sending to anyone else isn't supported.</li>
           <li>
             React and Next.js are the supported hosts, and <code>{PRODUCT.cli} introspect</code> reads Supabase migrations only.
           </li>
@@ -162,9 +162,14 @@ export function Home() {
 
       <section className="wrap closing">
         <h2>Start with one slot on one page.</h2>
-        <Link to="/signup" className="btn">
-          Create an account
-        </Link>
+        <div className="actions">
+          <Link to="/playground" className="btn">
+            Write a contract in the playground
+          </Link>
+          <Link to="/signup" className="btn btn-quiet">
+            Create an account
+          </Link>
+        </div>
       </section>
     </>
   );
