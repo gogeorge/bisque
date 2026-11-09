@@ -21,7 +21,7 @@ export type BisqueFixtures = { derived?: DerivedFixture[] };
 
 export type ReviewItem = {
   id: string;
-  section: "EXPOSED" | "EXCLUDED" | "SHARED WITH MODEL" | "INTENTS" | "DERIVED" | "UNREVIEWED";
+  section: "EXPOSED" | "EXCLUDED" | "SHARED WITH MODEL" | "INTENTS" | "AUTOMATIONS" | "DERIVED" | "UNREVIEWED";
   text: string;
   /** ok: nothing to do. risky: needs the signer's acknowledgement. blocking: must be fixed; cannot be signed away. */
   level: "ok" | "info" | "risky" | "blocking";
@@ -100,6 +100,12 @@ export async function buildReview(m: ContractManifest, opts: { fixtures?: Bisque
     else if (i.policy === "silent") { level = "risky"; note = "writes without telling the user"; }
     else if (loose.length) { level = "risky"; note = `unbounded args: ${loose.join(", ")}`; }
     items.push({ id: `intent:${name}:${i.policy}`, section: "INTENTS", text: `${name.padEnd(16)}${i.policy.padEnd(12)}`, level, note });
+  }
+  if (m.automations) {
+    const a = m.automations;
+    items.push({ id: "automations", section: "AUTOMATIONS", text: `run ${a.cadence === "hour" ? "hourly" : "daily"} (${a.timeZone}), ≤ ${a.maxPerUser} per user, roles ${a.roles === "*" ? "all" : a.roles.join(", ")}`, level: "info" });
+    for (const ch of Object.keys(a.channels)) items.push({ id: `channel:${ch}`, section: "AUTOMATIONS", text: `channel ${ch}`, level: "risky", note: "confirm: sends rows out of the app, to each automation's owner only" });
+    for (const [name, i] of Object.entries(m.intents)) if (i.automate) items.push({ id: `automate:${name}`, section: "AUTOMATIONS", text: `${name} automate`, level: "risky", note: "confirm: runs unattended, with no toast or undo" });
   }
   const checks = await runDerivedChecks(opts.fixtures);
   for (const [r, d] of Object.entries(m.resources)) {

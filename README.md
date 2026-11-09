@@ -22,7 +22,7 @@ To try it:
 - **Flow B.** In the sidebar, open **+ Add a page**, then ask *"Draft a 10% campaign for every product with lots expiring in 30 days"*.
   - Apply it, then open **Expiring → drafts** and run **Create drafts**.
   - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
-- **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative.
+- **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative, because the demo contract declares no automations (see [Automations](#automations)).
 
 ## Using it from another repository
 
@@ -102,6 +102,30 @@ npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 unt
 | M5 | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisque/eval corpus` runs the same corpus against the real model when a key is set |
 | M6, M7 | not started (stretch / after v1) |
 
+## Automations
+
+A host can let users ask for rules that run on their own: *"email me when a critical card has been open for more than a week"*, *"every Monday, add overdue invoices to my tasks"*. They are off unless the contract declares them:
+
+```ts
+defineBisque({
+  // …
+  intents: {
+    "task.add": { policy: "toast-undo", args: z.object({ card_id: id }), automate: true }, // may run unattended
+  },
+  automations: {
+    cadence: "day",                      // how often the host's scheduler ticks: "day" or "hour"
+    channels: { email: { label: "email" } },
+    timeZone: "Europe/Bucharest",        // schedules are read in this zone (default UTC)
+    maxPerUser: 20,
+  },
+});
+```
+
+- **What an automation is.** Data, like a spec: a `schedule` (`day`, `weekday`, `week` on a day, `month` on a date, `hour`; an `at` hour only when `cadence` is `"hour"`), a query, `when` (`rows`, or `always` for a digest), `repeat` (`new` reports each row once by its `key`; `all` every time), the `columns` a message shows, and one action: `notify` on a declared channel, or an `intent` marked `automate`.
+- **Proposing.** The conductor has a fourth propose-only tool, `propose_automation`, and sends the automation format only to hosts that declare automations. The composer turns it on per request (`automations: true`) when the host passes `onAutomationApply` and the role may automate. The card text comes from `describeAutomation`, and the preview shows what matches today, on the user's data, in the browser.
+- **Saving and running.** On Apply the provider calls `onAutomationApply(automation, { replaces })`; the host stores it for the user. The host's scheduler calls `runAutomation` from `@bisque/spec` for each one, as its owner: it re-validates against today's contract and role (a rule that no longer fits is marked `broken`), decides whether it is due (`isDue`, catching up once after a missed tick), loads only the touched resources through the host's loader, runs the query, and calls the host's `notify` or `act`. It returns the state to store: last run, status, and the keys already reported.
+- **Custody and safety.** Rows never reach the model. A channel always delivers to the automation's owner; the model can name a channel but never an address. An intent can run unattended only with `automate: true`, and `defineBisque` refuses that for `confirm`, `destructive` and `money` intents. One run reports or acts on at most 50 rows, and an intent action at most the intent's `batch`.
+
 ## Not in v1 (C.2)
 
 Not yet built:
@@ -110,10 +134,9 @@ Not yet built:
 - extension points;
 - `disclose: "aggregate"`;
 - server executor / SQL adapters, which are the first item after v1;
-- scheduled artifacts;
 - billing.
 
-The validator rejects `schedule`, `channel`, `cron` and `notify` (D3). No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.
+Views still run only while open: the spec validator rejects `schedule`, `channel`, `cron` and `notify` in a view and points at automations instead. No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.
 
 ## Open questions for George (C.8)
 

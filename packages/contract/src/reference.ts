@@ -36,7 +36,7 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     lines.push("");
     for (const name of intents) {
       const i = m.intents[name];
-      lines.push(`intent ${name} [${i.policy}${i.batch > 1 ? `, batch ≤ ${i.batch}` : ""}]${i.describe ? `: ${i.describe}` : ""}`);
+      lines.push(`intent ${name} [${i.policy}${i.batch > 1 ? `, batch ≤ ${i.batch}` : ""}${i.automate ? ", automatable" : ""}]${i.describe ? `: ${i.describe}` : ""}`);
       lines.push(`  args: ${schemaLine(i.args)}`);
     }
   }
@@ -63,6 +63,13 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
       const notes = [meta?.label, meta?.describe].filter(Boolean).join("; ");
       lines.push(`theme ${n}: ${type}${notes ? ` (${notes})` : ""}`);
     }
+  }
+  if (m.automations) {
+    const a = m.automations;
+    lines.push("");
+    lines.push(`automations: checked ${a.cadence === "hour" ? "every hour" : "once a day, in the morning"} (${a.timeZone}); at most ${a.maxPerUser} per user${a.roles === "*" ? "" : `; roles: ${a.roles.join(", ")}`}`);
+    for (const [n, ch] of Object.entries(a.channels).sort(([x], [y]) => x.localeCompare(y)))
+      lines.push(`channel ${n}${ch.label || ch.describe ? `: ${[ch.label, ch.describe].filter(Boolean).join("; ")}` : ""} (delivers to the automation's owner only)`);
   }
   if (Object.keys(m.components).length) {
     lines.push("");

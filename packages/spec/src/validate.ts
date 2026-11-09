@@ -18,7 +18,7 @@ export type DraftValidateOptions = {
   role: Role;
 };
 
-/** Keys reserved for automations (decision D3). Present anywhere → rejected in v1. */
+/** Keys that belong to automations, not views: a view runs only while it is open. */
 const DEFERRED_KEYS = ["schedule", "channel", "cron", "notify"];
 
 /**
@@ -28,17 +28,26 @@ const DEFERRED_KEYS = ["schedule", "channel", "cron", "notify"];
  */
 const UNSAFE = [/<\s*\/?\s*[a-z!]/i, /[a-z][a-z0-9+.-]*:\/\//i, /javascript:/i, /data:[a-z]+\//i, /url\s*\(/i, /expression\s*\(/i, /@import/i, /\bstyle\s*=/i, /\bon[a-z]+\s*=/i];
 
-function scanStrings(v: unknown, path: string, out: Problem[]) {
+const at = (path: string, k: string | number) => (path ? `${path}.${k}` : String(k));
+
+function scanStrings(v: unknown, path: string, out: Problem[], deferred = true) {
   if (typeof v === "string") {
     if (UNSAFE.some((re) => re.test(v))) out.push(problem(path, "unsafe_text", "text may not contain HTML, CSS or URLs"));
     return;
   }
-  if (Array.isArray(v)) return v.forEach((x, i) => scanStrings(x, `${path}.${i}`, out));
+  if (Array.isArray(v)) return v.forEach((x, i) => scanStrings(x, at(path, i), out, deferred));
   if (v && typeof v === "object")
     for (const [k, x] of Object.entries(v)) {
-      if (DEFERRED_KEYS.includes(k)) out.push(problem(`${path}.${k}`, "deferred", "scheduled or background delivery is not supported: artifacts run only while open"));
-      scanStrings(x, `${path}.${k}`, out);
+      if (deferred && DEFERRED_KEYS.includes(k)) out.push(problem(at(path, k), "deferred", "a view runs only while it is open; schedules and delivery are automations (propose_automation), not part of a view"));
+      scanStrings(x, at(path, k), out, deferred);
     }
+}
+
+/** Invariant 7 for any proposal: no HTML, CSS or URLs in any string. */
+export function unsafeTextProblems(input: unknown): Problem[] {
+  const out: Problem[] = [];
+  scanStrings(input, "", out, false);
+  return out;
 }
 
 function paramTypes(spec: Spec, m: ContractManifest): Record<string, FieldType | "any"> {

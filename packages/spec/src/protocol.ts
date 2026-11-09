@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DraftSchema } from "./schema";
+import { AutomationSchema } from "./automation";
 
 /**
  * Wire protocol between the composer (host origin) and the conductor
@@ -34,6 +35,14 @@ export const ProposeRequestSchema = z
      * typed colours, lengths and options.
      */
     theme: z.record(z.string().max(40), z.string().max(64)).optional(),
+    /**
+     * True when the host takes automation proposals here and this user may
+     * make them. Absent or false: the conductor answers schedule and
+     * delivery requests with explain_limit.
+     */
+    automations: z.boolean().optional(),
+    /** The automation being refined, when the user is revising one. */
+    currentAutomation: AutomationSchema.optional(),
   })
   .strict();
 export type ProposeRequest = z.input<typeof ProposeRequestSchema>;
@@ -41,6 +50,7 @@ export type ProposeRequest = z.input<typeof ProposeRequestSchema>;
 export type ProposeResponse =
   | { type: "proposal"; proposalId: string; draft: z.infer<typeof DraftSchema>; repaired: boolean; note?: string }
   | { type: "theme"; proposalId: string; tokens: Record<string, string>; repaired: boolean; note?: string }
+  | { type: "automation"; proposalId: string; automation: z.infer<typeof AutomationSchema>; repaired: boolean; note?: string }
   | { type: "ask"; question: string; options: string[] }
   | { type: "answer"; text: string }
   | { type: "limit"; message: string; capability: string; nearest?: string }

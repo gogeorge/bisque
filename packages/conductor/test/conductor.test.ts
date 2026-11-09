@@ -114,7 +114,7 @@ describe("propose", () => {
   });
 
   it("has no tool that writes or saves (Invariant 2)", () => {
-    expect(TOOLS.map((t) => t.name).sort()).toEqual(["ask", "explain_limit", "propose_spec", "propose_theme"]);
+    expect(TOOLS.map((t) => t.name).sort()).toEqual(["ask", "explain_limit", "propose_automation", "propose_spec", "propose_theme"]);
   });
 
   it("answers CORS preflights only for registered origins", async () => {

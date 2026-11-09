@@ -114,7 +114,11 @@ function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
     case "in": return `where ${label} is ${vals.join(", ")}`;
     case "notIn": return `excluding ${label} ${vals.join(", ")}`;
     case "match": return `for ${vals.join(", ")}`;
-    case "<": return `where ${label} is before ${vals[0]}`.replace(/before (\d+(\.\d+)?)$/, "below $1");
+    case "<": {
+      const today = Array.isArray(raw) ? undefined : raw;
+      if (today && typeof today === "object" && "today" in today && today.today < 0) return `where ${label} is more than ${-today.today} days ago`;
+      return `where ${label} is before ${vals[0]}`.replace(/before (\d+(\.\d+)?)$/, "below $1");
+    }
     case "<=": {
       const today = Array.isArray(raw) ? undefined : raw;
       if (today && typeof today === "object" && "today" in today && today.today >= 0) return `with ${label} within the next ${today.today} days`;

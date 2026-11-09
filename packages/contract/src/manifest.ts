@@ -24,6 +24,16 @@ export type ContractManifest = {
   /** Labels and descriptions for theme tokens, when the host gave any. Absent otherwise, so older hashes hold. */
   themeMeta?: Record<string, { label?: string; describe?: string }>;
   roles?: Record<Role, RoleInput>;
+  /** Present only when the host declares automations, so older hashes hold. */
+  automations?: AutomationsManifest;
+};
+
+export type AutomationsManifest = {
+  cadence: "hour" | "day";
+  channels: Record<string, { label?: string; describe?: string }>;
+  roles: "*" | Role[];
+  maxPerUser: number;
+  timeZone: string;
 };
 
 export type JsonSchema = Record<string, unknown>;
@@ -65,6 +75,8 @@ export type IntentManifest = {
   money: boolean;
   args: JsonSchema;
   fields?: Record<string, ArgFieldDisplay>;
+  /** May run unattended from an automation. Absent when false, so older hashes hold. */
+  automate?: true;
 };
 
 export type NavigationManifest = { describe?: string; label?: string; args: JsonSchema };
@@ -146,6 +158,7 @@ export function toManifest(c: Contract): ContractManifest {
         money: !!i.money,
         args: jsonSchema(i.args),
         fields: i.fields,
+        ...(i.automate ? { automate: true as const } : {}),
       } satisfies IntentManifest,
     ]),
   );
@@ -180,6 +193,17 @@ export function toManifest(c: Contract): ContractManifest {
     theme,
     ...(Object.keys(themeMeta).length ? { themeMeta } : {}),
     roles: c.roles,
+    ...(c.automations
+      ? {
+          automations: {
+            cadence: c.automations.cadence,
+            channels: Object.fromEntries(Object.entries(c.automations.channels ?? {}).map(([n, ch]) => [n, { label: ch.label, describe: ch.describe }])),
+            roles: c.automations.roles ?? "*",
+            maxPerUser: c.automations.maxPerUser ?? 20,
+            timeZone: c.automations.timeZone ?? "UTC",
+          } satisfies AutomationsManifest,
+        }
+      : {}),
   });
 }
 
@@ -214,6 +238,22 @@ export function canAct(m: ContractManifest, role: Role, intent: string): boolean
   if (m.roles && !rr) return false;
   if (rr?.intents && rr.intents !== "*" && !rr.intents.includes(intent)) return false;
   return true;
+}
+
+/** Whether a role may create automations at all. */
+export function canAutomate(m: ContractManifest, role: Role): boolean {
+  const a = m.automations;
+  return !!a && (a.roles === "*" || a.roles.includes(role));
+}
+
+/** Whether an automation may run this intent unattended for this role. */
+export function canAutomateIntent(m: ContractManifest, role: Role, intent: string): boolean {
+  const i = m.intents[intent];
+  return !!i?.automate && i.policy !== "confirm" && !i.destructive && !i.money && canAct(m, role, intent);
+}
+
+export function channelLabel(m: ContractManifest, channel: string): string {
+  return m.automations?.channels[channel]?.label ?? channel.replace(/_/g, " ");
 }
 
 /** Whether a role may make workspace-wide changes (share artifacts with edit rights, theme, labels). */

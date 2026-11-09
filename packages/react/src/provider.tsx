@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Identity, IntentHandler, NavigationHandler } from "@bisque/core";
 import { contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisque/contract";
 import type { Executor } from "@bisque/ir";
-import type { Artifact, Draft } from "@bisque/spec";
+import type { Artifact, Automation, Draft } from "@bisque/spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
 import { chromeVars, safePalette, themeVars, type ChromeTheme } from "./theme";
-import { canWorkspace } from "@bisque/contract";
+import { canAutomate, canWorkspace } from "@bisque/contract";
 import { mergeTheme } from "@bisque/spec";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
 import { Composer } from "./composer";
@@ -15,8 +15,12 @@ import { STYLES } from "./styles";
 import { t } from "./i18n";
 
 export type ThemeApplyResult = void | { ok: true } | { ok: false; message: string };
+export type AutomationApplyResult = void | { ok: true; id?: string } | { ok: false; message: string };
 
-export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; prompt?: string };
+/** A saved automation the composer is revising. */
+export type AutomationRef = { id: string; automation: Automation };
+
+export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; automation?: AutomationRef; prompt?: string };
 
 export type BisqueProviderProps = {
   config: Contract;
@@ -45,6 +49,14 @@ export type BisqueProviderProps = {
   onThemeApply?: (tokens: Record<string, string>) => Promise<ThemeApplyResult> | ThemeApplyResult;
   /** Live preview while a theme proposal is open; called with null when it closes. */
   onThemePreview?: (tokens: Record<string, string> | null) => void;
+  /**
+   * Turns on automation proposals ("email me when…") for contracts that
+   * declare `automations`. The host saves the automation for the signed-in
+   * user (replacing `replaces` when the user revised one) and runs it from
+   * its own scheduler with `runAutomation`. Absent: such requests get the
+   * model's explain_limit answer.
+   */
+  onAutomationApply?: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult> | AutomationApplyResult;
   palette?: string[];
   /** Today's date for `{today: n}`; defaults to the real date. */
   today?: string;
@@ -86,6 +98,9 @@ type Ctx = {
   canTheme: boolean;
   applyTheme: (tokens: Record<string, string>) => Promise<ThemeApplyResult>;
   previewTheme: (tokens: Record<string, string> | null) => void;
+  /** Whether the host accepts automation proposals and this role may make them. */
+  canAutomate: boolean;
+  applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -230,11 +245,24 @@ export function BisqueProvider(p: BisqueProviderProps) {
   }, [manifest]);
   const previewTheme = useCallback((tokens: Record<string, string> | null) => themeRef.current.preview?.(tokens && mergeTheme(undefined, tokens, manifest)), [manifest]);
 
+  const automationRef = useRef(p.onAutomationApply);
+  automationRef.current = p.onAutomationApply;
+  const canAuto = !!p.onAutomationApply && canAutomate(manifest, identity().role);
+  const applyAutomation = useCallback(async (automation: Automation, opts: { replaces?: string }): Promise<AutomationApplyResult> => {
+    const f = automationRef.current;
+    if (!f) return { ok: false, message: "This app does not take automations here." };
+    try {
+      return (await f(automation, opts)) ?? { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+  }, []);
+
   const ctx: Ctx = {
     config: p.config, manifest, hash, identity, locale, executor: p.executor, store: p.store, conductor: p.conductor,
     palette: safePalette(p.palette), today: p.today, page: p.page, dataVersion, artifactsVersion, runIntent, navigate,
     openComposer: setComposer, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh,
-    theme, canTheme, applyTheme, previewTheme,
+    theme, canTheme, applyTheme, previewTheme, canAutomate: canAuto, applyAutomation,
   };
 
   return (

@@ -1,7 +1,7 @@
 import { formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
 import {
-  DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateDraft, validateThemeTokens,
+  DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateAutomation, validateDraft, validateThemeTokens,
   type DiagnosticsResponse, type ProposeResponse,
 } from "@bisque/spec";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
@@ -37,9 +37,9 @@ export class ConductorError extends Error {
 let seq = 0;
 const proposalId = () => `p_${Date.now().toString(36)}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-type Outcome = "proposal" | "theme" | "ask" | "answer" | "limit" | "invalid" | "error";
+type Outcome = "proposal" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
 
-type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"] };
+type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"]; automations: boolean };
 
 /**
  * The conductor (Fig. 3). Propose-only: it has no tool that writes host data
@@ -106,7 +106,8 @@ export class Conductor {
     for (const k of Object.keys(req.theme ?? {})) if (!m.theme?.[k]) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
     if (req.context.slot && !m.slots[req.context.slot]) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
 
-    const callType: CallType = req.current ? "refine" : "spec";
+    const callType: CallType = req.current || req.currentAutomation ? "refine" : "spec";
+    const automations = !!req.automations && !!m.automations;
     const refused = await this.o.admit?.(claims, callType);
     if (refused) return { type: "error", message: refused };
 
@@ -115,13 +116,14 @@ export class Conductor {
     for (const h of req.history) messages.push({ role: h.role, content: [{ type: "text", text: h.text }] });
     if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: [{ type: "text", text: "(earlier conversation)" }] });
     const turn = [
-      `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, role: claims.role, ...req.context.values })}`,
+      `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, role: claims.role, ...(m.automations ? { automations: automations ? "on" : "off" } : {}), ...req.context.values })}`,
       req.theme ? `Current theme: ${JSON.stringify(req.theme)}` : "",
       req.current ? `Current draft (revise this):\n${JSON.stringify(req.current)}` : "",
+      req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,
     ].filter(Boolean).join("\n\n");
     messages.push({ role: "user", content: [{ type: "text", text: turn }] });
-    return this.turn({ claims, m, hash: stored.hash, system }, messages, callType, 1);
+    return this.turn({ claims, m, hash: stored.hash, system, automations }, messages, callType, 1);
   }
 
   private async call(system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
@@ -142,7 +144,7 @@ export class Conductor {
     if (repairsLeft <= 0) return { type: "error", message: "The proposal did not pass validation.", problems: problems.map(({ path, message }) => ({ path, message })) };
     history.push({ role: "user", content: [{ type: "tool_result", tool_use_id: toolId, is_error: true, content: `The host rejected this proposal:\n${formatProblems(problems)}\nFix these problems and call ${tool} again with the complete proposal, or use explain_limit if it cannot be done.` }] });
     const repaired = await this.turn(c, history, "repair", repairsLeft - 1);
-    return repaired.type === "proposal" || repaired.type === "theme" ? { ...repaired, repaired: true } : repaired;
+    return repaired.type === "proposal" || repaired.type === "theme" || repaired.type === "automation" ? { ...repaired, repaired: true } : repaired;
   }
 
   private async turn(c: TurnCtx, messages: ModelMessage[], callType: CallType, repairsLeft: number): Promise<ProposeResponse> {
@@ -180,6 +182,21 @@ export class Conductor {
         await this.log(claims, callType, res, latencyMs, "theme");
         // Nothing to diagnose for a theme: the host previews it on its own chrome.
         return { type: "theme", proposalId: proposalId(), tokens: v.tokens, repaired: false, note };
+      }
+      case "propose_automation": {
+        if (!c.automations) {
+          await this.log(claims, callType, res, latencyMs, "limit");
+          await this.o.usage?.record({ kind: "ceiling", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, capability: "automations" });
+          return { type: "limit", message: "Automations are not available here.", capability: "automations" };
+        }
+        const v = validateAutomation(input.automation, m, { role: claims.role });
+        if (!v.ok || !v.automation) {
+          await this.log(claims, callType, res, latencyMs, "invalid");
+          return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
+        }
+        await this.log(claims, callType, res, latencyMs, "automation");
+        // No render diagnostics: the composer shows what matches today, and nothing else comes back.
+        return { type: "automation", proposalId: proposalId(), automation: v.automation, repaired: false, note };
       }
       case "propose_spec": {
         const v = validateDraft(input.draft, m, { role: claims.role });
@@ -226,7 +243,7 @@ export class Conductor {
       ...p.messages,
       { role: "user", content: [{ type: "tool_result", tool_use_id: p.toolUseId, is_error: true, content: `The preview rendered, but: ${reason}. Shape seen: ${JSON.stringify({ rows: d.rows, distinct: d.distinct, nullShare: d.nullShare, renderErrors: d.renderErrors })}. Propose a corrected complete draft, or ask the user if you cannot tell what they meant.` }] },
     ];
-    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system }, messages, "repair", 0);
+    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false }, messages, "repair", 0);
     if (r.type === "proposal") return { ...r, repaired: true };
     if (r.type === "error") return r;
     return { type: "ok", note: r.type === "answer" ? r.text : undefined };
