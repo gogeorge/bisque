@@ -18,16 +18,16 @@ Every other record value, every query result and every rendered view. The query 
 
 ## What's enforced
 
-| # | Rule | Where it's tested |
-|---|---|---|
-| 1 | No record value reaches the conductor, except shared fields and buckets | `eval/test/custody.test.ts`, seeded with canary values |
-| 2 | The conductor has no write or save tool | `packages/conductor/test/conductor.test.ts` |
-| 3 | The host's validation has the final say | `flows.test.tsx`, `spec.test.ts` |
-| 4 | Descriptions come from code | `spec.test.ts` |
-| 5 | Writes only go through declared intents with checked arguments | `packages/react/test/intents.test.ts` |
-| 6 | Confirm dialogs are rendered by the host, with the exact arguments | `intents.test.ts`, `flows.test.tsx` |
-| 7 | No CSS, URLs or HTML in specs | `spec.test.ts` |
-| 8 | Every change is a revision, and undo writes forward | `ArtifactStore.saveRevision`, `provider.revert` |
+| #   | Rule                                                                    | Where it's tested                                      |
+| --- | ----------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1   | No record value reaches the conductor, except shared fields and buckets | `eval/test/custody.test.ts`, seeded with canary values |
+| 2   | The conductor has no write or save tool                                 | `packages/conductor/test/conductor.test.ts`            |
+| 3   | The host's validation has the final say                                 | `flows.test.tsx`, `spec.test.ts`                       |
+| 4   | Descriptions come from code                                             | `spec.test.ts`                                         |
+| 5   | Writes only go through declared intents with checked arguments          | `packages/react/test/intents.test.ts`                  |
+| 6   | Confirm dialogs are rendered by the host, with the exact arguments      | `intents.test.ts`, `flows.test.tsx`                    |
+| 7   | No CSS, URLs or HTML in specs                                           | `spec.test.ts`                                         |
+| 8   | Every change is a revision, and undo writes forward                     | `ArtifactStore.saveRevision`, `provider.revert`        |
 
 ## Access control
 

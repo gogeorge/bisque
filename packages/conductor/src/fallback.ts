@@ -6,7 +6,9 @@ export function isRetryable(err: unknown): boolean {
   const e = err as { status?: number; message?: string };
   if (typeof e?.status === "number" && (e.status === 429 || e.status >= 500)) return true;
   const m = String(e?.message ?? err).toLowerCase();
-  return ["quota", "rate limit", "rate_limit", "resource_exhausted", "overloaded", "too many requests", "unavailable", "timeout", "econnreset", "etimedout", "fetch failed"].some((s) => m.includes(s));
+  return ["quota", "rate limit", "rate_limit", "resource_exhausted", "overloaded", "too many requests", "unavailable", "timeout", "econnreset", "etimedout", "fetch failed"].some(
+    (s) => m.includes(s),
+  );
 }
 
 /**
@@ -18,7 +20,10 @@ export function isRetryable(err: unknown): boolean {
  * first provider again, with the full history, which every provider here can
  * read because blocks are provider-neutral.
  */
-export function fallbackProvider(providers: ModelProvider[], opts: { retryable?: (e: unknown) => boolean; onFallback?: (from: string, to: string, err: unknown) => void } = {}): ModelProvider {
+export function fallbackProvider(
+  providers: ModelProvider[],
+  opts: { retryable?: (e: unknown) => boolean; onFallback?: (from: string, to: string, err: unknown) => void } = {},
+): ModelProvider {
   if (!providers.length) throw new Error("fallbackProvider needs at least one provider");
   const retryable = opts.retryable ?? isRetryable;
   return {

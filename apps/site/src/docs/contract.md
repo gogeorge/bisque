@@ -11,11 +11,21 @@ export default defineBisque({
   locales: ["en"],
   defaultLocale: "en",
   glossary: { sales: "Delivered order value in USD, excluding tax." },
-  resources: { /* ... */ },
-  intents: { /* ... */ },
-  navigation: { /* ... */ },
-  context: { /* ... */ },
-  slots: { /* ... */ },
+  resources: {
+    /* ... */
+  },
+  intents: {
+    /* ... */
+  },
+  navigation: {
+    /* ... */
+  },
+  context: {
+    /* ... */
+  },
+  slots: {
+    /* ... */
+  },
   theme: { accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] },
 });
 ```
@@ -82,11 +92,11 @@ An intent is a write that a view may trigger. Each one calls a function that alr
 },
 ```
 
-| Policy | What the user sees |
-|---|---|
-| `silent` | Nothing. Only for reads-like actions with no real effect |
-| `toast-undo` | The action runs, and a notice offers undo |
-| `confirm` | A dialog rendered by your app, showing the exact arguments |
+| Policy       | What the user sees                                         |
+| ------------ | ---------------------------------------------------------- |
+| `silent`     | Nothing. Only for reads-like actions with no real effect   |
+| `toast-undo` | The action runs, and a notice offers undo                  |
+| `confirm`    | A dialog rendered by your app, showing the exact arguments |
 
 Mark anything involving money with `money: true`, and anything hard to reverse with `destructive: true`. `{{cli}} review` refuses to sign if those aren't on `confirm`.
 

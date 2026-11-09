@@ -37,26 +37,50 @@ function stripComments(sql: string): string {
 /** Splits on semicolons outside quotes, parentheses and dollar-quoted bodies. */
 export function statements(sql: string): string[] {
   const out: string[] = [];
-  let cur = "", depth = 0, quote: string | null = null, dollar: string | null = null;
+  let cur = "",
+    depth = 0,
+    quote: string | null = null,
+    dollar: string | null = null;
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i];
     if (dollar) {
-      if (sql.startsWith(dollar, i)) { cur += dollar; i += dollar.length - 1; dollar = null; continue; }
+      if (sql.startsWith(dollar, i)) {
+        cur += dollar;
+        i += dollar.length - 1;
+        dollar = null;
+        continue;
+      }
       cur += ch;
       continue;
     }
     if (quote) {
       cur += ch;
-      if (ch === quote && sql[i + 1] === quote) { cur += sql[++i]; continue; }
+      if (ch === quote && sql[i + 1] === quote) {
+        cur += sql[++i];
+        continue;
+      }
       if (ch === quote) quote = null;
       continue;
     }
-    if (ch === "'" || ch === '"') { quote = ch; cur += ch; continue; }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
     const m = /^\$[A-Za-z_]*\$/.exec(sql.slice(i, i + 40));
-    if (m) { dollar = m[0]; cur += dollar; i += dollar.length - 1; continue; }
+    if (m) {
+      dollar = m[0];
+      cur += dollar;
+      i += dollar.length - 1;
+      continue;
+    }
     if (ch === "(") depth++;
     if (ch === ")") depth--;
-    if (ch === ";" && depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; continue; }
+    if (ch === ";" && depth === 0) {
+      if (cur.trim()) out.push(cur.trim());
+      cur = "";
+      continue;
+    }
     cur += ch;
   }
   if (cur.trim()) out.push(cur.trim());
@@ -66,12 +90,18 @@ export function statements(sql: string): string[] {
 /** Splits a column list on commas at depth 0. */
 function splitTop(s: string): string[] {
   const out: string[] = [];
-  let cur = "", depth = 0, quote = false;
+  let cur = "",
+    depth = 0,
+    quote = false;
   for (const ch of s) {
     if (ch === "'") quote = !quote;
     if (!quote && ch === "(") depth++;
     if (!quote && ch === ")") depth--;
-    if (!quote && ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; continue; }
+    if (!quote && ch === "," && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+      continue;
+    }
     cur += ch;
   }
   if (cur.trim()) out.push(cur.trim());
@@ -129,13 +159,19 @@ export function parseMigrations(files: { name: string; sql: string }[]): SqlTabl
         const t: SqlTable = { name, schema, columns: [] };
         for (const def of splitTop(m[2])) {
           const col = parseColumn(def);
-          if (col) { t.columns.push(col); continue; }
+          if (col) {
+            t.columns.push(col);
+            continue;
+          }
           applyConstraint(t, def);
         }
         tables.set(name, t);
         continue;
       }
-      if ((m = /^drop table (?:if exists )?("?[\w.]+"?)/i.exec(st))) { tables.delete(tableName(m[1]).name); continue; }
+      if ((m = /^drop table (?:if exists )?("?[\w.]+"?)/i.exec(st))) {
+        tables.delete(tableName(m[1]).name);
+        continue;
+      }
       if ((m = /^alter table (?:only )?(?:if exists )?("?[\w.]+"?) (.*)$/is.exec(st))) {
         const t = tables.get(tableName(m[1]).name);
         if (!t) continue;
@@ -166,7 +202,14 @@ function applyConstraint(t: SqlTable, def: string) {
     return;
   }
   const pk = /primary key \(([^)]+)\)/i.exec(def);
-  if (pk) for (const n of pk[1].split(",").map(ident)) { const c = t.columns.find((x) => x.name === n); if (c) { c.primaryKey = true; c.nullable = false; } }
+  if (pk)
+    for (const n of pk[1].split(",").map(ident)) {
+      const c = t.columns.find((x) => x.name === n);
+      if (c) {
+        c.primaryKey = true;
+        c.nullable = false;
+      }
+    }
   const check = /check \(([\s\S]*)\)/i.exec(def);
   if (check) for (const c of t.columns) c.enum = parseEnum(check[1], c.name) ?? c.enum;
 }
@@ -175,10 +218,16 @@ function alterTable(t: SqlTable, action: string) {
   let m: RegExpExecArray | null;
   if ((m = /^add column (?:if not exists )?(.*)$/is.exec(action))) {
     const col = parseColumn(m[1]);
-    if (col) { t.columns = t.columns.filter((c) => c.name !== col.name); t.columns.push(col); }
+    if (col) {
+      t.columns = t.columns.filter((c) => c.name !== col.name);
+      t.columns.push(col);
+    }
     return;
   }
-  if ((m = /^drop column (?:if exists )?("?\w+"?)/i.exec(action))) { t.columns = t.columns.filter((c) => c.name !== ident(m![1])); return; }
+  if ((m = /^drop column (?:if exists )?("?\w+"?)/i.exec(action))) {
+    t.columns = t.columns.filter((c) => c.name !== ident(m![1]));
+    return;
+  }
   if ((m = /^rename column ("?\w+"?) to ("?\w+"?)/i.exec(action))) {
     const c = t.columns.find((x) => x.name === ident(m![1]));
     if (c) c.name = ident(m[2]);
@@ -191,7 +240,10 @@ function alterTable(t: SqlTable, action: string) {
   }
   if ((m = /^alter column ("?\w+"?) (?:set data )?type ([\w ()[\]]+?)(?: using .*)?$/is.exec(action))) {
     const c = t.columns.find((x) => x.name === ident(m![1]));
-    if (c) { c.sqlType = m[2].trim(); c.type = mapType(c.sqlType); }
+    if (c) {
+      c.sqlType = m[2].trim();
+      c.type = mapType(c.sqlType);
+    }
     return;
   }
   if ((m = /^add (?:constraint "?\w+"? )?(.*)$/is.exec(action))) applyConstraint(t, m[1]);

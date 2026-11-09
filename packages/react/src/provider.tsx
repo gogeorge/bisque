@@ -159,7 +159,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       if (out.ok && policy !== "silent") {
         const n = req.calls.length;
         const label = p.config.intents[req.intent]?.label;
-        const name = typeof label === "string" ? label : label?.[identity().locale] ?? label?.[manifest.defaultLocale] ?? req.intent;
+        const name = typeof label === "string" ? label : (label?.[identity().locale] ?? label?.[manifest.defaultLocale] ?? req.intent);
         toast(`${name}${n > 1 ? ` × ${n}` : ""} ✓`, out.undo);
       } else if (!out.ok && out.error !== "cancelled") toast(out.message, out.undo);
       return out;
@@ -187,64 +187,100 @@ export function BisqueProvider(p: BisqueProviderProps) {
 
   const refresh = useCallback(() => setArtifactsVersion((v) => v + 1), []);
 
-  const apply = useCallback(async (draft: Draft, opts: { artifact?: Artifact; history?: Artifact["history"] }) => {
-    const id = identity();
-    const at = new Date().toISOString();
-    const base = opts.artifact;
-    const a: Artifact = base
-      ? { ...base, draft, status: "live", updatedAt: at, updatedBy: id.user, contractVersion: manifest.version, history: opts.history ?? base.history }
-      : { id: newId(), rev: 0, tenant: id.tenant, owner: id.user, ownerName: id.name, visibility: "private", status: "live", draft, contractVersion: manifest.version, format: 1, createdAt: at, updatedAt: at, updatedBy: id.user, history: opts.history };
-    try {
-      const saved = await p.store.saveRevision(a, base ? base.rev : null);
-      refresh();
-      return saved;
-    } catch (e) {
-      if (e instanceof RevisionConflict) throw new Error(t(identity().locale, "conflict"));
-      throw e;
-    }
-  }, [identity, manifest.version, p.store, refresh]);
+  const apply = useCallback(
+    async (draft: Draft, opts: { artifact?: Artifact; history?: Artifact["history"] }) => {
+      const id = identity();
+      const at = new Date().toISOString();
+      const base = opts.artifact;
+      const a: Artifact = base
+        ? { ...base, draft, status: "live", updatedAt: at, updatedBy: id.user, contractVersion: manifest.version, history: opts.history ?? base.history }
+        : {
+            id: newId(),
+            rev: 0,
+            tenant: id.tenant,
+            owner: id.user,
+            ownerName: id.name,
+            visibility: "private",
+            status: "live",
+            draft,
+            contractVersion: manifest.version,
+            format: 1,
+            createdAt: at,
+            updatedAt: at,
+            updatedBy: id.user,
+            history: opts.history,
+          };
+      try {
+        const saved = await p.store.saveRevision(a, base ? base.rev : null);
+        refresh();
+        return saved;
+      } catch (e) {
+        if (e instanceof RevisionConflict) throw new Error(t(identity().locale, "conflict"));
+        throw e;
+      }
+    },
+    [identity, manifest.version, p.store, refresh],
+  );
 
   /** Undo writes the previous revision forward as a new one; history is never rewritten (P5). */
-  const revert = useCallback(async (a: Artifact) => {
-    const hist = await p.store.history(a.id);
-    const prev = hist.filter((r) => r.rev < a.rev).at(-1);
-    if (!prev) {
+  const revert = useCallback(
+    async (a: Artifact) => {
+      const hist = await p.store.history(a.id);
+      const prev = hist.filter((r) => r.rev < a.rev).at(-1);
+      if (!prev) {
+        await p.store.archive(a.id, identity().user);
+      } else {
+        // Revisions saved before visibility was recorded keep the current one.
+        await p.store.saveRevision(
+          { ...a, draft: prev.draft, visibility: prev.visibility ?? a.visibility, updatedAt: new Date().toISOString(), updatedBy: identity().user },
+          a.rev,
+        );
+      }
+      refresh();
+    },
+    [p.store, identity, refresh],
+  );
+
+  const setVisibility = useCallback(
+    async (a: Artifact, v: Artifact["visibility"]) => {
+      await p.store.saveRevision({ ...a, visibility: v, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
+      refresh();
+    },
+    [p.store, identity, refresh],
+  );
+
+  const remove = useCallback(
+    async (a: Artifact) => {
       await p.store.archive(a.id, identity().user);
-    } else {
-      // Revisions saved before visibility was recorded keep the current one.
-      await p.store.saveRevision({ ...a, draft: prev.draft, visibility: prev.visibility ?? a.visibility, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
-    }
-    refresh();
-  }, [p.store, identity, refresh]);
+      refresh();
+    },
+    [p.store, identity, refresh],
+  );
 
-  const setVisibility = useCallback(async (a: Artifact, v: Artifact["visibility"]) => {
-    await p.store.saveRevision({ ...a, visibility: v, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
-    refresh();
-  }, [p.store, identity, refresh]);
-
-  const remove = useCallback(async (a: Artifact) => {
-    await p.store.archive(a.id, identity().user);
-    refresh();
-  }, [p.store, identity, refresh]);
-
-  const hide = useCallback(async (a: Artifact) => {
-    await p.store.setHidden(a.id, identity().user, true);
-    refresh();
-  }, [p.store, identity, refresh]);
+  const hide = useCallback(
+    async (a: Artifact) => {
+      await p.store.setHidden(a.id, identity().user, true);
+      refresh();
+    },
+    [p.store, identity, refresh],
+  );
 
   const themeRef = useRef({ apply: p.onThemeApply, preview: p.onThemePreview });
   themeRef.current = { apply: p.onThemeApply, preview: p.onThemePreview };
   const theme = useMemo(() => mergeTheme(undefined, p.theme ?? {}, manifest), [p.theme, manifest]);
   const canTheme = !!p.onThemeApply && Object.keys(manifest.theme ?? {}).length > 0 && canWorkspace(manifest, identity().role);
-  const applyTheme = useCallback(async (tokens: Record<string, string>): Promise<ThemeApplyResult> => {
-    const f = themeRef.current.apply;
-    if (!f) return { ok: false, message: "This app does not let its theme be changed here." };
-    try {
-      return (await f(mergeTheme(undefined, tokens, manifest))) ?? { ok: true };
-    } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : String(e) };
-    }
-  }, [manifest]);
+  const applyTheme = useCallback(
+    async (tokens: Record<string, string>): Promise<ThemeApplyResult> => {
+      const f = themeRef.current.apply;
+      if (!f) return { ok: false, message: "This app does not let its theme be changed here." };
+      try {
+        return (await f(mergeTheme(undefined, tokens, manifest))) ?? { ok: true };
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    [manifest],
+  );
   const previewTheme = useCallback((tokens: Record<string, string> | null) => themeRef.current.preview?.(tokens && mergeTheme(undefined, tokens, manifest)), [manifest]);
 
   const automationRef = useRef(p.onAutomationApply);
@@ -266,12 +302,71 @@ export function BisqueProvider(p: BisqueProviderProps) {
   const palette = useMemo(() => safePalette(p.palette), [paletteKey]);
 
   // Memoized so re-rendering the provider (a toast, a confirm, a parent's state) leaves slots and artifacts alone.
-  const ctx = useMemo<Ctx>(() => ({
-    config: p.config, manifest, hash, identity, locale, executor: p.executor, store: p.store, conductor: p.conductor,
-    palette, today: p.today, page: p.page, dataVersion, artifactsVersion, runIntent, navigate,
-    openComposer: setComposer, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh,
-    theme, canTheme, applyTheme, previewTheme, canAutomate: canAuto, applyAutomation,
-  }), [p.config, manifest, hash, identity, locale, p.executor, p.store, p.conductor, palette, p.today, p.page, dataVersion, artifactsVersion, runIntent, navigate, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh, theme, canTheme, applyTheme, previewTheme, canAuto, applyAutomation]);
+  const ctx = useMemo<Ctx>(
+    () => ({
+      config: p.config,
+      manifest,
+      hash,
+      identity,
+      locale,
+      executor: p.executor,
+      store: p.store,
+      conductor: p.conductor,
+      palette,
+      today: p.today,
+      page: p.page,
+      dataVersion,
+      artifactsVersion,
+      runIntent,
+      navigate,
+      openComposer: setComposer,
+      toast,
+      sharedValues,
+      apply,
+      revert,
+      setVisibility,
+      remove,
+      hide,
+      refresh,
+      theme,
+      canTheme,
+      applyTheme,
+      previewTheme,
+      canAutomate: canAuto,
+      applyAutomation,
+    }),
+    [
+      p.config,
+      manifest,
+      hash,
+      identity,
+      locale,
+      p.executor,
+      p.store,
+      p.conductor,
+      palette,
+      p.today,
+      p.page,
+      dataVersion,
+      artifactsVersion,
+      runIntent,
+      navigate,
+      toast,
+      sharedValues,
+      apply,
+      revert,
+      setVisibility,
+      remove,
+      hide,
+      refresh,
+      theme,
+      canTheme,
+      applyTheme,
+      previewTheme,
+      canAuto,
+      applyAutomation,
+    ],
+  );
 
   return (
     <BisqueContext.Provider value={ctx}>

@@ -69,7 +69,10 @@ describe("introspect --from supabase (S2)", () => {
   });
 
   it("replays migrations: tables, refs, enums, comments, alters", () => {
-    const t = parseMigrations([{ name: "2_b.sql", sql: MIGRATION_2 }, { name: "1_a.sql", sql: MIGRATION_1 }]);
+    const t = parseMigrations([
+      { name: "2_b.sql", sql: MIGRATION_2 },
+      { name: "1_a.sql", sql: MIGRATION_1 },
+    ]);
     const ol = t.find((x) => x.name === "order_lines")!;
     expect(ol.columns.map((c) => c.name)).toEqual(["id", "product_id", "key_account_id", "delivery_month", "qty_pieces", "import_id"]);
     expect(ol.columns.find((c) => c.name === "import_id")!.references).toBe("imports");
@@ -109,7 +112,11 @@ describe("introspect --from supabase (S2)", () => {
 
 describe("init (S1)", () => {
   it("scaffolds a Next.js + Supabase host and emits an agent plan", () => {
-    const root = project({ "package.json": JSON.stringify({ name: "shop", dependencies: { next: "16.0.0", "@supabase/supabase-js": "2" } }), "src/app/page.tsx": "", "supabase/migrations/.keep": "" });
+    const root = project({
+      "package.json": JSON.stringify({ name: "shop", dependencies: { next: "16.0.0", "@supabase/supabase-js": "2" } }),
+      "src/app/page.tsx": "",
+      "supabase/migrations/.keep": "",
+    });
     const plan = JSON.parse(init(root, { agent: true }).out[0]);
     expect(plan.steps.map((s: { id: string }) => s.id)).toEqual(["install", "config", "token-route", "env", "artifacts-table", "csp", "next"]);
     const r = init(root);
@@ -146,9 +153,20 @@ describe("review, check, push (S2b, S10)", () => {
   it("push sends names and schemas to the conductor with the signature", async () => {
     const root = project({ "bisque.config.ts": reexport });
     await review(root, { sign: "dev@4caster" });
-    const app = createConductorApp({ registry: memoryRegistry([{ app: "4caster", secretKey: "sk_test", allowedOrigins: [] }]), model: new ScriptedProvider(() => []), usage: memoryUsage() });
+    const app = createConductorApp({
+      registry: memoryRegistry([{ app: "4caster", secretKey: "sk_test", allowedOrigins: [] }]),
+      model: new ScriptedProvider(() => []),
+      usage: memoryUsage(),
+    });
     const sent: string[] = [];
-    const r = await push(root, { url: "http://conductor.test", secret: "sk_test", fetch: (async (u: string, init: RequestInit) => { sent.push(String(init.body)); return app.request(u, init); }) as never });
+    const r = await push(root, {
+      url: "http://conductor.test",
+      secret: "sk_test",
+      fetch: (async (u: string, init: RequestInit) => {
+        sent.push(String(init.body));
+        return app.request(u, init);
+      }) as never,
+    });
     expect(r.out.join("\n")).toContain("✓ Pushed 4caster@1.4.0 (signed by dev@4caster)");
     expect(r.code).toBe(0);
     // Names and schemas only: no fixture row reached the wire.
@@ -183,19 +201,42 @@ export const fixtures = { derived: f.derived.map((d) => ({ ...d, expected: () =>
     await review(root, { sign: "dev@4caster" });
     expect((await check(root, { writeLock: true })).code).toBe(0);
 
-    const art = (id: string, draft: unknown) => ({ id, rev: 1, tenant: "stv", owner: "ana", ownerName: "ana@", visibility: "workspace", status: "live", draft, contractVersion: "1.4.0", format: 1, createdAt: "", updatedAt: "", updatedBy: "ana" });
+    const art = (id: string, draft: unknown) => ({
+      id,
+      rev: 1,
+      tenant: "stv",
+      owner: "ana",
+      ownerName: "ana@",
+      visibility: "workspace",
+      status: "live",
+      draft,
+      contractVersion: "1.4.0",
+      format: 1,
+      createdAt: "",
+      updatedAt: "",
+      updatedBy: "ana",
+    });
     const byBrand = {
       kind: "spec",
       body: { component: "table", title: { en: "Sales by brand" }, data: { scan: "products", select: ["brand"], limit: 50 }, encode: { columns: [{ field: "brand" }] } },
-      manifest: { reads: ["products"], acts: [] }, placement: { slot: "month.below-table" },
+      manifest: { reads: ["products"], acts: [] },
+      placement: { slot: "month.below-table" },
     };
     const lots = {
       kind: "spec",
-      body: { component: "table", title: { en: "Lots" }, data: { scan: "stock_lots", select: ["qty_pieces", "expiry_date"], orderBy: [["qty_pieces", "desc"]], limit: 50 }, encode: { columns: [{ field: "qty_pieces" }] } },
-      manifest: { reads: ["stock_lots"], acts: [] }, placement: { slot: "month.below-table" },
+      body: {
+        component: "table",
+        title: { en: "Lots" },
+        data: { scan: "stock_lots", select: ["qty_pieces", "expiry_date"], orderBy: [["qty_pieces", "desc"]], limit: 50 },
+        encode: { columns: [{ field: "qty_pieces" }] },
+      },
+      manifest: { reads: ["stock_lots"], acts: [] },
+      placement: { slot: "month.below-table" },
     };
     writeFileSync(join(root, "artifacts.json"), JSON.stringify([art("a_9Lx", byBrand), art("a_lots", lots), art("a_sankey", sankeyDraft)]));
-    writeFileSync(join(root, "bisque.config.ts"), `import { defineBisque, z } from "@bisque/contract";
+    writeFileSync(
+      join(root, "bisque.config.ts"),
+      `import { defineBisque, z } from "@bisque/contract";
 import base, { fixtures as f } from ${JSON.stringify(FIXTURE_CONFIG)};
 const { brand, ...products } = base.resources.products.fields;
 const { qty_pieces, ...lots } = base.resources.stock_lots.fields;
@@ -209,7 +250,8 @@ export default defineBisque({
   },
 });
 export const fixtures = f;
-`);
+`,
+    );
     const c = await check(root, { artifacts: "artifacts.json" });
     const text = c.out.join("\n");
     expect(text).toContain("contract 1.4.0 -> 2.0.0");

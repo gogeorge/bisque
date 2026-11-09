@@ -46,14 +46,22 @@ export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlo
   const canAuthor = !!b.conductor && slot.accepts.includes("spec");
   return (
     <div className={`bq-slot${className ? ` ${className}` : ""}`} data-bisque-slot={id}>
-      {artifacts.map((a) => <ArtifactView key={a.id} artifact={a} context={ctx} renderers={renderers} />)}
+      {artifacts.map((a) => (
+        <ArtifactView key={a.id} artifact={a} context={ctx} renderers={renderers} />
+      ))}
       {canAuthor && (
         <div className="bq-empty">
-          <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: id, context: ctx })}>+ {t(b.locale, "addView")}</button>
+          <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: id, context: ctx })}>
+            + {t(b.locale, "addView")}
+          </button>
           {!artifacts.length && slot.starters.length > 0 && (
             <>
               <span>{t(b.locale, "try")}</span>
-              {slot.starters.map((s) => <button type="button" key={s} className="bq-chip" onClick={() => b.openComposer({ slot: id, context: ctx, prompt: s })}>{s}</button>)}
+              {slot.starters.map((s) => (
+                <button type="button" key={s} className="bq-chip" onClick={() => b.openComposer({ slot: id, context: ctx, prompt: s })}>
+                  {s}
+                </button>
+              ))}
             </>
           )}
         </div>
@@ -89,12 +97,18 @@ export function BisqueNav({ slot, current, onSelect, renderItem, context = {} }:
   return (
     <>
       {items.map((it) =>
-        renderItem ? <span key={it.id}>{renderItem(it)}</span> : (
-          <button type="button" key={it.id} className={`bq-link${it.active ? " bq-active" : ""}`} aria-current={it.active ? "page" : undefined} onClick={it.select}>{it.label}</button>
+        renderItem ? (
+          <span key={it.id}>{renderItem(it)}</span>
+        ) : (
+          <button type="button" key={it.id} className={`bq-link${it.active ? " bq-active" : ""}`} aria-current={it.active ? "page" : undefined} onClick={it.select}>
+            {it.label}
+          </button>
         ),
       )}
       {canAuthor && (
-        <button type="button" className="bq-link bq-muted" onClick={() => b.openComposer({ slot, context })}>+ {t(b.locale, "addPage")}</button>
+        <button type="button" className="bq-link bq-muted" onClick={() => b.openComposer({ slot, context })}>
+          + {t(b.locale, "addPage")}
+        </button>
       )}
     </>
   );

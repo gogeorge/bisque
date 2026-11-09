@@ -8,7 +8,13 @@ const store = seedStore();
 const records = { ...store, sales: derivedResources.sales(store) };
 const contractRef = { app: "4caster", version: "1.3.0", hash: "a1b2c3d4".repeat(8) };
 const product = store.products[0].name;
-const request = (extra: Record<string, unknown> = {}) => ({ prompt: "sales chart", context: { page: "/", locale: "en", values: { month: "2026-10-01" } }, contract: contractRef, history: [], ...extra });
+const request = (extra: Record<string, unknown> = {}) => ({
+  prompt: "sales chart",
+  context: { page: "/", locale: "en", values: { month: "2026-10-01" } },
+  contract: contractRef,
+  history: [],
+  ...extra,
+});
 const scan = (r: unknown) => scanCustody(r, records, manifest);
 
 describe("custody scan", () => {

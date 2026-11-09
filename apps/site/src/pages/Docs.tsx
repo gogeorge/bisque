@@ -55,7 +55,11 @@ export function Docs({ slug }: { slug: string }) {
             <nav className="docs-toc" aria-label="On this page">
               <p className="eyebrow">On this page</p>
               <ul>
-                {doc.headings.map((h) => <li key={h.id}><Link to={`${doc.path}#${h.id}`}>{h.text}</Link></li>)}
+                {doc.headings.map((h) => (
+                  <li key={h.id}>
+                    <Link to={`${doc.path}#${h.id}`}>{h.text}</Link>
+                  </li>
+                ))}
               </ul>
             </nav>
           )}
@@ -63,7 +67,9 @@ export function Docs({ slug }: { slug: string }) {
       ) : (
         <div className="docs-main prose">
           <h1>Page not found</h1>
-          <p>There's no docs page at this address. <Link to="/docs">Start from the overview.</Link></p>
+          <p>
+            There's no docs page at this address. <Link to="/docs">Start from the overview.</Link>
+          </p>
         </div>
       )}
     </div>
@@ -79,7 +85,9 @@ function DocsNav({ current }: { current?: string }) {
           <ul>
             {group.pages.map((p) => (
               <li key={p.slug}>
-                <Link to={p.path} aria-current={p.slug === current ? "page" : undefined}>{p.title}</Link>
+                <Link to={p.path} aria-current={p.slug === current ? "page" : undefined}>
+                  {p.title}
+                </Link>
               </li>
             ))}
           </ul>

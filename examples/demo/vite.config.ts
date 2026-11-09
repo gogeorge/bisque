@@ -14,10 +14,16 @@ function tokenRoute(): Plugin {
     name: "bisque-token-route",
     configureServer(server) {
       server.middlewares.use("/api/bisque/token", async (req, res) => {
-        if (req.method !== "POST") { res.statusCode = 405; return res.end(); }
+        if (req.method !== "POST") {
+          res.statusCode = 405;
+          return res.end();
+        }
         const user = /(?:^|;\s*)demo_user=(\w+)/.exec(req.headers.cookie ?? "")?.[1] ?? "ana";
         const u = USERS[user];
-        if (!u) { res.statusCode = 401; return res.end(); }
+        if (!u) {
+          res.statusCode = 401;
+          return res.end();
+        }
         const r = await mintBisqueToken({ secret: process.env.BISQUE_SECRET_KEY!, tenant: "stv-foods", user, role: u.role, locale: u.locale });
         res.setHeader("content-type", "application/json");
         res.setHeader("cache-control", "no-store");

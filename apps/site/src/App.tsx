@@ -20,7 +20,9 @@ function Header() {
         </Link>
         <nav className="site-nav" aria-label="Main">
           <Link to="/docs">Docs</Link>
-          <Link to="/docs/security" className="hide-narrow">Security</Link>
+          <Link to="/docs/security" className="hide-narrow">
+            Security
+          </Link>
           {account ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
@@ -39,7 +41,9 @@ function Header() {
           ) : (
             <>
               <Link to="/login">Log in</Link>
-              <Link to="/signup" className="btn btn-small">Sign up</Link>
+              <Link to="/signup" className="btn btn-small">
+                Sign up
+              </Link>
             </>
           )}
         </nav>
@@ -69,7 +73,11 @@ function NotFound() {
     <div className="wrap narrow-page">
       <h1>This page doesn't exist</h1>
       <p>It may have moved, or the link may be wrong.</p>
-      <p><Link to="/" className="btn">Back to the homepage</Link></p>
+      <p>
+        <Link to="/" className="btn">
+          Back to the homepage
+        </Link>
+      </p>
     </div>
   );
 }
@@ -102,7 +110,9 @@ export function App() {
 
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <p className="preview-bar">
         <strong>Preview.</strong> Sign-up and login are simulated and stay in this browser. Keys are placeholders.
       </p>

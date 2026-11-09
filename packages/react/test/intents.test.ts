@@ -15,7 +15,15 @@ function setup(confirmAnswer = true, now = () => 0) {
   return { host, confirm, flag, run };
 }
 
-const draftCall = (i: number) => ({ name: `Clearance ${i}`, type: "discount", productIds: [`p${i}`], keyAccountIds: [], dateFrom: "2026-11-02", dateTo: "2026-12-02", discountPct: 10 });
+const draftCall = (i: number) => ({
+  name: `Clearance ${i}`,
+  type: "discount",
+  productIds: [`p${i}`],
+  keyAccountIds: [],
+  dateFrom: "2026-11-02",
+  dateTo: "2026-12-02",
+  discountPct: 10,
+});
 
 describe("intent runner (P3, Invariant 5)", () => {
   it("refuses an intent the artifact did not declare, and flags it", async () => {

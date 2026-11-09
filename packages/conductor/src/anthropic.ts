@@ -42,7 +42,11 @@ export class AnthropicProvider implements ModelProvider {
       role: m.role,
       content: m.content.map(toParam),
     }));
-    const tools: Anthropic.Beta.BetaTool[] = req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Beta.BetaTool.InputSchema }));
+    const tools: Anthropic.Beta.BetaTool[] = req.tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      input_schema: t.input_schema as Anthropic.Beta.BetaTool.InputSchema,
+    }));
     const response = await this.client.beta.messages.create({
       model: this.model,
       max_tokens: req.maxTokens,
@@ -71,10 +75,14 @@ export class AnthropicProvider implements ModelProvider {
 
 function toParam(b: ModelBlock): Anthropic.Beta.BetaContentBlockParam {
   switch (b.type) {
-    case "text": return { type: "text", text: b.text };
-    case "tool_use": return { type: "tool_use", id: b.id, name: b.name, input: b.input as Record<string, unknown> };
-    case "tool_result": return { type: "tool_result", tool_use_id: b.tool_use_id, content: b.content, is_error: b.is_error };
-    case "opaque": return b.raw as Anthropic.Beta.BetaContentBlockParam;
+    case "text":
+      return { type: "text", text: b.text };
+    case "tool_use":
+      return { type: "tool_use", id: b.id, name: b.name, input: b.input as Record<string, unknown> };
+    case "tool_result":
+      return { type: "tool_result", tool_use_id: b.tool_use_id, content: b.content, is_error: b.is_error };
+    case "opaque":
+      return b.raw as Anthropic.Beta.BetaContentBlockParam;
   }
 }
 

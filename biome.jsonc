@@ -1,7 +1,19 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/dist-vercel", "!**/node_modules", "!**/.turbo", "!.tmp", "!pnpm-lock.yaml", "!eval/results", "!examples/demo/.bisque-data", "!examples/demo/test-results", "!examples/demo/playwright-report"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/dist-vercel",
+      "!**/node_modules",
+      "!**/.turbo",
+      "!.tmp",
+      "!pnpm-lock.yaml",
+      "!eval/results",
+      "!examples/demo/.bisque-data",
+      "!examples/demo/test-results",
+      "!examples/demo/playwright-report"
+    ]
   },
   "linter": {
     "enabled": true,
@@ -38,7 +50,7 @@
       }
     }
   ],
-  // Not applied yet: running `pnpm format` rewrites most files, so it belongs in a commit of its own.
+  // Applied to the whole tree; run `pnpm format` before committing.
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 180 },
   "assist": { "enabled": false }
 }

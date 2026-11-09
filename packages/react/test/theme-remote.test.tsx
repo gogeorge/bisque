@@ -14,19 +14,34 @@ afterEach(cleanup);
 type Apply = (tokens: Record<string, string>) => Promise<{ ok: true } | { ok: false; message: string }>;
 function mount(identity: Identity, onThemeApply = vi.fn<Apply>(async () => ({ ok: true })), onThemePreview = vi.fn()) {
   const model = new ScriptedProvider(() => [toolUse("propose_theme", { tokens: { accent: "#0f5c8a", radius: "4px" } })]);
-  const app = createConductorApp({ registry: staticRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }), model, usage: memoryUsage() });
+  const app = createConductorApp({
+    registry: staticRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }),
+    model,
+    usage: memoryUsage(),
+  });
   const conductor = httpConductorClient({
     url: "http://c.test",
     tokenUrl: "/token",
     fetch: async (url, init) => {
-      if (url === "/token") return new Response(JSON.stringify({ token: await signToken({ app: "4caster", tenant: identity.tenant, sub: identity.user, role: identity.role }, SECRET), expiresAt: Date.now() + 9e5 }));
+      if (url === "/token")
+        return new Response(
+          JSON.stringify({ token: await signToken({ app: "4caster", tenant: identity.tenant, sub: identity.user, role: identity.role }, SECRET), expiresAt: Date.now() + 9e5 }),
+        );
       return app.request(String(url), init);
     },
   });
   const store = seedStore({ today: DEMO_TODAY });
   render(
-    <BisqueProvider config={contract} executor={memoryExecutor(() => store, derivedResources)} store={memoryArtifactStore()} conductor={conductor}
-      identity={identity} theme={{ accent: "#2f6fdb", radius: "8px" }} onThemeApply={onThemeApply} onThemePreview={onThemePreview}>
+    <BisqueProvider
+      config={contract}
+      executor={memoryExecutor(() => store, derivedResources)}
+      store={memoryArtifactStore()}
+      conductor={conductor}
+      identity={identity}
+      theme={{ accent: "#2f6fdb", radius: "8px" }}
+      onThemeApply={onThemeApply}
+      onThemePreview={onThemePreview}
+    >
       <BisqueSlot id="month.below-table" context={{ month: "2026-10-01" }} />
     </BisqueProvider>,
   );
@@ -65,7 +80,10 @@ describe("theme proposals in the composer", () => {
   });
 
   it("shows the host's own refusal (e.g. contrast) instead of applying", async () => {
-    mount({ tenant: "t", user: "u", role: "owner", locale: "en" }, vi.fn<Apply>(async () => ({ ok: false, message: "Too little contrast." })));
+    mount(
+      { tenant: "t", user: "u", role: "owner", locale: "en" },
+      vi.fn<Apply>(async () => ({ ok: false, message: "Too little contrast." })),
+    );
     await ask("make it pale yellow");
     fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
     expect(await screen.findByText("Too little contrast.")).toBeTruthy();
@@ -76,7 +94,11 @@ describe("remoteExecutor", () => {
   it("caches per query, shares in-flight requests, and re-runs after invalidate", async () => {
     const store = seedStore({ today: DEMO_TODAY });
     const query = vi.fn(async ({ ir, params }: { ir: IR; params?: Record<string, unknown> }) =>
-      runIR(ir, (r) => (derivedResources as never as Record<string, (s: typeof store) => never[]>)[r]?.(store) ?? (store as never as Record<string, never[]>)[r], { manifest, params }));
+      runIR(ir, (r) => (derivedResources as never as Record<string, (s: typeof store) => never[]>)[r]?.(store) ?? (store as never as Record<string, never[]>)[r], {
+        manifest,
+        params,
+      }),
+    );
     const ex = remoteExecutor({ query });
     const ir = { scan: "products", select: ["name"], limit: 5 } as IR;
     const [a, b] = await Promise.all([ex.run(ir, { manifest }), ex.run(ir, { manifest })]);
@@ -95,7 +117,12 @@ describe("remoteExecutor", () => {
 
   it("does not cache a failed request", async () => {
     let fail = true;
-    const ex = remoteExecutor({ query: async () => { if (fail) throw new Error("offline"); return { rows: [], total: 0, truncated: false, resolution: [] }; } });
+    const ex = remoteExecutor({
+      query: async () => {
+        if (fail) throw new Error("offline");
+        return { rows: [], total: 0, truncated: false, resolution: [] };
+      },
+    });
     const ir = { scan: "products", select: ["name"], limit: 5 } as IR;
     await expect(ex.run(ir, { manifest })).rejects.toThrow("offline");
     fail = false;
@@ -111,7 +138,14 @@ describe("chrome vs theme tokens", () => {
     expect(chromeVars({ ink: "#112233", radius: "url(x)", font: "mono" })).toEqual({ "--bq-ink": "#112233", "--bq-font": expect.stringContaining("monospace") });
     const store = seedStore({ today: DEMO_TODAY });
     const { container } = render(
-      <BisqueProvider config={contract} executor={memoryExecutor(() => store, derivedResources)} store={memoryArtifactStore()} identity={{ tenant: "t", user: "u", role: "admin", locale: "en" }} theme={{ ink: "#112233" }} chrome={{}}>
+      <BisqueProvider
+        config={contract}
+        executor={memoryExecutor(() => store, derivedResources)}
+        store={memoryArtifactStore()}
+        identity={{ tenant: "t", user: "u", role: "admin", locale: "en" }}
+        theme={{ ink: "#112233" }}
+        chrome={{}}
+      >
         <span />
       </BisqueProvider>,
     );
@@ -131,13 +165,19 @@ describe("proposal card layout and dates", () => {
   it("puts Apply above the live preview, so a long table cannot hide it", async () => {
     const draft = { ...(await import("../../../examples/4caster-fixture/src")).sankeyDraft };
     const model = new ScriptedProvider(() => [toolUse("propose_spec", { draft })]);
-    const app = createConductorApp({ registry: staticRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }), model, usage: memoryUsage() });
+    const app = createConductorApp({
+      registry: staticRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }),
+      model,
+      usage: memoryUsage(),
+    });
     const identity: Identity = { tenant: "t", user: "u", role: "member", locale: "en" };
     const conductor = httpConductorClient({
-      url: "http://c.test", tokenUrl: "/token",
-      fetch: async (url, init) => url === "/token"
-        ? new Response(JSON.stringify({ token: await signToken({ app: "4caster", tenant: "t", sub: "u", role: "member" }, SECRET), expiresAt: Date.now() + 9e5 }))
-        : app.request(String(url), init),
+      url: "http://c.test",
+      tokenUrl: "/token",
+      fetch: async (url, init) =>
+        url === "/token"
+          ? new Response(JSON.stringify({ token: await signToken({ app: "4caster", tenant: "t", sub: "u", role: "member" }, SECRET), expiresAt: Date.now() + 9e5 }))
+          : app.request(String(url), init),
     });
     const store = seedStore({ today: DEMO_TODAY });
     render(

@@ -38,7 +38,8 @@ function scanStrings(v: unknown, path: string, out: Problem[], deferred = true) 
   if (Array.isArray(v)) return v.forEach((x, i) => scanStrings(x, at(path, i), out, deferred));
   if (v && typeof v === "object")
     for (const [k, x] of Object.entries(v)) {
-      if (deferred && DEFERRED_KEYS.includes(k)) out.push(problem(at(path, k), "deferred", "a view runs only while it is open; schedules and delivery are automations (propose_automation), not part of a view"));
+      if (deferred && DEFERRED_KEYS.includes(k))
+        out.push(problem(at(path, k), "deferred", "a view runs only while it is open; schedules and delivery are automations (propose_automation), not part of a view"));
       scanStrings(x, at(path, k), out, deferred);
     }
 }
@@ -64,7 +65,11 @@ export function encodeColumns(spec: Spec): { path: string; col: string; numeric?
   const e = spec.encode as Record<string, unknown>;
   switch (spec.component) {
     case "sankey":
-      return [{ path: "encode.source", col: spec.encode.source }, { path: "encode.target", col: spec.encode.target }, { path: "encode.value", col: spec.encode.value, numeric: true }];
+      return [
+        { path: "encode.source", col: spec.encode.source },
+        { path: "encode.target", col: spec.encode.target },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
     case "bar":
     case "line":
     case "area": {
@@ -133,7 +138,10 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
     if ("bind" in p) {
       const key = p.bind.slice("host.context.".length);
       if (!m.context[key]) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
-      else if (slot && !slot.context.includes(key)) P.push(problem(`body.params.${name}.bind`, "context", `slot ${draft.placement.slot} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`));
+      else if (slot && !slot.context.includes(key))
+        P.push(
+          problem(`body.params.${name}.bind`, "context", `slot ${draft.placement.slot} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`),
+        );
     } else if (p.control === "slider" && (p.min >= p.max || p.default < p.min || p.default > p.max)) {
       P.push(problem(`body.params.${name}`, "schema", "slider needs min < max and a default between them"));
     }
@@ -144,7 +152,8 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   P.push(...nest("body.data", v.problems));
   out.columns = v.columns;
   out.touched = v.touched;
-  for (const r of draft.manifest.reads) if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
+  for (const r of draft.manifest.reads)
+    if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
 
   // Encode: every referenced column must be an output column of the query.
   if (v.ir) {
@@ -165,12 +174,13 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
     else if (!canAct(m, opts.role, i)) P.push(problem("manifest.acts", "role_denied", `role ${opts.role} cannot use ${i}`));
   }
   for (const a of draft.manifest.acts) if (!intents.includes(a)) P.push(problem("manifest.acts", "unused_read", `declares ${a} but never invokes it`));
-  for (const n of navigations) if (!m.navigation[n]) P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
+  for (const n of navigations)
+    if (!m.navigation[n]) P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
 
   // Arguments: names must exist in the intent's schema; references must resolve.
   const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
   const checkArgs = (args: Record<string, ArgExpr>, schema: Record<string, unknown> | undefined, path: string, extra: string[] = []) => {
-    const props = Object.keys(((schema?.properties ?? {}) as Record<string, unknown>));
+    const props = Object.keys((schema?.properties ?? {}) as Record<string, unknown>);
     const required = ((schema?.required ?? []) as string[]).filter((r) => !extra.includes(r));
     for (const k of Object.keys(args)) if (!props.includes(k)) P.push(problem(`${path}.${k}`, "schema", `unknown argument "${k}" (arguments: ${props.join(", ")})`));
     for (const r of required) if (!(r in args)) P.push(problem(path, "schema", `missing argument "${r}"`));

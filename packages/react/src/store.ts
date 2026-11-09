@@ -121,14 +121,41 @@ type SupabaseLike = {
 const pgrstQuote = (v: string) => `"${v.replace(/[\\"]/g, "\\$&")}"`;
 
 type Row = {
-  id: string; rev: number; tenant: string; owner: string; owner_name: string | null; visibility: Visibility; status: Artifact["status"];
-  draft: Artifact["draft"]; contract_version: string; format: 1; created_at: string; updated_at: string; updated_by: string; hidden_by: string[] | null;
-  history: Artifact["history"] | null; slot: string; is_head: boolean;
+  id: string;
+  rev: number;
+  tenant: string;
+  owner: string;
+  owner_name: string | null;
+  visibility: Visibility;
+  status: Artifact["status"];
+  draft: Artifact["draft"];
+  contract_version: string;
+  format: 1;
+  created_at: string;
+  updated_at: string;
+  updated_by: string;
+  hidden_by: string[] | null;
+  history: Artifact["history"] | null;
+  slot: string;
+  is_head: boolean;
 };
 
 const toArtifact = (r: Row): Artifact => ({
-  id: r.id, rev: r.rev, tenant: r.tenant, owner: r.owner, ownerName: r.owner_name ?? undefined, visibility: r.visibility, status: r.status, draft: r.draft,
-  contractVersion: r.contract_version, format: r.format, createdAt: r.created_at, updatedAt: r.updated_at, updatedBy: r.updated_by, hiddenBy: r.hidden_by ?? [], history: r.history ?? undefined,
+  id: r.id,
+  rev: r.rev,
+  tenant: r.tenant,
+  owner: r.owner,
+  ownerName: r.owner_name ?? undefined,
+  visibility: r.visibility,
+  status: r.status,
+  draft: r.draft,
+  contractVersion: r.contract_version,
+  format: r.format,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+  updatedBy: r.updated_by,
+  hiddenBy: r.hidden_by ?? [],
+  history: r.history ?? undefined,
 });
 
 /**
@@ -141,7 +168,10 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
   const heads = () => client.from(table).select("*").eq("is_head", true);
   return {
     async list({ tenant, user, slot }) {
-      let q = heads().eq("tenant", tenant).in("status", ["live", "broken"]).or(`owner.eq.${pgrstQuote(user)},visibility.eq.workspace`);
+      let q = heads()
+        .eq("tenant", tenant)
+        .in("status", ["live", "broken"])
+        .or(`owner.eq.${pgrstQuote(user)},visibility.eq.workspace`);
       if (slot) q = q.eq("slot", slot);
       const { data, error } = await q.order("created_at");
       if (error) throw error;
@@ -160,9 +190,21 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
     async saveRevision(a, expectedRev) {
       // rev and is_head are set by the database function.
       const row: Omit<Row, "rev" | "is_head"> = {
-        id: a.id, tenant: a.tenant, owner: a.owner, owner_name: a.ownerName ?? null, visibility: a.visibility, status: a.status, draft: a.draft,
-        contract_version: a.contractVersion, format: a.format, created_at: a.createdAt, updated_at: a.updatedAt, updated_by: a.updatedBy,
-        hidden_by: a.hiddenBy ?? [], history: a.history ?? null, slot: a.draft.placement.slot,
+        id: a.id,
+        tenant: a.tenant,
+        owner: a.owner,
+        owner_name: a.ownerName ?? null,
+        visibility: a.visibility,
+        status: a.status,
+        draft: a.draft,
+        contract_version: a.contractVersion,
+        format: a.format,
+        created_at: a.createdAt,
+        updated_at: a.updatedAt,
+        updated_by: a.updatedBy,
+        hidden_by: a.hiddenBy ?? [],
+        history: a.history ?? null,
+        slot: a.draft.placement.slot,
       };
       const { data, error } = await client.rpc(`${table}_save`, { p_row: row, p_expected_rev: expectedRev });
       // 40001: the head moved since expectedRev. 23505: two first saves of one id raced.
@@ -179,7 +221,11 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
       const set = new Set(cur.hiddenBy ?? []);
       if (hidden) set.add(user);
       else set.delete(user);
-      const { error } = await client.from(table).update({ hidden_by: [...set] }).eq("id", id).eq("is_head", true);
+      const { error } = await client
+        .from(table)
+        .update({ hidden_by: [...set] })
+        .eq("id", id)
+        .eq("is_head", true);
       if (error) throw error;
     },
   };

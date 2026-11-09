@@ -12,7 +12,10 @@ const run = (ir: IR, params: Record<string, unknown> = {}) => exec.run(ir, { man
 /** Listing 3's query. */
 const sankeyIR: IR = {
   scan: "sales",
-  join: [{ on: "key_account_id", to: "key_accounts" }, { on: "product_id", to: "products" }],
+  join: [
+    { on: "key_account_id", to: "key_accounts" },
+    { on: "product_id", to: "products" },
+  ],
   where: [["month", "=", { param: "month" }]],
   groupBy: ["key_accounts.name", "products.name"],
   measures: [{ sum: "value_ron", as: "value" }],
@@ -58,12 +61,19 @@ describe("validateIR", () => {
 
 describe("Proposition 1: bounded reach", () => {
   const refEdges = (mm: ContractManifest) =>
-    Object.entries(mm.resources).flatMap(([r, res]) => Object.entries(res.fields).filter(([, d]) => d.ref).map(([f, d]) => ({ from: r, field: f, to: d.ref! })));
+    Object.entries(mm.resources).flatMap(([r, res]) =>
+      Object.entries(res.fields)
+        .filter(([, d]) => d.ref)
+        .map(([f, d]) => ({ from: r, field: f, to: d.ref! })),
+    );
   const names = Object.keys(m.resources);
   const fields = (r: string) => Object.keys(m.resources[r].fields);
 
   it("every accepted query touches only declared reads, reachable along declared refs", () => {
-    const joinArb = fc.record({ on: fc.oneof(fc.constantFrom(...names.flatMap((r) => fields(r).map((f) => `${r}.${f}`))), fc.constantFrom(...names.flatMap(fields))), to: fc.constantFrom(...names) });
+    const joinArb = fc.record({
+      on: fc.oneof(fc.constantFrom(...names.flatMap((r) => fields(r).map((f) => `${r}.${f}`))), fc.constantFrom(...names.flatMap(fields))),
+      to: fc.constantFrom(...names),
+    });
     const irArb = fc.record({
       scan: fc.constantFrom(...names),
       join: fc.array(joinArb, { maxLength: 3 }),
@@ -111,7 +121,15 @@ describe("in-memory executor", () => {
 
   it("joins are many-to-one: joining never changes the row count", async () => {
     const plain = await run({ scan: "order_lines", select: ["id"], limit: 20_000 });
-    const joined = await run({ scan: "order_lines", join: [{ on: "product_id", to: "products" }, { on: "key_account_id", to: "key_accounts" }], select: ["id", "products.name"], limit: 20_000 });
+    const joined = await run({
+      scan: "order_lines",
+      join: [
+        { on: "product_id", to: "products" },
+        { on: "key_account_id", to: "key_accounts" },
+      ],
+      select: ["id", "products.name"],
+      limit: 20_000,
+    });
     expect(joined.total).toBe(plain.total);
   });
 
@@ -121,7 +139,10 @@ describe("in-memory executor", () => {
       join: [{ on: "product_id", to: "products" }],
       where: [["expiry_date", "<=", { today: 30 }]],
       groupBy: ["products.id", "products.name"],
-      measures: [{ sum: "qty_pieces", as: "pieces" }, { min: "expiry_date", as: "earliest" }],
+      measures: [
+        { sum: "qty_pieces", as: "pieces" },
+        { min: "expiry_date", as: "earliest" },
+      ],
       orderBy: [["earliest", "asc"]],
       limit: 100,
     });

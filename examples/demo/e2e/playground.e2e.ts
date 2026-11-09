@@ -43,7 +43,10 @@ test("a draft broken by hand is rejected with its problems, and the preview clea
 test("live actions run an intent through the host confirm, and the inspector records them", async ({ page }) => {
   await page.getByLabel("Load an example draft").selectOption("expiring");
   await previewPanel(page).getByLabel("Live actions").check();
-  await page.locator(".pg-preview").getByRole("button", { name: /^Create drafts/ }).click();
+  await page
+    .locator(".pg-preview")
+    .getByRole("button", { name: /^Create drafts/ })
+    .click();
 
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Create campaign draft");

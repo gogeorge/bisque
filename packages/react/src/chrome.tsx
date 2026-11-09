@@ -36,25 +36,38 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (o
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps clicks inside the dialog from reaching the backdrop. */}
       <div className="bq-dialog" role="alertdialog" aria-modal="true" aria-labelledby="bq-confirm-title" onClick={(e) => e.stopPropagation()}>
         <h2 id="bq-confirm-title" className="bq-dialog-title">
-          {t(locale, "confirm")}: {req.label}{n > 1 ? ` (${n})` : ""} <span className="bq-muted">· {config.app}</span>
+          {t(locale, "confirm")}: {req.label}
+          {n > 1 ? ` (${n})` : ""} <span className="bq-muted">· {config.app}</span>
         </h2>
         {req.artifactTitle && <p className="bq-muted bq-small">{req.artifactTitle}</p>}
         <div className="bq-confirm-list">
           <table className="bq-table">
             <thead>
-              <tr>{keys.map((k) => <th key={k}>{req.fields[k]?.label ?? k}</th>)}</tr>
+              <tr>
+                {keys.map((k) => (
+                  <th key={k}>{req.fields[k]?.label ?? k}</th>
+                ))}
+              </tr>
             </thead>
             <tbody>
               {shown.map((c, i) => (
-                <tr key={i}>{keys.map((k) => <td key={k}>{formatArg(c[k], req.fields[k]?.format, locale)}</td>)}</tr>
+                <tr key={i}>
+                  {keys.map((k) => (
+                    <td key={k}>{formatArg(c[k], req.fields[k]?.format, locale)}</td>
+                  ))}
+                </tr>
               ))}
             </tbody>
           </table>
           {n > shown.length && <p className="bq-muted bq-small">… {n - shown.length} more</p>}
         </div>
         <div className="bq-actions">
-          <button type="button" className="bq-btn" onClick={() => onDone(false)}>{t(locale, "cancel")}</button>
-          <button type="button" ref={okRef} className="bq-btn bq-primary" onClick={() => onDone(true)}>{n > 1 ? `${req.label} × ${n}` : t(locale, "confirm")}</button>
+          <button type="button" className="bq-btn" onClick={() => onDone(false)}>
+            {t(locale, "cancel")}
+          </button>
+          <button type="button" ref={okRef} className="bq-btn bq-primary" onClick={() => onDone(true)}>
+            {n > 1 ? `${req.label} × ${n}` : t(locale, "confirm")}
+          </button>
         </div>
       </div>
     </div>
@@ -70,11 +83,20 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
         <div key={x.id} className="bq-toast">
           <span>{x.text}</span>
           {x.undo && (
-            <button type="button" className="bq-link" onClick={async () => { await x.undo!(); onDismiss(x.id); }}>
+            <button
+              type="button"
+              className="bq-link"
+              onClick={async () => {
+                await x.undo!();
+                onDismiss(x.id);
+              }}
+            >
               {t(locale, "undo")}
             </button>
           )}
-          <button type="button" className="bq-link bq-muted" aria-label="Dismiss" onClick={() => onDismiss(x.id)}>×</button>
+          <button type="button" className="bq-link bq-muted" aria-label="Dismiss" onClick={() => onDismiss(x.id)}>
+            ×
+          </button>
         </div>
       ))}
     </div>

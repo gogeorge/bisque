@@ -3,15 +3,31 @@ import { signToken } from "@bisque/core";
 import { contractHash, toManifest } from "@bisque/contract";
 import { contract, sankeyDraft } from "../../../examples/4caster-fixture/src";
 import {
-  createConductorApp, fallbackProvider, GeminiProvider, memoryProposalStore, memoryUsage, OpenAIProvider, ProviderError, ScriptedProvider,
-  staticRegistry, toChatMessages, toContents, toolUse, type ModelBlock, type ModelRequest, type ProposalStore,
+  createConductorApp,
+  fallbackProvider,
+  GeminiProvider,
+  memoryProposalStore,
+  memoryUsage,
+  OpenAIProvider,
+  ProviderError,
+  ScriptedProvider,
+  staticRegistry,
+  toChatMessages,
+  toContents,
+  toolUse,
+  type ModelBlock,
+  type ModelRequest,
+  type ProposalStore,
 } from "../src";
 
 const SECRET = "sk_test_4caster";
 const manifest = toManifest(contract);
 const APPS = [{ app: "4caster", secretKey: SECRET, allowedOrigins: [] }];
 
-async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[], o: { role?: string; signed?: boolean; requireSignature?: boolean; admit?: () => string | null; proposals?: ProposalStore; basePath?: string } = {}) {
+async function setup(
+  respond: (req: ModelRequest, call: number) => ModelBlock[],
+  o: { role?: string; signed?: boolean; requireSignature?: boolean; admit?: () => string | null; proposals?: ProposalStore; basePath?: string } = {},
+) {
   const hash = await contractHash(manifest);
   const model = new ScriptedProvider(respond);
   const usage = memoryUsage();
@@ -20,9 +36,15 @@ async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[],
   const app = createConductorApp({ registry, model, usage, admit: o.admit, proposals: o.proposals, basePath: o.basePath });
   const token = await signToken({ app: "4caster", tenant: "stv-foods", sub: "ana", role: o.role ?? "admin" }, SECRET);
   const base = o.basePath ?? "";
-  const post = (path: string, body: unknown) => app.request(`${base}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const post = (path: string, body: unknown) =>
+    app.request(`${base}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
   const propose = (prompt: string, extra: Record<string, unknown> = {}) =>
-    post("/v1/propose", { prompt, context: { page: "/", slot: "month.below-table", locale: "en", values: { month: "2026-10-01" } }, contract: { app: "4caster", version: manifest.version, hash }, ...extra });
+    post("/v1/propose", {
+      prompt,
+      context: { page: "/", slot: "month.below-table", locale: "en", values: { month: "2026-10-01" } },
+      contract: { app: "4caster", version: manifest.version, hash },
+      ...extra,
+    });
   return { app, model, usage, post, propose };
 }
 
@@ -37,8 +59,13 @@ describe("theme proposals in the conductor", () => {
   });
 
   it("feeds a member's refusal back for one repair, where the model explains the limit", async () => {
-    const { propose, model } = await setup((_, call) =>
-      call === 0 ? [toolUse("propose_theme", { tokens: { accent: "#0f5c8a" } })] : [toolUse("explain_limit", { message: "Only admins change the colours.", capability: "theme (member)" })], { role: "member" });
+    const { propose, model } = await setup(
+      (_, call) =>
+        call === 0
+          ? [toolUse("propose_theme", { tokens: { accent: "#0f5c8a" } })]
+          : [toolUse("explain_limit", { message: "Only admins change the colours.", capability: "theme (member)" })],
+      { role: "member" },
+    );
     const body = await (await propose("make it blue")).json();
     expect(body).toMatchObject({ type: "limit", capability: "theme (member)" });
     expect(JSON.stringify(model.requests[1].messages)).toContain("cannot change the workspace theme");
@@ -93,7 +120,16 @@ describe("hosting the conductor inside the host", () => {
     const a = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })], { proposals: shared });
     const p = await (await a.propose("x")).json();
     const b = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })], { proposals: shared });
-    const diag = { proposal: p.proposalId, valid: true, rows: "13-50", distinct: { "key_accounts.name": "2-12" }, nullShare: { value: 0 }, otherBucket: "not needed", truncated: false, renderErrors: [] };
+    const diag = {
+      proposal: p.proposalId,
+      valid: true,
+      rows: "13-50",
+      distinct: { "key_accounts.name": "2-12" },
+      nullShare: { value: 0 },
+      otherBucket: "not needed",
+      truncated: false,
+      renderErrors: [],
+    };
     const r = await b.post(`/v1/proposals/${p.proposalId}/diagnostics`, diag);
     expect(await r.json()).toEqual({ type: "ok" });
   });
@@ -103,7 +139,13 @@ const req: ModelRequest = {
   system: [{ text: "sys", cache: true }],
   messages: [
     { role: "user", content: [{ type: "text", text: "make a chart" }] },
-    { role: "assistant", content: [{ type: "text", text: "ok" }, { type: "tool_use", id: "c1", name: "propose_spec", input: { draft: {} }, provider: { thoughtSignature: "sig" } }] },
+    {
+      role: "assistant",
+      content: [
+        { type: "text", text: "ok" },
+        { type: "tool_use", id: "c1", name: "propose_spec", input: { draft: {} }, provider: { thoughtSignature: "sig" } },
+      ],
+    },
     { role: "user", content: [{ type: "tool_result", tool_use_id: "c1", content: "bad limit", is_error: true }] },
   ],
   tools: [{ name: "propose_spec", description: "d", input_schema: { type: "object" } }],
@@ -124,11 +166,15 @@ describe("providers", () => {
     const fetch = async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
       expect(body.tools[0].functionDeclarations[0].parametersJsonSchema).toEqual({ type: "object" });
-      return new Response(JSON.stringify({
-        candidates: [{ content: { parts: [{ functionCall: { name: "ask", args: { question: "Which?", options: ["a", "b"] } }, thoughtSignature: "s2" }] }, finishReason: "STOP" }],
-        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
-        modelVersion: "gemini-2.5-flash",
-      }));
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ functionCall: { name: "ask", args: { question: "Which?", options: ["a", "b"] } }, thoughtSignature: "s2" }] }, finishReason: "STOP" },
+          ],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+          modelVersion: "gemini-2.5-flash",
+        }),
+      );
     };
     const r = await new GeminiProvider({ apiKey: "k", fetch: fetch as typeof globalThis.fetch }).complete(req);
     expect(r.stopReason).toBe("tool_use");
@@ -145,11 +191,21 @@ describe("providers", () => {
   });
 
   it("falls back on rate limits and missing keys, not on bad requests", async () => {
-    const limited = { name: "a", complete: async () => { throw new ProviderError("a", 429, "quota"); } };
+    const limited = {
+      name: "a",
+      complete: async () => {
+        throw new ProviderError("a", 429, "quota");
+      },
+    };
     const ok = new ScriptedProvider(() => [{ type: "text", text: "hi" }]);
     const r = await fallbackProvider([new GeminiProvider({ apiKey: "" }), limited, ok]).complete(req);
     expect(r.provider).toBe("scripted");
-    const bad = { name: "b", complete: async () => { throw new ProviderError("b", 400, "bad schema"); } };
+    const bad = {
+      name: "b",
+      complete: async () => {
+        throw new ProviderError("b", 400, "bad schema");
+      },
+    };
     await expect(fallbackProvider([bad, ok]).complete(req)).rejects.toThrow(/bad schema/);
     const o = new OpenAIProvider({ apiKey: "" });
     await expect(o.complete(req)).rejects.toBeInstanceOf(ProviderError);

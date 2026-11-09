@@ -22,15 +22,15 @@ export async function POST() {
 }
 ```
 
-| Option | Required | Notes |
-|---|---|---|
-| `secret` | Yes | Your secret key. Server only |
-| `app` | No | Your app id. Defaults to `{{env}}APP` |
-| `tenant` | Yes | Your workspace or organization id. Limits and budgets count per tenant |
-| `user` | Yes | A stable user id. Use an opaque id rather than an email address |
-| `role` | Yes | Checked against the contract's `roles` |
-| `locale` | No | The user's language |
-| `ttl` | No | Seconds. Defaults to 900, and is held between 60 and 3600 |
+| Option   | Required | Notes                                                                  |
+| -------- | -------- | ---------------------------------------------------------------------- |
+| `secret` | Yes      | Your secret key. Server only                                           |
+| `app`    | No       | Your app id. Defaults to `{{env}}APP`                                  |
+| `tenant` | Yes      | Your workspace or organization id. Limits and budgets count per tenant |
+| `user`   | Yes      | A stable user id. Use an opaque id rather than an email address        |
+| `role`   | Yes      | Checked against the contract's `roles`                                 |
+| `locale` | No       | The user's language                                                    |
+| `ttl`    | No       | Seconds. Defaults to 900, and is held between 60 and 3600              |
 
 The route responds with `{ token, expiresAt }` and `cache-control: no-store`.
 

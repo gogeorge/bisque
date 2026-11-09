@@ -20,10 +20,13 @@ export type ConductorRouteOptions = ConductorOptions & {
  */
 export function conductorRoute(options: ConductorRouteOptions | (() => ConductorRouteOptions | Promise<ConductorRouteOptions>)) {
   let app: Promise<ReturnType<typeof createConductorApp>> | null = null;
-  const get = () => (app ??= Promise.resolve(typeof options === "function" ? options() : options).then((o) => createConductorApp(o)).catch((e) => {
-    app = null;
-    throw e;
-  }));
+  const get = () =>
+    (app ??= Promise.resolve(typeof options === "function" ? options() : options)
+      .then((o) => createConductorApp(o))
+      .catch((e) => {
+        app = null;
+        throw e;
+      }));
   const handler = async (req: Request): Promise<Response> => (await get()).fetch(req);
   return { GET: handler, POST: handler, OPTIONS: handler };
 }

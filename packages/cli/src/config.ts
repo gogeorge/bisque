@@ -51,7 +51,7 @@ export async function loadConfig(root: string, explicit?: string): Promise<Loade
 
 export type Lock = { version: string; hash: string; manifest: ContractManifest; quality?: number; pushedAt?: string };
 
-const readJson = <T,>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as T) : null);
+const readJson = <T>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as T) : null);
 const writeJson = (p: string, v: unknown) => {
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, `${JSON.stringify(v, null, 2)}\n`);

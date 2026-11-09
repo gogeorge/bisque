@@ -35,7 +35,7 @@ export function httpConductorClient(opts: HttpConductorOptions): ConductorClient
     });
     return pending;
   };
-  const post = async <T,>(path: string, body: unknown): Promise<T> => {
+  const post = async <T>(path: string, body: unknown): Promise<T> => {
     const send = async () =>
       f(`${opts.url.replace(/\/$/, "")}${path}`, {
         method: "POST",

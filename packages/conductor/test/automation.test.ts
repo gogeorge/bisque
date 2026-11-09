@@ -16,7 +16,15 @@ const alert = {
   kind: "automation",
   title: { en: "Critical cards open over a week" },
   schedule: { every: "day" },
-  data: { scan: "cards", where: [["priority", "=", "high"], ["created_at", "<", { today: -7 }]], select: ["id", "title"], limit: 100 },
+  data: {
+    scan: "cards",
+    where: [
+      ["priority", "=", "high"],
+      ["created_at", "<", { today: -7 }],
+    ],
+    select: ["id", "title"],
+    limit: 100,
+  },
   when: "rows",
   repeat: "new",
   key: "id",
@@ -55,7 +63,10 @@ describe("automation proposals in the conductor", () => {
 
   it("repairs an invalid automation once", async () => {
     const { propose, model } = await setup((_, call) =>
-      call === 0 ? [toolUse("propose_automation", { automation: { ...alert, then: { notify: "sms" }, manifest: { ...alert.manifest, channels: ["sms"] } } })] : [toolUse("propose_automation", { automation: alert })]);
+      call === 0
+        ? [toolUse("propose_automation", { automation: { ...alert, then: { notify: "sms" }, manifest: { ...alert.manifest, channels: ["sms"] } } })]
+        : [toolUse("propose_automation", { automation: alert })],
+    );
     const body = await (await propose("text me", { automations: true })).json();
     expect(body).toMatchObject({ type: "automation", repaired: true });
     expect(JSON.stringify(model.requests[1].messages)).toContain('unknown channel \\"sms\\"');

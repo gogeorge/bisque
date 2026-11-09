@@ -31,7 +31,9 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     lines.push("");
     for (const [term, def] of Object.entries(m.glossary).sort(([a], [b]) => a.localeCompare(b))) lines.push(`glossary: ${term} = ${def}`);
   }
-  const intents = Object.keys(m.intents).sort().filter((i) => !opts.role || canAct(m, opts.role, i));
+  const intents = Object.keys(m.intents)
+    .sort()
+    .filter((i) => !opts.role || canAct(m, opts.role, i));
   if (intents.length) {
     lines.push("");
     for (const name of intents) {
@@ -67,7 +69,9 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
   if (m.automations) {
     const a = m.automations;
     lines.push("");
-    lines.push(`automations: checked ${a.cadence === "hour" ? "every hour" : "once a day, in the morning"} (${a.timeZone}); at most ${a.maxPerUser} per user${a.roles === "*" ? "" : `; roles: ${a.roles.join(", ")}`}`);
+    lines.push(
+      `automations: checked ${a.cadence === "hour" ? "every hour" : "once a day, in the morning"} (${a.timeZone}); at most ${a.maxPerUser} per user${a.roles === "*" ? "" : `; roles: ${a.roles.join(", ")}`}`,
+    );
     for (const [n, ch] of Object.entries(a.channels).sort(([x], [y]) => x.localeCompare(y)))
       lines.push(`channel ${n}${ch.label || ch.describe ? `: ${[ch.label, ch.describe].filter(Boolean).join("; ")}` : ""} (delivers to the automation's owner only)`);
   }

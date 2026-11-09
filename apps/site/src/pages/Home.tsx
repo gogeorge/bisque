@@ -68,10 +68,17 @@ export function Home() {
       <section className="hero wrap">
         <h1>Let your users build the views you never got round to.</h1>
         <div className="hero-side">
-          <p className="lede">People inside your app ask for charts, tables and tools in plain language. A contract you sign sets the limits. The result runs in their browser, on their data, and the model never sees a record.</p>
+          <p className="lede">
+            People inside your app ask for charts, tables and tools in plain language. A contract you sign sets the limits. The result runs in their browser, on their data, and the
+            model never sees a record.
+          </p>
           <div className="actions">
-            <Link to="/signup" className="btn">Create an account</Link>
-            <Link to="/docs/quickstart" className="btn btn-quiet">Read the quickstart</Link>
+            <Link to="/signup" className="btn">
+              Create an account
+            </Link>
+            <Link to="/docs/quickstart" className="btn btn-quiet">
+              Read the quickstart
+            </Link>
           </div>
         </div>
       </section>
@@ -97,17 +104,27 @@ export function Home() {
       <section className="section band">
         <div className="wrap">
           <h2>Your engineers stay in charge of the boundary</h2>
-          <p className="section-lede">The contract is code in your repository. It changes in pull requests, a CI check catches views a change would break, and a coding agent can draft it but not sign it.</p>
+          <p className="section-lede">
+            The contract is code in your repository. It changes in pull requests, a CI check catches views a change would break, and a coding agent can draft it but not sign it.
+          </p>
           <div className="code-pair">
             <figure>
-              <figcaption><code>{PRODUCT.configFile}</code></figcaption>
+              <figcaption>
+                <code>{PRODUCT.configFile}</code>
+              </figcaption>
               {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to be able to reach it. */}
-              <pre className="code-static" tabIndex={0}>{CONTRACT_SNIPPET}</pre>
+              <pre className="code-static" tabIndex={0}>
+                {CONTRACT_SNIPPET}
+              </pre>
             </figure>
             <figure>
-              <figcaption><code>{PRODUCT.cli} review</code></figcaption>
+              <figcaption>
+                <code>{PRODUCT.cli} review</code>
+              </figcaption>
               {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to be able to reach it. */}
-              <pre className="code-static" tabIndex={0}>{REVIEW_SNIPPET}</pre>
+              <pre className="code-static" tabIndex={0}>
+                {REVIEW_SNIPPET}
+              </pre>
             </figure>
           </div>
         </div>
@@ -115,7 +132,9 @@ export function Home() {
 
       <section className="wrap section">
         <h2>What holds, every time</h2>
-        <p className="section-lede">Each of these has tests in the codebase. <Link to="/docs/security">See where they're enforced.</Link></p>
+        <p className="section-lede">
+          Each of these has tests in the codebase. <Link to="/docs/security">See where they're enforced.</Link>
+        </p>
         <dl className="guarantees">
           {GUARANTEES.map(([term, text]) => (
             <div key={term}>
@@ -132,14 +151,20 @@ export function Home() {
         <ul>
           <li>Views run on data already in the browser. Server-side query adapters come next.</li>
           <li>Nothing runs on a schedule or sends email. Users who ask are told so and offered the closest alternative.</li>
-          <li>React and Next.js are the supported hosts, and <code>{PRODUCT.cli} introspect</code> reads Supabase migrations only.</li>
-          <li>The packages aren't published yet. <Link to="/docs/quickstart">The quickstart</Link> says how to install them for now.</li>
+          <li>
+            React and Next.js are the supported hosts, and <code>{PRODUCT.cli} introspect</code> reads Supabase migrations only.
+          </li>
+          <li>
+            The packages aren't published yet. <Link to="/docs/quickstart">The quickstart</Link> says how to install them for now.
+          </li>
         </ul>
       </section>
 
       <section className="wrap closing">
         <h2>Start with one slot on one page.</h2>
-        <Link to="/signup" className="btn">Create an account</Link>
+        <Link to="/signup" className="btn">
+          Create an account
+        </Link>
       </section>
     </>
   );

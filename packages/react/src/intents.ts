@@ -38,7 +38,13 @@ export function createIntentRunner(d: IntentRunnerDeps) {
   const buckets = new Map<string, number[]>();
   const now = d.now ?? Date.now;
 
-  return async function runIntent(req: { artifactId: string | null; acts: string[]; intent: string; calls: Record<string, unknown>[]; artifactTitle?: string }): Promise<IntentOutcome> {
+  return async function runIntent(req: {
+    artifactId: string | null;
+    acts: string[];
+    intent: string;
+    calls: Record<string, unknown>[];
+    artifactTitle?: string;
+  }): Promise<IntentOutcome> {
     const { intent, calls } = req;
     const decl = d.contract.intents[intent];
     const handler = d.handlers[intent];
@@ -65,7 +71,7 @@ export function createIntentRunner(d: IntentRunnerDeps) {
       buckets.set(key, recent);
     }
     if (decl.policy === "confirm") {
-      const label = typeof decl.label === "string" ? decl.label : decl.label?.[id.locale] ?? decl.label?.[d.manifest.defaultLocale] ?? intent;
+      const label = typeof decl.label === "string" ? decl.label : (decl.label?.[id.locale] ?? decl.label?.[d.manifest.defaultLocale] ?? intent);
       const ok = await d.confirm({ intent, label, calls: parsed, fields: decl.fields ?? {}, artifactTitle: req.artifactTitle });
       if (!ok) return { ok: false, error: "cancelled", message: "Cancelled." };
     }
@@ -83,8 +89,15 @@ export function createIntentRunner(d: IntentRunnerDeps) {
 
 /** Undoes the results in reverse order of writing. */
 function undoAll(results: IntentResult[]): (() => Promise<void>) | undefined {
-  const undos = results.map((r) => (r && typeof r === "object" ? r.undo : undefined)).filter((u): u is NonNullable<typeof u> => !!u).reverse();
-  return undos.length ? async () => { for (const u of undos) await u(); } : undefined;
+  const undos = results
+    .map((r) => (r && typeof r === "object" ? r.undo : undefined))
+    .filter((u): u is NonNullable<typeof u> => !!u)
+    .reverse();
+  return undos.length
+    ? async () => {
+        for (const u of undos) await u();
+      }
+    : undefined;
 }
 
 export type IntentRunner = ReturnType<typeof createIntentRunner>;

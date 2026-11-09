@@ -4,13 +4,13 @@ The CLI keeps a person accountable for what the contract exposes, and stops late
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `{{cli}} init [--agent] [--dry-run]` | Scaffolds the config, token route, environment keys and artifacts table |
-| `{{cli}} introspect --from supabase [--out file]` | Drafts the contract from `supabase/migrations/*.sql` |
-| `{{cli}} review [--sign "name"] [--json]` | Prints the review sheet, and signs it |
-| `{{cli}} check [--artifacts file.json] [--accept-breaking] [--write-lock]` | The CI gate |
-| `{{cli}} push [--url url] [--dry-run]` | Publishes names and schemas |
+| Command                                                                    | What it does                                                            |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `{{cli}} init [--agent] [--dry-run]`                                       | Scaffolds the config, token route, environment keys and artifacts table |
+| `{{cli}} introspect --from supabase [--out file]`                          | Drafts the contract from `supabase/migrations/*.sql`                    |
+| `{{cli}} review [--sign "name"] [--json]`                                  | Prints the review sheet, and signs it                                   |
+| `{{cli}} check [--artifacts file.json] [--accept-breaking] [--write-lock]` | The CI gate                                                             |
+| `{{cli}} push [--url url] [--dry-run]`                                     | Publishes names and schemas                                             |
 
 All of them accept `--cwd <dir>` and `--config <file>`.
 

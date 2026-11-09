@@ -16,7 +16,7 @@ export type BrainTurn =
 type Msg = { role: string; content: { type: string; text?: string; content?: string; is_error?: boolean }[] };
 
 // biome-ignore lint/suspicious/noExplicitAny: the stand-in edits draft shapes freely; the validator checks what comes out.
-const clone = <T,>(x: T): any => JSON.parse(JSON.stringify(x));
+const clone = <T>(x: T): any => JSON.parse(JSON.stringify(x));
 
 function salesBy(dim: "key_accounts" | "products", measure: "value_ron" | "qty_pieces", slot: string) {
   const label = dim === "key_accounts" ? "key account" : "product";
@@ -24,9 +24,10 @@ function salesBy(dim: "key_accounts" | "products", measure: "value_ron" | "qty_p
     kind: "spec",
     body: {
       component: "bar",
-      title: measure === "value_ron"
-        ? { en: `Sales by ${label}`, ro: dim === "key_accounts" ? "Vânzări pe client cheie" : "Vânzări pe produs" }
-        : { en: `Pieces by ${label}`, ro: dim === "key_accounts" ? "Bucăți pe client cheie" : "Bucăți pe produs" },
+      title:
+        measure === "value_ron"
+          ? { en: `Sales by ${label}`, ro: dim === "key_accounts" ? "Vânzări pe client cheie" : "Vânzări pe produs" }
+          : { en: `Pieces by ${label}`, ro: dim === "key_accounts" ? "Bucăți pe client cheie" : "Bucăți pe produs" },
       data: {
         scan: "sales",
         join: [{ on: dim === "key_accounts" ? "key_account_id" : "product_id", to: dim }],
@@ -112,9 +113,15 @@ export function demoBrain(messages: Msg[]): BrainTurn {
       },
     };
   if (scheduled && /expir|lots/.test(prompt))
-    return { tool: "propose_automation", input: { automation: expiringAlert(/note/.test(prompt)), note: "The demo delivers to its inbox, on the Automations page, instead of email." } };
+    return {
+      tool: "propose_automation",
+      input: { automation: expiringAlert(/note/.test(prompt)), note: "The demo delivers to its inbox, on the Automations page, instead of email." },
+    };
   if (scheduled)
-    return { tool: "ask", input: { question: "What should the automation look for? (This demo runs a scripted stand-in for the model.)", options: ["Email me expiring lots every Monday"] } };
+    return {
+      tool: "ask",
+      input: { question: "What should the automation look for? (This demo runs a scripted stand-in for the model.)", options: ["Email me expiring lots every Monday"] },
+    };
   if (/hide|rename|reorder|colou?r|theme|sidebar order/.test(prompt))
     return {
       tool: "explain_limit",
@@ -148,10 +155,14 @@ export function demoBrain(messages: Msg[]): BrainTurn {
   }
   if (/expir/.test(prompt) && /draft|campaign|discount/.test(prompt)) return { tool: "propose_spec", input: { draft: clone(expiringDraft) } };
   if (/expir|lots/.test(prompt)) return { tool: "propose_spec", input: { draft: lotsThisMonth(slot) } };
-  if (/key account|customer|client/.test(prompt)) return { tool: "propose_spec", input: { draft: salesBy("key_accounts", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
+  if (/key account|customer|client/.test(prompt))
+    return { tool: "propose_spec", input: { draft: salesBy("key_accounts", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
   if (/product/.test(prompt)) return { tool: "propose_spec", input: { draft: salesBy("products", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
   return {
     tool: "ask",
-    input: { question: "What would you like to see? (This demo runs a scripted stand-in for the model.)", options: ["Sales flow as a Sankey", "Orders by key account", "Lots expiring this month"] },
+    input: {
+      question: "What would you like to see? (This demo runs a scripted stand-in for the model.)",
+      options: ["Sales flow as a Sankey", "Orders by key account", "Lots expiring this month"],
+    },
   };
 }

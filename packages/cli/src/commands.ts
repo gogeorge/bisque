@@ -45,15 +45,33 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
   if (!existsSync(join(root, cfg))) steps.push({ id: "config", action: "write", path: cfg, content: configStub(d.name, importFrom), note: "stub: 0 resources" });
   if (d.next && d.appDir) {
     const route = `${d.appDir}/api/${PRODUCT.slug}/token/route.ts`;
-    if (!existsSync(join(root, route))) steps.push({ id: "token-route", action: "write", path: route, content: tokenRoute(d.supabase), note: "mints a 15-minute session token server-side" });
+    if (!existsSync(join(root, route)))
+      steps.push({ id: "token-route", action: "write", path: route, content: tokenRoute(d.supabase), note: "mints a 15-minute session token server-side" });
   } else {
-    steps.push({ id: "token-route", action: "manual", note: `add a POST route that calls mintBisqueToken() from ${PRODUCT.scope}/next/server (or signToken from ${PRODUCT.scope}/core) with the signed-in user` });
+    steps.push({
+      id: "token-route",
+      action: "manual",
+      note: `add a POST route that calls mintBisqueToken() from ${PRODUCT.scope}/next/server (or signToken from ${PRODUCT.scope}/core) with the signed-in user`,
+    });
   }
-  steps.push({ id: "env", action: "append-env", path: d.next ? ".env.local" : ".env", content: `${ENV.publishableKey}=\n${ENV.secretKey}=\n`, note: "fill from the dashboard; the secret stays server-side" });
+  steps.push({
+    id: "env",
+    action: "append-env",
+    path: d.next ? ".env.local" : ".env",
+    content: `${ENV.publishableKey}=\n${ENV.secretKey}=\n`,
+    note: "fill from the dashboard; the secret stays server-side",
+  });
   if (d.supabase) {
     const dir = "supabase/migrations";
     const exists = existsSync(join(root, dir)) && readdirSync(join(root, dir)).some((f) => f.includes(PRODUCT.artifactsTable));
-    if (!exists) steps.push({ id: "artifacts-table", action: "write", path: `${dir}/${stamp()}_${PRODUCT.artifactsTable}.sql`, content: artifactsMigration(), note: "artifact store in your own database (decision D1)" });
+    if (!exists)
+      steps.push({
+        id: "artifacts-table",
+        action: "write",
+        path: `${dir}/${stamp()}_${PRODUCT.artifactsTable}.sql`,
+        content: artifactsMigration(),
+        note: "artifact store in your own database (decision D1)",
+      });
   }
   steps.push({ id: "csp", action: "manual", content: cspSnippet(d.name), note: `Add to your CSP: ${cspSnippet(d.name)}` });
   steps.push({ id: "next", action: "manual", command: `npx --no ${PRODUCT.cli} introspect --from supabase`, note: "draft the contract from your schema" });
@@ -68,7 +86,9 @@ export function init(root: string, opts: { agent?: boolean; dryRun?: boolean } =
   const plan = initPlan(root);
   if (opts.agent) return ok([JSON.stringify(plan, null, 2)]);
   const d = plan.detected;
-  const out = [`✓ Detected ${[d.next ? `Next.js${d.appDir ? " (App Router)" : ""}` : "no Next.js", d.typescript ? "TypeScript" : null, d.supabase ? "Supabase" : null].filter(Boolean).join(", ")}`];
+  const out = [
+    `✓ Detected ${[d.next ? `Next.js${d.appDir ? " (App Router)" : ""}` : "no Next.js", d.typescript ? "TypeScript" : null, d.supabase ? "Supabase" : null].filter(Boolean).join(", ")}`,
+  ];
   for (const s of plan.steps) {
     if (s.action === "write" && s.path) {
       if (!opts.dryRun) {
@@ -116,7 +136,9 @@ export function introspect(root: string, opts: { from: string; out?: string; dry
     }
     writeIntrospected(root, {
       excluded: plans.filter((p) => !p.include).map((p) => ({ table: p.table.name, reason: p.reason ?? "" })),
-      excludedFields: plans.filter((p) => p.include).flatMap((p) => p.fields.filter((f) => !f.include && f.reason !== "audit column").map((f) => ({ table: p.table.name, field: f.column.name, reason: f.reason ?? "" }))),
+      excludedFields: plans
+        .filter((p) => p.include)
+        .flatMap((p) => p.fields.filter((f) => !f.include && f.reason !== "audit column").map((f) => ({ table: p.table.name, field: f.column.name, reason: f.reason ?? "" }))),
     });
   }
   out.push(`Next: describe what the draft marks, then \`${PRODUCT.cli} review\``);
@@ -167,7 +189,8 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
     out.push(`contract ${lock.version} -> ${m.version}${lock.hash === l.hash ? " (unchanged)" : ""}`);
     if (lock.hash !== l.hash && lock.version === m.version) errors.push("the contract changed but its version did not");
     const breaking = breakingChanges(diff);
-    if (breaking.length && semverMajor(lock.version) === semverMajor(m.version) && semverMajor(m.version) > 0) out.push(`  ! ${breaking.length} breaking change(s) without a major version bump`);
+    if (breaking.length && semverMajor(lock.version) === semverMajor(m.version) && semverMajor(m.version) > 0)
+      out.push(`  ! ${breaking.length} breaking change(s) without a major version bump`);
     for (const c of diff.changes) out.push(`  ${c.kind.endsWith("removed") ? "-" : c.kind.endsWith("added") ? "+" : "~"} ${describeChange(c)}`);
   } else {
     out.push(`contract ${m.version} (no lock yet: first push)`);
@@ -176,7 +199,7 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
   // Artifacts.
   if (opts.artifacts) {
     const list = readJson<Artifact[] | { artifacts: Artifact[] }>(join(root, opts.artifacts));
-    const arts = (Array.isArray(list) ? list : list?.artifacts ?? []).filter((a) => a.status === "live" || a.status === "broken");
+    const arts = (Array.isArray(list) ? list : (list?.artifacts ?? [])).filter((a) => a.status === "live" || a.status === "broken");
     let migrated = 0;
     const broken: { a: Artifact; why: string }[] = [];
     for (const a of arts) {
@@ -197,18 +220,27 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
   const loose = intentItems.filter((i) => i.note?.startsWith("unbounded"));
   const unconfirmed = intentItems.filter((i) => i.level === "blocking");
   const silent = intentItems.filter((i) => i.note === "writes without telling the user");
-  out.push(`intents   ${loose.length ? `⚠ ${loose.map((i) => `${i.text.trim().split(/\s+/)[0]} ${i.note}`).join("; ")}` : "✓ all args bounded"}   ${unconfirmed.length ? `✗ ${unconfirmed.map((i) => `${i.text.trim().split(/\s+/)[0]}: ${i.note}`).join("; ")}` : "✓ money and destructive intents use confirm"}${silent.length ? `   ⚠ silent: ${silent.map((i) => i.text.trim().split(/\s+/)[0]).join(", ")}` : ""}`);
+  out.push(
+    `intents   ${loose.length ? `⚠ ${loose.map((i) => `${i.text.trim().split(/\s+/)[0]} ${i.note}`).join("; ")}` : "✓ all args bounded"}   ${unconfirmed.length ? `✗ ${unconfirmed.map((i) => `${i.text.trim().split(/\s+/)[0]}: ${i.note}`).join("; ")}` : "✓ money and destructive intents use confirm"}${silent.length ? `   ⚠ silent: ${silent.map((i) => i.text.trim().split(/\s+/)[0]).join(", ")}` : ""}`,
+  );
   for (const u of unconfirmed) errors.push(`${u.text.trim().split(/\s+/)[0]} ${u.note}`);
 
   const derived = await runDerivedChecks(l.fixtures);
   const dq = lock?.quality != null ? ` (${quality.score - lock.quality >= 0 ? "+" : ""}${quality.score - lock.quality})` : "";
-  const dtext = derived.map((c) => (c.ok ? `✓ derived '${c.resource}' ${c.label} matches (Σ ${c.actual.toLocaleString("en-US", { minimumFractionDigits: 2 })})` : `✗ derived '${c.resource}' ${c.label}: Σ ${c.actual} ≠ host ${c.expected}`));
-  const noFixture = Object.entries(m.resources).filter(([r, d]) => d.derived && !derived.some((c) => c.resource === r)).map(([r]) => `⚠ derived '${r}' has no fixture check`);
+  const dtext = derived.map((c) =>
+    c.ok
+      ? `✓ derived '${c.resource}' ${c.label} matches (Σ ${c.actual.toLocaleString("en-US", { minimumFractionDigits: 2 })})`
+      : `✗ derived '${c.resource}' ${c.label}: Σ ${c.actual} ≠ host ${c.expected}`,
+  );
+  const noFixture = Object.entries(m.resources)
+    .filter(([r, d]) => d.derived && !derived.some((c) => c.resource === r))
+    .map(([r]) => `⚠ derived '${r}' has no fixture check`);
   out.push(`quality   ${quality.score}/100${dq}   ${[...dtext, ...noFixture].join("   ")}`.trimEnd());
   for (const c of derived.filter((x) => !x.ok)) errors.push(`derived '${c.resource}' ${c.label} does not match the host screen`);
 
   const signed = readReview(root);
-  if (!signed || signed.contractHash !== l.hash) errors.push(`review sheet not signed for this contract (run \`${PRODUCT.cli} review\`, then \`${PRODUCT.cli} review --sign <you>\`)`);
+  if (!signed || signed.contractHash !== l.hash)
+    errors.push(`review sheet not signed for this contract (run \`${PRODUCT.cli} review\`, then \`${PRODUCT.cli} review --sign <you>\`)`);
   else {
     const open = unacknowledged(items, signed);
     out.push(`review    ✓ signed by ${signed.signer}${open.length ? `   ⚠ ${open.length} new risky item(s) since signing` : ""}`);

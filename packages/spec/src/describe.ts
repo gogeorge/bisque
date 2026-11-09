@@ -72,7 +72,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function formatValue(v: unknown, locale: string): string {
   if (typeof v === "string" && MONTH.test(v)) return new Date(`${v.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
-  if (typeof v === "string" && DATE.test(v)) return new Date(`${v.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  if (typeof v === "string" && DATE.test(v))
+    return new Date(`${v.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   if (Array.isArray(v)) return v.map((x) => formatValue(x, locale)).join(", ");
   return String(v);
 }
@@ -109,11 +110,16 @@ function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
   });
   const isMonth = f === "month";
   switch (op) {
-    case "=": return isMonth ? `in ${vals[0]}` : `where ${label} is ${vals[0]}`;
-    case "!=": return `where ${label} is not ${vals[0]}`;
-    case "in": return `where ${label} is ${vals.join(", ")}`;
-    case "notIn": return `excluding ${label} ${vals.join(", ")}`;
-    case "match": return `for ${vals.join(", ")}`;
+    case "=":
+      return isMonth ? `in ${vals[0]}` : `where ${label} is ${vals[0]}`;
+    case "!=":
+      return `where ${label} is not ${vals[0]}`;
+    case "in":
+      return `where ${label} is ${vals.join(", ")}`;
+    case "notIn":
+      return `excluding ${label} ${vals.join(", ")}`;
+    case "match":
+      return `for ${vals.join(", ")}`;
     case "<": {
       const today = Array.isArray(raw) ? undefined : raw;
       if (today && typeof today === "object" && "today" in today && today.today < 0) return `where ${label} is more than ${-today.today} days ago`;
@@ -124,7 +130,8 @@ function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
       if (today && typeof today === "object" && "today" in today && today.today >= 0) return `with ${label} within the next ${today.today} days`;
       return `where ${label} is at most ${vals[0]}`;
     }
-    case ">": return `where ${label} is above ${vals[0]}`;
+    case ">":
+      return `where ${label} is above ${vals[0]}`;
     case ">=": {
       const today = Array.isArray(raw) ? undefined : raw;
       if (today && typeof today === "object" && "today" in today && today.today <= 0) return `in the last ${-today.today} days`;
@@ -138,14 +145,22 @@ function groupingPhrase(c: Ctx): string {
   const s = c.spec;
   const L = (col: string) => columnLabel(c, col);
   switch (s.component) {
-    case "sankey": return `from each ${L(s.encode.source)} to each ${L(s.encode.target)}`;
-    case "bar": return `by ${L(s.encode.x)}${s.encode.series ? `, split by ${L(s.encode.series)}` : ""}`;
+    case "sankey":
+      return `from each ${L(s.encode.source)} to each ${L(s.encode.target)}`;
+    case "bar":
+      return `by ${L(s.encode.x)}${s.encode.series ? `, split by ${L(s.encode.series)}` : ""}`;
     case "line":
-    case "area": return `over ${L(s.encode.x)}${s.encode.series ? `, one line per ${L(s.encode.series)}` : ""}`;
-    case "kpi": return "";
+    case "area":
+      return `over ${L(s.encode.x)}${s.encode.series ? `, one line per ${L(s.encode.series)}` : ""}`;
+    case "kpi":
+      return "";
     default: {
       const g = withoutKeys(c, s.data.groupBy ?? []);
-      return g.length ? `one row per ${g.map(L).join(" and ")}` : `listing ${withoutKeys(c, s.data.select ?? []).map(L).join(", ")}`;
+      return g.length
+        ? `one row per ${g.map(L).join(" and ")}`
+        : `listing ${withoutKeys(c, s.data.select ?? [])
+            .map(L)
+            .join(", ")}`;
     }
   }
 }
@@ -195,9 +210,12 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
   const follows = new Set<string>();
   const lines = [headline(c, follows)];
   const ir = spec.data;
-  if (spec.component === "sankey" && spec.encode.label === "share-of-source") lines.push(`Each flow is labelled with its share of the ${columnLabel(c, spec.encode.source)}'s total.`);
-  if (spec.component === "sankey" && spec.otherBucket) lines.push(`${capitalize(plural(columnLabel(c, spec.encode.target)))} after the top ${spec.otherBucket.maxTargets} are grouped as Other.`);
-  if (spec.component === "bar" && spec.otherBucket) lines.push(`${capitalize(plural(columnLabel(c, spec.encode.x)))} after the top ${spec.otherBucket.maxCategories} are grouped as Other.`);
+  if (spec.component === "sankey" && spec.encode.label === "share-of-source")
+    lines.push(`Each flow is labelled with its share of the ${columnLabel(c, spec.encode.source)}'s total.`);
+  if (spec.component === "sankey" && spec.otherBucket)
+    lines.push(`${capitalize(plural(columnLabel(c, spec.encode.target)))} after the top ${spec.otherBucket.maxTargets} are grouped as Other.`);
+  if (spec.component === "bar" && spec.otherBucket)
+    lines.push(`${capitalize(plural(columnLabel(c, spec.encode.x)))} after the top ${spec.otherBucket.maxCategories} are grouped as Other.`);
   const order = ir.orderBy?.[0];
   if (order && ir.limit <= 50 && spec.component !== "sankey") lines.push(`Top ${ir.limit} by ${columnLabel(c, order[0])}${order[1] === "asc" ? ", lowest first" : ""}.`);
   for (const [, p] of Object.entries(spec.params ?? {})) if (!("bind" in p)) lines.push(`Adjustable: ${localize(p.label, locale, m.defaultLocale)}.`);
@@ -212,10 +230,11 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     changes.push(`${intentLabel(m, spec.encode.action.intent, locale)} for each selected row${i?.policy === "confirm" ? " (asks you first)" : ""}`);
   }
   if (spec.component === "grid")
-    for (const col of spec.encode.columns) if (col.edit) {
-      const i = m.intents[col.edit.intent];
-      changes.push(`Editing ${columnLabel(c, col.field)} calls ${intentLabel(m, col.edit.intent, locale)}${i?.policy === "confirm" ? " (asks you first)" : ""}`);
-    }
+    for (const col of spec.encode.columns)
+      if (col.edit) {
+        const i = m.intents[col.edit.intent];
+        changes.push(`Editing ${columnLabel(c, col.field)} calls ${intentLabel(m, col.edit.intent, locale)}${i?.policy === "confirm" ? " (asks you first)" : ""}`);
+      }
   return {
     title: localize(spec.title, locale, m.defaultLocale),
     lines,
@@ -238,23 +257,31 @@ export function diffDrafts(a: Draft, b: Draft, m: ContractManifest, opts: Descri
   const cb: Ctx = { m, spec: b.body, opts, locale };
   const out: string[] = [];
   if (a.body.component !== b.body.component) out.push(`Chart: ${a.body.component} → ${b.body.component}`);
-  const ms = (c: Ctx) => (c.spec.data.measures ?? []).map((raw) => { const x = measureOf(raw); return measurePhrase(c, x.agg, x.field, true); });
+  const ms = (c: Ctx) =>
+    (c.spec.data.measures ?? []).map((raw) => {
+      const x = measureOf(raw);
+      return measurePhrase(c, x.agg, x.field, true);
+    });
   const [ma, mb] = [ms(ca), ms(cb)];
   if (ma.join("|") !== mb.join("|")) out.push(`Measure: ${ma.join(", ") || "none"} → ${mb.join(", ") || "none"}`);
   const fs = (c: Ctx) => (c.spec.data.where ?? []).map((w) => ({ key: JSON.stringify(w), text: filterPhrase(c, w, new Set()) }));
   const [fa, fb] = [fs(ca), fs(cb)];
-  const fbKeys = new Set(fb.map((x) => x.key)), faKeys = new Set(fa.map((x) => x.key));
+  const fbKeys = new Set(fb.map((x) => x.key)),
+    faKeys = new Set(fa.map((x) => x.key));
   for (const x of fb) if (!faKeys.has(x.key)) out.push(`Filter: + ${x.text.replace(/^(for|where|in) /, "")}`);
   for (const x of fa) if (!fbKeys.has(x.key)) out.push(`Filter: − ${x.text.replace(/^(for|where|in) /, "")}`);
-  const ga = groupingPhrase(ca), gb = groupingPhrase(cb);
+  const ga = groupingPhrase(ca),
+    gb = groupingPhrase(cb);
   if (ga !== gb && a.body.component === b.body.component) out.push(`Grouping: ${ga || "none"} → ${gb || "none"}`);
-  const ta = localize(a.body.title, locale, m.defaultLocale), tb = localize(b.body.title, locale, m.defaultLocale);
+  const ta = localize(a.body.title, locale, m.defaultLocale),
+    tb = localize(b.body.title, locale, m.defaultLocale);
   if (ta !== tb) out.push(`Title: ${ta} → ${tb}`);
   const ob = (s: Spec) => (s.component === "sankey" ? s.otherBucket?.maxTargets : s.component === "bar" ? s.otherBucket?.maxCategories : undefined);
   if (ob(a.body) !== ob(b.body)) out.push(`Top: ${ob(a.body) ?? "all"} → ${ob(b.body) ?? "all"}`);
   if (a.body.data.limit !== b.body.data.limit) out.push(`Rows: at most ${a.body.data.limit} → ${b.body.data.limit}`);
   if (a.placement.slot !== b.placement.slot) out.push(`Placed: ${placedText(m, a, locale)} → ${placedText(m, b, locale)}`);
-  const ia = invoked(a.body).intents.join(", "), ib = invoked(b.body).intents.join(", ");
+  const ia = invoked(a.body).intents.join(", "),
+    ib = invoked(b.body).intents.join(", ");
   if (ia !== ib) out.push(`Changes: ${ia || "nothing"} → ${ib || "nothing"}`);
   return out;
 }

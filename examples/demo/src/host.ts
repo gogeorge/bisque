@@ -61,7 +61,7 @@ export const INBOX_KEY = "bisque.demo.inbox";
 export type SavedAutomation = { id: string; owner: string; automation: Automation; createdAt: string; state: AutomationState };
 export type InboxItem = { id: string; at: string; to: string; message?: AutomationMessage; alert?: AutomationAlert };
 
-const read = <T,>(key: string): T[] => {
+const read = <T>(key: string): T[] => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "[]") as T[];
   } catch {
@@ -99,7 +99,10 @@ export async function saveAutomation(user: Identity, automation: Automation, rep
   const all = getAutomations().automations;
   const old = replaces ? all.find((a) => a.id === replaces && a.owner === user.user) : undefined;
   if (old) {
-    write(AUTOMATIONS_KEY, all.map((a) => (a === old ? { ...a, automation: v.automation as Automation } : a)));
+    write(
+      AUTOMATIONS_KEY,
+      all.map((a) => (a === old ? { ...a, automation: v.automation as Automation } : a)),
+    );
     return { ok: true, id: old.id };
   }
   if (all.filter((a) => a.owner === user.user).length >= (manifest.automations?.maxPerUser ?? 20)) return { ok: false, message: "You have the most automations this demo allows." };
@@ -109,7 +112,10 @@ export async function saveAutomation(user: Identity, automation: Automation, rep
 }
 
 export function deleteAutomation(id: string) {
-  write(AUTOMATIONS_KEY, getAutomations().automations.filter((a) => a.id !== id));
+  write(
+    AUTOMATIONS_KEY,
+    getAutomations().automations.filter((a) => a.id !== id),
+  );
 }
 
 export function clearInbox() {
@@ -121,7 +127,13 @@ export async function runAutomationNow(id: string, user: Identity): Promise<Auto
   const saved = getAutomations().automations.find((a) => a.id === id && a.owner === user.user);
   if (!saved) throw new Error("No such automation.");
   const deliver = (item: Omit<InboxItem, "id" | "at" | "to">) =>
-    write(INBOX_KEY, [{ id: `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), to: user.user, ...item }, ...getAutomations().inbox].slice(0, 50));
+    write(
+      INBOX_KEY,
+      [{ id: `m_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: new Date().toISOString(), to: user.user, ...item }, ...getAutomations().inbox].slice(
+        0,
+        50,
+      ),
+    );
   const records = allRecords() as unknown as Record<string, Row[]>;
   const out = await runAutomation(
     { id, role: user.role, automation: saved.automation, createdAt: saved.createdAt, state: saved.state },
@@ -144,6 +156,9 @@ export async function runAutomationNow(id: string, user: Identity): Promise<Auto
     },
   );
   if (out.alert) deliver({ alert: out.alert });
-  write(AUTOMATIONS_KEY, getAutomations().automations.map((a) => (a.id === id ? { ...a, state: out.state } : a)));
+  write(
+    AUTOMATIONS_KEY,
+    getAutomations().automations.map((a) => (a.id === id ? { ...a, state: out.state } : a)),
+  );
   return out.state;
 }

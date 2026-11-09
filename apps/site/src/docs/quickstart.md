@@ -82,13 +82,7 @@ const store = supabaseArtifactStore(supabase);
 
 export function Shell({ user }) {
   return (
-    <BisqueProvider
-      config={contract}
-      executor={executor}
-      store={store}
-      conductor={conductor}
-      identity={{ tenant: user.workspaceId, user: user.id, role: user.role, locale: "en" }}
-    >
+    <BisqueProvider config={contract} executor={executor} store={store} conductor={conductor} identity={{ tenant: user.workspaceId, user: user.id, role: user.role, locale: "en" }}>
       <HomePage />
       <BisqueSlot id="home.main" />
     </BisqueProvider>

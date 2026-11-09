@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { buildReference, defineBisque, ref, toManifest, z } from "@bisque/contract";
-import { automationSteps, describeAutomation, isDue, lastSlot, runAutomation, validateAutomation, validateDraft, type Automation, type AutomationMessage, type AutomationState } from "../src";
+import {
+  automationSteps,
+  describeAutomation,
+  isDue,
+  lastSlot,
+  runAutomation,
+  validateAutomation,
+  validateDraft,
+  type Automation,
+  type AutomationMessage,
+  type AutomationState,
+} from "../src";
 
 const id = z.string();
 const base = {
@@ -33,7 +44,17 @@ const stale: Automation = {
   kind: "automation",
   title: { en: "Critical cards open over a week" },
   schedule: { every: "day" },
-  data: { scan: "cards", where: [["priority", "=", "high"], ["status", "!=", "completed"], ["created_at", "<", { today: -7 }]], select: ["id", "title", "created_at"], orderBy: [["created_at", "asc"]], limit: 200 },
+  data: {
+    scan: "cards",
+    where: [
+      ["priority", "=", "high"],
+      ["status", "!=", "completed"],
+      ["created_at", "<", { today: -7 }],
+    ],
+    select: ["id", "title", "created_at"],
+    orderBy: [["created_at", "asc"]],
+    limit: 200,
+  },
   when: "rows",
   repeat: "new",
   key: "id",
@@ -58,7 +79,9 @@ describe("contract: automations", () => {
   });
 
   it("refuses automate on confirm intents and without an automations block", () => {
-    expect(() => defineBisque({ ...base, intents: { x: { policy: "confirm", automate: true, args: z.object({}) } }, automations: { cadence: "day", channels: { email: {} } } })).toThrow(/cannot run unattended/);
+    expect(() =>
+      defineBisque({ ...base, intents: { x: { policy: "confirm", automate: true, args: z.object({}) } }, automations: { cadence: "day", channels: { email: {} } } }),
+    ).toThrow(/cannot run unattended/);
     expect(() => defineBisque(base)).toThrow(/automate needs an automations block/);
     expect(() => defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, timeZone: "Mars/Olympus" } })).toThrow(/IANA/);
   });
@@ -163,23 +186,35 @@ describe("runAutomation", () => {
     expect(sent[0].columns.map((c) => c.label)).toEqual(["card", "created"]);
 
     const later = new Date("2026-11-10T06:00:00Z");
-    const second = await runAutomation({ id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: first.state }, { manifest: m, now: later, load, notify });
+    const second = await runAutomation(
+      { id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: first.state },
+      { manifest: m, now: later, load, notify },
+    );
     expect(second.state.lastStatus).toBe("quiet");
     expect(sent.length).toBe(1);
 
-    const notDue = await runAutomation({ id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: second.state }, { manifest: m, now: later, load, notify });
+    const notDue = await runAutomation(
+      { id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: second.state },
+      { manifest: m, now: later, load, notify },
+    );
     expect(notDue.ran).toBe(false);
   });
 
   it("runs an automatable intent per new row and retries failures", async () => {
     const auto = { ...stale, then: { intent: "task.add", args: { card_id: { field: "id" } } }, manifest: { reads: ["cards"], acts: ["task.add"], channels: [] } };
     const calls: unknown[] = [];
-    const out = await runAutomation({ id: "a2", role: "member", automation: auto, createdAt: "2026-11-01T00:00:00Z" }, {
-      manifest: m, now, load, act: async (intent, args) => {
-        calls.push({ intent, args });
-        return { ok: false, message: "db down" };
+    const out = await runAutomation(
+      { id: "a2", role: "member", automation: auto, createdAt: "2026-11-01T00:00:00Z" },
+      {
+        manifest: m,
+        now,
+        load,
+        act: async (intent, args) => {
+          calls.push({ intent, args });
+          return { ok: false, message: "db down" };
+        },
       },
-    });
+    );
     expect(calls).toEqual([{ intent: "task.add", args: { card_id: "c1" } }]);
     expect(out.state).toMatchObject({ lastStatus: "error", lastCount: 0, seen: [] });
   });
@@ -241,7 +276,10 @@ describe("workflows", () => {
 
     calls.length = 0;
     flagWorks = true;
-    const next = await runAutomation({ id: "w1", role: "member", automation: ok, createdAt: "2026-11-01T00:00:00Z", state: first.state }, { manifest: m, now: new Date("2026-11-10T06:00:00Z"), load: twoRows, act, notify });
+    const next = await runAutomation(
+      { id: "w1", role: "member", automation: ok, createdAt: "2026-11-01T00:00:00Z", state: first.state },
+      { manifest: m, now: new Date("2026-11-10T06:00:00Z"), load: twoRows, act, notify },
+    );
     // task.add is not run again for c5: it resumes at card.flag.
     expect(calls).toEqual(["card.flag:c5"]);
     expect(next.state).toMatchObject({ lastStatus: "sent", lastCount: 1, seen: ["c1", "c5"] });
@@ -262,7 +300,10 @@ describe("alerts", () => {
     const only = toManifest(defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, roles: ["admin"] } }));
     const first = await runAutomation({ id: "b1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: only, now, load });
     expect(first.alert).toMatchObject({ kind: "broken", automationId: "b1", title: "Critical cards open over a week" });
-    const again = await runAutomation({ id: "b1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: first.state }, { manifest: only, now: day(1), load });
+    const again = await runAutomation(
+      { id: "b1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: first.state },
+      { manifest: only, now: day(1), load },
+    );
     expect(again.alert).toBeUndefined();
   });
 
@@ -270,13 +311,19 @@ describe("alerts", () => {
     let state: AutomationState | undefined;
     const alerts: (string | undefined)[] = [];
     for (let i = 0; i < 4; i++) {
-      const out = await runAutomation({ id: "f1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state }, { manifest: m, now: day(i), load, notify: failing });
+      const out = await runAutomation(
+        { id: "f1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state },
+        { manifest: m, now: day(i), load, notify: failing },
+      );
       alerts.push(out.alert?.kind);
       state = out.state;
     }
     expect(alerts).toEqual([undefined, undefined, "failing", undefined]);
     expect(state?.failures).toBe(4);
-    const ok = await runAutomation({ id: "f1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state }, { manifest: m, now: day(4), load, notify: async () => {} });
+    const ok = await runAutomation(
+      { id: "f1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state },
+      { manifest: m, now: day(4), load, notify: async () => {} },
+    );
     expect(ok.state.failures).toBeUndefined();
   });
 });

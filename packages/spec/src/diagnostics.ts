@@ -12,7 +12,10 @@ import type { Spec } from "./schema";
 export const RENDER_ERRORS = ["empty", "too_many_categories", "all_null", "unresolved_names", "ambiguous_names", "component_error"] as const;
 
 const Bucket = z.enum(COUNT_BUCKETS);
-const ColumnName = z.string().regex(/^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$/i).max(80);
+const ColumnName = z
+  .string()
+  .regex(/^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$/i)
+  .max(80);
 
 export const DiagnosticsSchema = z
   .object({
@@ -30,22 +33,29 @@ export type Diagnostics = z.infer<typeof DiagnosticsSchema>;
 
 function categorical(spec: Spec): string[] {
   switch (spec.component) {
-    case "sankey": return [spec.encode.source, spec.encode.target];
+    case "sankey":
+      return [spec.encode.source, spec.encode.target];
     case "bar":
     case "line":
-    case "area": return [spec.encode.x, ...(spec.encode.series ? [spec.encode.series] : [])];
-    default: return spec.data.groupBy ?? [];
+    case "area":
+      return [spec.encode.x, ...(spec.encode.series ? [spec.encode.series] : [])];
+    default:
+      return spec.data.groupBy ?? [];
   }
 }
 
 function numeric(spec: Spec): string[] {
   switch (spec.component) {
-    case "sankey": return [spec.encode.value];
+    case "sankey":
+      return [spec.encode.value];
     case "bar":
     case "line":
-    case "area": return Array.isArray(spec.encode.y) ? spec.encode.y : [spec.encode.y];
-    case "kpi": return [spec.encode.value];
-    default: return (spec.data.measures ?? []).map((m) => m.as);
+    case "area":
+      return Array.isArray(spec.encode.y) ? spec.encode.y : [spec.encode.y];
+    case "kpi":
+      return [spec.encode.value];
+    default:
+      return (spec.data.measures ?? []).map((m) => m.as);
   }
 }
 

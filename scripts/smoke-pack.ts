@@ -59,7 +59,22 @@ try {
   run("npm", ["install", "--no-audit", "--no-fund", "--silent", ...tarballs, "react@19", "react-dom@19", "@types/react@19", "@types/node"], work);
 
   writeFileSync(join(work, "consumer.ts"), CONSUMER);
-  writeFileSync(join(work, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmit: true, skipLibCheck: false, types: ["node"], lib: ["ES2023", "DOM", "DOM.Iterable"] }, include: ["consumer.ts"] }));
+  writeFileSync(
+    join(work, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        strict: true,
+        noEmit: true,
+        skipLibCheck: false,
+        types: ["node"],
+        lib: ["ES2023", "DOM", "DOM.Iterable"],
+      },
+      include: ["consumer.ts"],
+    }),
+  );
   run(join(root, "node_modules/.bin/tsc"), ["-p", "."], work);
   console.log("✓ declarations typecheck under NodeNext");
 

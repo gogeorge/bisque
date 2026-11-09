@@ -50,16 +50,26 @@ function resolveValue(v: IRValue, opts: RunOptions): unknown {
 
 function cmp(a: unknown, op: string, b: unknown): boolean {
   switch (op) {
-    case "=": return a === b || (a != null && b != null && String(a) === String(b));
-    case "!=": return !(a === b || (a != null && b != null && String(a) === String(b)));
-    case "<": return a != null && b != null && (a as number) < (b as number);
-    case "<=": return a != null && b != null && (a as number) <= (b as number);
-    case ">": return a != null && b != null && (a as number) > (b as number);
-    case ">=": return a != null && b != null && (a as number) >= (b as number);
-    case "in": return (b as unknown[]).some((x) => x === a || String(x) === String(a));
-    case "notIn": return !(b as unknown[]).some((x) => x === a || String(x) === String(a));
-    case "isNull": return a == null;
-    case "notNull": return a != null;
+    case "=":
+      return a === b || (a != null && b != null && String(a) === String(b));
+    case "!=":
+      return !(a === b || (a != null && b != null && String(a) === String(b)));
+    case "<":
+      return a != null && b != null && (a as number) < (b as number);
+    case "<=":
+      return a != null && b != null && (a as number) <= (b as number);
+    case ">":
+      return a != null && b != null && (a as number) > (b as number);
+    case ">=":
+      return a != null && b != null && (a as number) >= (b as number);
+    case "in":
+      return (b as unknown[]).some((x) => x === a || String(x) === String(a));
+    case "notIn":
+      return !(b as unknown[]).some((x) => x === a || String(x) === String(a));
+    case "isNull":
+      return a == null;
+    case "notNull":
+      return a != null;
   }
   throw new BisqueError(`unknown operator ${op}`);
 }
@@ -172,25 +182,23 @@ export type DerivedBindings<S> = Record<string, (store: S) => Row[]>;
  * (query, params, store identity), so a Realtime update that replaces the
  * store invalidates everything at once.
  */
-export function memoryExecutor<S extends object>(
-  getStore: () => S,
-  derived: DerivedBindings<S> = {},
-  opts: { subscribe?: (listener: () => void) => () => void } = {},
-): Executor {
+export function memoryExecutor<S extends object>(getStore: () => S, derived: DerivedBindings<S> = {}, opts: { subscribe?: (listener: () => void) => () => void } = {}): Executor {
   const derivedCache = new WeakMap<S, Map<string, Row[]>>();
   const resultCache = new WeakMap<S, Map<string, QueryResult>>();
-  const source = (store: S): Source => (resource) => {
-    if (derived[resource]) {
-      let m = derivedCache.get(store);
-      if (!m) derivedCache.set(store, (m = new Map()));
-      let rows = m.get(resource);
-      if (!rows) m.set(resource, (rows = derived[resource](store)));
-      return rows;
-    }
-    const rows = (store as Record<string, unknown>)[resource];
-    if (!Array.isArray(rows)) throw new BisqueError(`the store has no rows for resource "${resource}"; bind it or declare it derived`);
-    return rows as Row[];
-  };
+  const source =
+    (store: S): Source =>
+    (resource) => {
+      if (derived[resource]) {
+        let m = derivedCache.get(store);
+        if (!m) derivedCache.set(store, (m = new Map()));
+        let rows = m.get(resource);
+        if (!rows) m.set(resource, (rows = derived[resource](store)));
+        return rows;
+      }
+      const rows = (store as Record<string, unknown>)[resource];
+      if (!Array.isArray(rows)) throw new BisqueError(`the store has no rows for resource "${resource}"; bind it or declare it derived`);
+      return rows as Row[];
+    };
   return {
     async run(ir, ro) {
       const store = getStore();
@@ -208,7 +216,14 @@ export function memoryExecutor<S extends object>(
     },
     async distinct(resource, field) {
       const rows = source(getStore())(resource);
-      return [...new Set(rows.map((r) => r[field]).filter((v) => v != null).map(String))].sort((a, b) => a.localeCompare(b));
+      return [
+        ...new Set(
+          rows
+            .map((r) => r[field])
+            .filter((v) => v != null)
+            .map(String),
+        ),
+      ].sort((a, b) => a.localeCompare(b));
     },
     version: () => getStore(),
     subscribe: opts.subscribe,

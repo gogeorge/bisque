@@ -46,7 +46,12 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
   const manifest = toManifest(contract);
   const hash = await contractHash(manifest);
   const usage = memoryUsage();
-  const app = createConductorApp({ registry: memoryRegistry([{ app: manifest.app, secretKey: SECRET, allowedOrigins: [ORIGIN] }]), model: recorder.provider(opts.provider), usage, limiter: false });
+  const app = createConductorApp({
+    registry: memoryRegistry([{ app: manifest.app, secretKey: SECRET, allowedOrigins: [ORIGIN] }]),
+    model: recorder.provider(opts.provider),
+    usage,
+    limiter: false,
+  });
   await app.request(`/v1/apps/${manifest.app}/contracts`, {
     method: "POST",
     headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
@@ -72,7 +77,10 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
   let current: Draft | undefined;
   let history: { role: "user" | "assistant"; text: string }[] = [];
   for (const c of opts.corpus ?? CORPUS) {
-    if (!c.followUp) { current = undefined; history = []; }
+    if (!c.followUp) {
+      current = undefined;
+      history = [];
+    }
     const t0 = performance.now();
     const r = await client.propose({
       prompt: c.prompt,
@@ -110,7 +118,8 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       res.message = `automation: ${localize(r.automation.title, identity.locale, manifest.defaultLocale)}`;
       history.push({ role: "assistant", text: res.message });
     } else {
-      res.message = r.type === "ask" ? r.question : r.type === "limit" ? r.message : r.type === "answer" ? r.text : r.type === "theme" ? `theme: ${JSON.stringify(r.tokens)}` : r.message;
+      res.message =
+        r.type === "ask" ? r.question : r.type === "limit" ? r.message : r.type === "answer" ? r.text : r.type === "theme" ? `theme: ${JSON.stringify(r.tokens)}` : r.message;
       history.push({ role: "assistant", text: res.message.slice(0, 400) });
     }
     res.latencyMs = Math.round(performance.now() - t0);

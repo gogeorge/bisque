@@ -5,7 +5,7 @@ import { memoryExecutor, serveDistinct, serveQuery, type Row } from "../src";
 
 const m = toManifest(contract);
 const store = seedStore({ today: DEMO_TODAY });
-const rowsOf = (r: string): Row[] => (derivedResources as Record<string, (s: typeof store) => Row[]>)[r]?.(store) ?? ((store as unknown as Record<string, Row[]>)[r] ?? []);
+const rowsOf = (r: string): Row[] => (derivedResources as Record<string, (s: typeof store) => Row[]>)[r]?.(store) ?? (store as unknown as Record<string, Row[]>)[r] ?? [];
 
 const ir = {
   scan: "sales",
@@ -20,10 +20,17 @@ const ir = {
 describe("serveQuery (server executor)", () => {
   it("returns what the in-memory executor returns, loading only touched resources", async () => {
     const loaded: string[] = [];
-    const res = await serveQuery({ ir, params: { month: "2026-09-01" } }, { manifest: m, role: "member", load: async (r) => {
-      loaded.push(r);
-      return rowsOf(r);
-    } });
+    const res = await serveQuery(
+      { ir, params: { month: "2026-09-01" } },
+      {
+        manifest: m,
+        role: "member",
+        load: async (r) => {
+          loaded.push(r);
+          return rowsOf(r);
+        },
+      },
+    );
     expect(loaded.sort()).toEqual(["key_accounts", "sales"]);
     const local = await memoryExecutor(() => store, derivedResources).run(ir as never, { manifest: m, params: { month: "2026-09-01" } });
     expect(res.rows).toEqual(local.rows);

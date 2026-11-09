@@ -28,11 +28,18 @@ export function formatCell(v: unknown, fmt: Fmt, locale: string): string {
       return Number.isFinite(n) ? `${n.toLocaleString(locale, { maximumFractionDigits: 1 })}%` : String(v);
     }
     case "month":
-      return typeof v === "string" && MONTH.test(v) ? new Date(`${v.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" }) : String(v);
+      return typeof v === "string" && MONTH.test(v)
+        ? new Date(`${v.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" })
+        : String(v);
     case "date":
       if (typeof v !== "string" || !DATE.test(v)) return String(v);
       // Day and month; the year too when it is not this year, so an old deadline does not look recent.
-      return new Date(`${v.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", ...(v.slice(0, 4) === String(new Date().getUTCFullYear()) ? {} : { year: "numeric" }), timeZone: "UTC" });
+      return new Date(`${v.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, {
+        day: "numeric",
+        month: "short",
+        ...(v.slice(0, 4) === String(new Date().getUTCFullYear()) ? {} : { year: "numeric" }),
+        timeZone: "UTC",
+      });
     default:
       return String(v);
   }

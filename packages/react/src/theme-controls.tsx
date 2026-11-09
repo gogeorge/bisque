@@ -25,7 +25,11 @@ export function ThemeControls({ values, onChange, only }: { values: Record<strin
             {Array.isArray(t) ? (
               <select id={id} value={values[k] ?? ""} onChange={(e) => onChange(k, e.target.value)}>
                 {!values[k] && <option value="">Default</option>}
-                {t.map((o) => <option key={o} value={o}>{o}</option>)}
+                {t.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
               </select>
             ) : t === "color" ? (
               <ColorField id={id} value={values[k] ?? ""} onCommit={(v) => themeValueOk(manifest, k, v) && onChange(k, v)} />
@@ -54,7 +58,12 @@ function TextField({ id, value, placeholder, onCommit }: { id: string; value: st
   useEffect(() => setText(value), [value]);
   return (
     <input
-      id={id} type="text" value={text} placeholder={placeholder} maxLength={32} style={{ width: 96 }}
+      id={id}
+      type="text"
+      value={text}
+      placeholder={placeholder}
+      maxLength={32}
+      style={{ width: 96 }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => onCommit(text.trim())}
       onKeyDown={(e) => e.key === "Enter" && onCommit(text.trim())}
@@ -70,7 +79,10 @@ export function ThemeSwatches({ tokens }: { tokens: Record<string, string> }) {
   return (
     <div className="bq-legend" aria-hidden="true">
       {colors.map(([k, v]) => (
-        <span key={k}><i style={{ background: v }} />{themeLabel(manifest, k)}</span>
+        <span key={k}>
+          <i style={{ background: v }} />
+          {themeLabel(manifest, k)}
+        </span>
       ))}
     </div>
   );

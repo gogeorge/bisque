@@ -15,21 +15,21 @@
 >
 ```
 
-| Prop | Required | What it does |
-|---|---|---|
-| `config` | Yes | Your contract |
-| `executor` | Yes | Runs queries on data in the browser |
-| `store` | Yes | Where artifacts are saved |
-| `identity` | Yes | `{ tenant, user, role, locale, name? }`, or a function returning it. `name` is never sent to the conductor |
-| `conductor` | No | Without it, saved views still render, but nobody can create new ones |
-| `intents` | No | Your write functions, by intent name |
-| `navigation` | No | Your screen-opening functions, by navigation name |
-| `theme` | No | Values for the contract's theme tokens. Values only, never CSS text |
-| `palette` | No | Chart colors |
-| `today` | No | Today's date for relative filters. Defaults to the real date |
-| `page` | No | The page path sent with prompts. Defaults to `location.pathname` |
-| `onThemeApply`, `onThemePreview` | No | Turn on theme proposals. See [Themes and templates](/docs/themes) |
-| `onAutomationApply` | No | Turns on automation proposals, for contracts that declare `automations`. See [Automations](/docs/automations) |
+| Prop                             | Required | What it does                                                                                                  |
+| -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `config`                         | Yes      | Your contract                                                                                                 |
+| `executor`                       | Yes      | Runs queries on data in the browser                                                                           |
+| `store`                          | Yes      | Where artifacts are saved                                                                                     |
+| `identity`                       | Yes      | `{ tenant, user, role, locale, name? }`, or a function returning it. `name` is never sent to the conductor    |
+| `conductor`                      | No       | Without it, saved views still render, but nobody can create new ones                                          |
+| `intents`                        | No       | Your write functions, by intent name                                                                          |
+| `navigation`                     | No       | Your screen-opening functions, by navigation name                                                             |
+| `theme`                          | No       | Values for the contract's theme tokens. Values only, never CSS text                                           |
+| `palette`                        | No       | Chart colors                                                                                                  |
+| `today`                          | No       | Today's date for relative filters. Defaults to the real date                                                  |
+| `page`                           | No       | The page path sent with prompts. Defaults to `location.pathname`                                              |
+| `onThemeApply`, `onThemePreview` | No       | Turn on theme proposals. See [Themes and templates](/docs/themes)                                             |
+| `onAutomationApply`              | No       | Turns on automation proposals, for contracts that declare `automations`. See [Automations](/docs/automations) |
 
 Saved views keep working if the conductor is down, because only creating them depends on it.
 

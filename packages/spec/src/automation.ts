@@ -134,7 +134,8 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   const v = validateIR(a.data, m, { reads: a.manifest.reads, role: opts.role });
   P.push(...nest("data", v.problems));
   out.columns = v.columns;
-  for (const r of a.manifest.reads) if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
+  for (const r of a.manifest.reads)
+    if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
   if (v.params.length) P.push(problem("data", "unknown_param", "an automation runs on its own, with no page to follow: use fixed values or {today: n}, not params"));
   if (v.ir) {
     a.columns.forEach((c, i) => {
@@ -150,11 +151,13 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   const intents = steps.filter((x): x is IntentStep => !isNotify(x));
   const notifies = steps.filter(isNotify);
   if (notifies.length > 1) P.push(problem("then", "schema", "a workflow sends at most one message: keep one notify step"));
-  if (notifies.length && !isNotify(steps[steps.length - 1])) P.push(problem("then", "schema", "notify must be the last step: it reports the rows that went through the steps before it"));
+  if (notifies.length && !isNotify(steps[steps.length - 1]))
+    P.push(problem("then", "schema", "notify must be the last step: it reports the rows that went through the steps before it"));
   if (a.when === "always" && !notifies.length) P.push(problem("when", "schema", 'when "always" is for notifications; an intent runs only for rows'));
   steps.forEach((step, i) => {
     if (isNotify(step)) {
-      if (!m.automations?.channels[step.notify]) P.push(problem(`${at(i)}.notify`, "unknown_field", `unknown channel "${step.notify}" (channels: ${Object.keys(m.automations?.channels ?? {}).join(", ") || "none"})`));
+      if (!m.automations?.channels[step.notify])
+        P.push(problem(`${at(i)}.notify`, "unknown_field", `unknown channel "${step.notify}" (channels: ${Object.keys(m.automations?.channels ?? {}).join(", ") || "none"})`));
       return;
     }
     const name = step.intent;
@@ -172,7 +175,8 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   });
   const acts = [...new Set(intents.map((x) => x.intent))];
   const channels = notifies.map((x) => x.notify);
-  if (a.manifest.acts.join() !== acts.join()) P.push(problem("manifest.acts", "undeclared_act", `manifest.acts must be ${JSON.stringify(acts)}: the intents the steps call, in order`));
+  if (a.manifest.acts.join() !== acts.join())
+    P.push(problem("manifest.acts", "undeclared_act", `manifest.acts must be ${JSON.stringify(acts)}: the intents the steps call, in order`));
   if (a.manifest.channels.join() !== channels.join()) P.push(problem("manifest.channels", "undeclared_act", `manifest.channels must be ${JSON.stringify(channels)}`));
 
   if (!a.title[m.defaultLocale]) P.push(problem("title", "locale", `title needs a ${m.defaultLocale} entry`));
@@ -199,10 +203,14 @@ export function describeSchedule(s: Schedule, m: ContractManifest): string {
   const daily = m.automations?.cadence !== "hour";
   const when = hour === undefined && daily ? " morning" : ` at ${String(hour ?? 0).padStart(2, "0")}:00 (${m.automations?.timeZone ?? "UTC"})`;
   switch (s.every) {
-    case "day": return when === " morning" ? "Every morning" : `Every day${when}`;
-    case "weekday": return `Every weekday${when}`;
-    case "week": return `Every ${DAY_NAMES[s.on]}${when}`;
-    case "month": return `On the ${ordinal(s.day)} of every month${when === " morning" ? ", in the morning" : when}`;
+    case "day":
+      return when === " morning" ? "Every morning" : `Every day${when}`;
+    case "weekday":
+      return `Every weekday${when}`;
+    case "week":
+      return `Every ${DAY_NAMES[s.on]}${when}`;
+    case "month":
+      return `On the ${ordinal(s.day)} of every month${when === " morning" ? ", in the morning" : when}`;
   }
 }
 
@@ -245,7 +253,8 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
   if (notify) {
     const ch = channelLabel(m, notify.notify);
     if (intents.length) lines.push(`${a.when === "always" ? "Every time, even when there were none, sends" : "Then sends"} you the rows it handled by ${ch}.`);
-    else if (a.when === "always") lines.push(`Sends you ${a.repeat === "new" ? "the rows that are new since last time" : "the matching rows"} by ${ch} every time, even when there are none.`);
+    else if (a.when === "always")
+      lines.push(`Sends you ${a.repeat === "new" ? "the rows that are new since last time" : "the matching rows"} by ${ch} every time, even when there are none.`);
     else lines.push(`If ${a.repeat === "new" ? "any row is new since last time" : "any rows match"}, sends ${a.repeat === "new" ? "them" : "them all"} to you by ${ch}.`);
     changes.push(`Sends ${ch} to you only`);
   }
@@ -405,7 +414,18 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
   const state: AutomationState = { ...r.state };
   const v = validateAutomation(r.automation, m, { role: r.role });
   if (!v.ok || !v.automation) {
-    return { ran: false, state: { ...state, lastStatus: "broken", lastMessage: v.problems.map((p) => p.message).join("; ").slice(0, 500) }, problems: v.problems };
+    return {
+      ran: false,
+      state: {
+        ...state,
+        lastStatus: "broken",
+        lastMessage: v.problems
+          .map((p) => p.message)
+          .join("; ")
+          .slice(0, 500),
+      },
+      problems: v.problems,
+    };
   }
   const a = v.automation;
   const tz = m.automations?.timeZone ?? "UTC";
@@ -417,11 +437,15 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
     const loaded = new Map<string, Row[]>();
     await Promise.all(touched.map(async (res) => loaded.set(res, await opts.load(res))));
     const today = localParts(now, tz).date;
-    const result = runIR(a.data, (res) => {
-      const rows = loaded.get(res);
-      if (!rows) throw new BisqueError(`resource ${res} was not loaded`);
-      return rows;
-    }, { manifest: m, today });
+    const result = runIR(
+      a.data,
+      (res) => {
+        const rows = loaded.get(res);
+        if (!rows) throw new BisqueError(`resource ${res} was not loaded`);
+        return rows;
+      },
+      { manifest: m, today },
+    );
 
     const keyOf = (row: Row) => (a.key ? String(row[a.key] ?? "") : canonicalJson(row));
     const seen = new Set(state.seen ?? []);
@@ -438,7 +462,11 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
       if (!notify) return;
       if (!opts.notify) throw new BisqueError("this host has no channel sender");
       const d = describeAutomation(a, m, { locale: opts.locale });
-      const columns = a.columns.map((c) => ({ field: c.field, label: c.label ? localize(c.label, opts.locale ?? m.defaultLocale, m.defaultLocale) : columnLabel(v.columns[c.field], c.field), format: c.format }));
+      const columns = a.columns.map((c) => ({
+        field: c.field,
+        label: c.label ? localize(c.label, opts.locale ?? m.defaultLocale, m.defaultLocale) : columnLabel(v.columns[c.field], c.field),
+        format: c.format,
+      }));
       await opts.notify({ channel: notify.notify, automationId: r.id, title: d.title, lines: d.lines, columns, rows, matched: result.total, more: fresh.length - rows.length });
     };
 

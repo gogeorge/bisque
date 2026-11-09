@@ -56,7 +56,9 @@ function unbounded(name: string, s: JsonSchema | undefined, path = ""): string[]
   return [...new Set(out)];
 }
 
-export async function runDerivedChecks(fx: BisqueFixtures | undefined): Promise<{ label: string; resource: string; field: string; actual: number; expected: number; ok: boolean }[]> {
+export async function runDerivedChecks(
+  fx: BisqueFixtures | undefined,
+): Promise<{ label: string; resource: string; field: string; actual: number; expected: number; ok: boolean }[]> {
   const out = [];
   for (const d of fx?.derived ?? []) {
     const rows = (await d.rows()).filter((r) => (d.where ? d.where(r) : true));
@@ -68,7 +70,11 @@ export async function runDerivedChecks(fx: BisqueFixtures | undefined): Promise<
 }
 
 export function contractQuality(m: ContractManifest): { score: number; describedShare: number; glossaryTerms: number; derived: number } {
-  const fields = Object.values(m.resources).flatMap((r) => Object.entries(r.fields).filter(([f]) => f !== "id").map(([, d]) => d));
+  const fields = Object.values(m.resources).flatMap((r) =>
+    Object.entries(r.fields)
+      .filter(([f]) => f !== "id")
+      .map(([, d]) => d),
+  );
   const described = fields.filter((d) => d.describe || d.label || d.ref).length;
   const describedShare = fields.length ? described / fields.length : 0;
   const glossaryTerms = Object.keys(m.glossary ?? {}).length;
@@ -91,21 +97,46 @@ export async function buildReview(m: ContractManifest, opts: { fixtures?: Bisque
     const ex = [...opts.introspected.excluded.map((e) => e.table), ...opts.introspected.excludedFields.map((e) => `${e.table}.${e.field}`)];
     if (ex.length) items.push({ id: "excluded", section: "EXCLUDED", text: ex.join(", "), level: "risky", note: "confirm" });
   }
-  for (const key of sharedFieldKeys(m)) items.push({ id: `share:${key}`, section: "SHARED WITH MODEL", text: `${key} (values: share)`, level: "risky", note: "confirm: these values reach the model" });
+  for (const key of sharedFieldKeys(m))
+    items.push({ id: `share:${key}`, section: "SHARED WITH MODEL", text: `${key} (values: share)`, level: "risky", note: "confirm: these values reach the model" });
   for (const [name, i] of Object.entries(m.intents)) {
     const loose = unbounded(name, i.args as JsonSchema);
-    let level: ReviewItem["level"] = "ok", note = "ok";
-    if (i.money && i.policy !== "confirm") { level = "blocking"; note = "writes money: needs confirm"; }
-    else if (i.destructive && i.policy !== "confirm") { level = "blocking"; note = "destructive: needs confirm"; }
-    else if (i.policy === "silent") { level = "risky"; note = "writes without telling the user"; }
-    else if (loose.length) { level = "risky"; note = `unbounded args: ${loose.join(", ")}`; }
+    let level: ReviewItem["level"] = "ok",
+      note = "ok";
+    if (i.money && i.policy !== "confirm") {
+      level = "blocking";
+      note = "writes money: needs confirm";
+    } else if (i.destructive && i.policy !== "confirm") {
+      level = "blocking";
+      note = "destructive: needs confirm";
+    } else if (i.policy === "silent") {
+      level = "risky";
+      note = "writes without telling the user";
+    } else if (loose.length) {
+      level = "risky";
+      note = `unbounded args: ${loose.join(", ")}`;
+    }
     items.push({ id: `intent:${name}:${i.policy}`, section: "INTENTS", text: `${name.padEnd(16)}${i.policy.padEnd(12)}`, level, note });
   }
   if (m.automations) {
     const a = m.automations;
-    items.push({ id: "automations", section: "AUTOMATIONS", text: `run ${a.cadence === "hour" ? "hourly" : "daily"} (${a.timeZone}), ≤ ${a.maxPerUser} per user, roles ${a.roles === "*" ? "all" : a.roles.join(", ")}`, level: "info" });
-    for (const ch of Object.keys(a.channels)) items.push({ id: `channel:${ch}`, section: "AUTOMATIONS", text: `channel ${ch}`, level: "risky", note: "confirm: sends rows out of the app, to each automation's owner only" });
-    for (const [name, i] of Object.entries(m.intents)) if (i.automate) items.push({ id: `automate:${name}`, section: "AUTOMATIONS", text: `${name} automate`, level: "risky", note: "confirm: runs unattended, with no toast or undo" });
+    items.push({
+      id: "automations",
+      section: "AUTOMATIONS",
+      text: `run ${a.cadence === "hour" ? "hourly" : "daily"} (${a.timeZone}), ≤ ${a.maxPerUser} per user, roles ${a.roles === "*" ? "all" : a.roles.join(", ")}`,
+      level: "info",
+    });
+    for (const ch of Object.keys(a.channels))
+      items.push({
+        id: `channel:${ch}`,
+        section: "AUTOMATIONS",
+        text: `channel ${ch}`,
+        level: "risky",
+        note: "confirm: sends rows out of the app, to each automation's owner only",
+      });
+    for (const [name, i] of Object.entries(m.intents))
+      if (i.automate)
+        items.push({ id: `automate:${name}`, section: "AUTOMATIONS", text: `${name} automate`, level: "risky", note: "confirm: runs unattended, with no toast or undo" });
   }
   const checks = await runDerivedChecks(opts.fixtures);
   for (const [r, d] of Object.entries(m.resources)) {
@@ -114,13 +145,20 @@ export async function buildReview(m: ContractManifest, opts: { fixtures?: Bisque
     if (!mine.length) items.push({ id: `derived:${r}`, section: "DERIVED", text: `${r}: no fixture check`, level: "risky", note: "add one to fixtures.derived" });
     for (const c of mine)
       items.push({
-        id: `derived:${r}:${c.label}`, section: "DERIVED",
+        id: `derived:${r}:${c.label}`,
+        section: "DERIVED",
         text: `${r}.${c.field}  ${c.label} Σ ${fmt(c.actual)}${c.ok ? " = host screen ✓" : ` ≠ host screen ${fmt(c.expected)}`}`,
-        level: c.ok ? "ok" : "blocking", note: c.ok ? undefined : "re-use the host's own calculation",
+        level: c.ok ? "ok" : "blocking",
+        note: c.ok ? undefined : "re-use the host's own calculation",
       });
   }
-  const undescribed = Object.entries(m.resources).flatMap(([r, d]) => Object.entries(d.fields).filter(([f, x]) => f !== "id" && !x.describe && !x.label && !x.ref).map(([f]) => `${r}.${f}`));
-  if (undescribed.length) items.push({ id: "undescribed", section: "UNREVIEWED", text: `${undescribed.length} fields without a description or label`, level: "info", note: "read" });
+  const undescribed = Object.entries(m.resources).flatMap(([r, d]) =>
+    Object.entries(d.fields)
+      .filter(([f, x]) => f !== "id" && !x.describe && !x.label && !x.ref)
+      .map(([f]) => `${r}.${f}`),
+  );
+  if (undescribed.length)
+    items.push({ id: "undescribed", section: "UNREVIEWED", text: `${undescribed.length} fields without a description or label`, level: "info", note: "read" });
   return items;
 }
 
@@ -144,7 +182,14 @@ export function signReview(m: ContractManifest, hash: string, items: ReviewItem[
   const blocking = items.filter((i) => i.level === "blocking");
   if (blocking.length) throw new Error(`cannot sign: ${blocking.map((b) => `${b.text.trim()} (${b.note})`).join("; ")}`);
   if (!signer.trim()) throw new Error("--sign needs the signer's name or email");
-  return { app: m.app, version: m.version, contractHash: hash, signer: signer.trim(), signedAt: now.toISOString(), acknowledged: items.filter((i) => i.level === "risky").map((i) => i.id) };
+  return {
+    app: m.app,
+    version: m.version,
+    contractHash: hash,
+    signer: signer.trim(),
+    signedAt: now.toISOString(),
+    acknowledged: items.filter((i) => i.level === "risky").map((i) => i.id),
+  };
 }
 
 /** Risky items present now that the signature did not cover. */

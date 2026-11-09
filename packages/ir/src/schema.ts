@@ -19,10 +19,7 @@ export const SET_OPS = ["in", "notIn"] as const;
 export const MATCH_OP = "match" as const;
 export const NULL_OPS = ["isNull", "notNull"] as const;
 
-export const Cond = z.union([
-  z.tuple([z.string(), z.enum([...COMPARE_OPS, ...SET_OPS, MATCH_OP]), Value]),
-  z.tuple([z.string(), z.enum(NULL_OPS)]),
-]);
+export const Cond = z.union([z.tuple([z.string(), z.enum([...COMPARE_OPS, ...SET_OPS, MATCH_OP]), Value]), z.tuple([z.string(), z.enum(NULL_OPS)])]);
 
 export const Join = z.object({ on: z.string(), to: z.string() }).strict();
 

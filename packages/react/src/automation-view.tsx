@@ -57,17 +57,28 @@ export function AutomationCard({ p, onApply, onDiscard }: { p: AutomationTurn; o
         <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "automationSaved")} ✓` : p.repaired ? t(locale, "adjusted") : t(locale, "automation")}</span>
       </div>
       <div className="bq-proposal-body">
-        {d.lines.map((l, i) => <p key={i}>{l}</p>)}
+        {d.lines.map((l, i) => (
+          <p key={i}>{l}</p>
+        ))}
         {p.note && <p className="bq-muted">{p.note}</p>}
         <dl className="bq-meta">
-          <dt>{t(locale, "reads")}</dt><dd>{d.reads.join(", ")}</dd>
-          <dt>{t(locale, "changes")}</dt><dd>{d.changes.join("; ") || t(locale, "nothing")}</dd>
-          <dt>{t(locale, "placed")}</dt><dd>{t(locale, "runsOnServer")} · {t(locale, "forYou")}</dd>
+          <dt>{t(locale, "reads")}</dt>
+          <dd>{d.reads.join(", ")}</dd>
+          <dt>{t(locale, "changes")}</dt>
+          <dd>{d.changes.join("; ") || t(locale, "nothing")}</dd>
+          <dt>{t(locale, "placed")}</dt>
+          <dd>
+            {t(locale, "runsOnServer")} · {t(locale, "forYou")}
+          </dd>
         </dl>
         {open && (
           <div className="bq-actions" style={{ marginTop: 4 }}>
-            <button type="button" className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
-            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!q.ok}>{t(locale, "apply")}</button>
+            <button type="button" className="bq-btn" onClick={onDiscard}>
+              {t(locale, "discard")}
+            </button>
+            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!q.ok}>
+              {t(locale, "apply")}
+            </button>
           </div>
         )}
         {open && (

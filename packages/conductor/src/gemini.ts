@@ -55,9 +55,13 @@ export class GeminiProvider implements ModelProvider {
     const content = parts.map(fromPart).filter((b): b is ModelBlock => !!b);
     const finish = cand?.finishReason ?? "STOP";
     const stopReason =
-      finish === "MAX_TOKENS" ? "max_tokens"
-      : finish === "SAFETY" || finish === "PROHIBITED_CONTENT" || finish === "BLOCKLIST" || json.promptFeedback?.blockReason ? "refusal"
-      : content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn";
+      finish === "MAX_TOKENS"
+        ? "max_tokens"
+        : finish === "SAFETY" || finish === "PROHIBITED_CONTENT" || finish === "BLOCKLIST" || json.promptFeedback?.blockReason
+          ? "refusal"
+          : content.some((b) => b.type === "tool_use")
+            ? "tool_use"
+            : "end_turn";
     const u = json.usageMetadata ?? {};
     return {
       content,
@@ -83,7 +87,13 @@ function fromPart(p: Part): ModelBlock | null {
   if (p.thought === true) return { type: "opaque", raw: p };
   if (p.functionCall && typeof p.functionCall === "object") {
     const fc = p.functionCall as { id?: string; name: string; args?: unknown };
-    return { type: "tool_use", id: fc.id ?? `gemini_call_${++callSeq}`, name: fc.name, input: fc.args ?? {}, provider: p.thoughtSignature ? { thoughtSignature: p.thoughtSignature } : undefined };
+    return {
+      type: "tool_use",
+      id: fc.id ?? `gemini_call_${++callSeq}`,
+      name: fc.name,
+      input: fc.args ?? {},
+      provider: p.thoughtSignature ? { thoughtSignature: p.thoughtSignature } : undefined,
+    };
   }
   if (typeof p.text === "string") return { type: "text", text: p.text };
   return { type: "opaque", raw: p };
@@ -97,14 +107,18 @@ export function toContents(messages: ModelMessage[]): { role: "user" | "model"; 
     role: m.role === "assistant" ? "model" : "user",
     parts: m.content.map((b): Part => {
       switch (b.type) {
-        case "text": return { text: b.text };
+        case "text":
+          return { text: b.text };
         case "tool_use": {
           const sig = (b.provider as { thoughtSignature?: string } | undefined)?.thoughtSignature;
           return { functionCall: { id: b.id, name: b.name, args: b.input ?? {} }, ...(sig ? { thoughtSignature: sig } : {}) };
         }
         case "tool_result":
-          return { functionResponse: { id: b.tool_use_id, name: names.get(b.tool_use_id) ?? "propose_spec", response: { content: b.content, ...(b.is_error ? { error: true } : {}) } } };
-        case "opaque": return (b.raw ?? {}) as Part;
+          return {
+            functionResponse: { id: b.tool_use_id, name: names.get(b.tool_use_id) ?? "propose_spec", response: { content: b.content, ...(b.is_error ? { error: true } : {}) } },
+          };
+        case "opaque":
+          return (b.raw ?? {}) as Part;
       }
     }),
   }));

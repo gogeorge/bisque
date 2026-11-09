@@ -10,9 +10,26 @@ export function Field({ label, name, type = "text", autoComplete, error, hint, v
   return (
     <div className="field">
       <label htmlFor={name}>{label}</label>
-      <input id={name} name={name} type={type} autoComplete={autoComplete} value={value} aria-invalid={!!error} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} />
-      {hint && <p className="field-hint" id={`${name}-hint`}>{hint}</p>}
-      {error && <p className="field-error" id={`${name}-error`}>{error}</p>}
+      <input
+        id={name}
+        name={name}
+        type={type}
+        autoComplete={autoComplete}
+        value={value}
+        aria-invalid={!!error}
+        aria-describedby={describedBy}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {hint && (
+        <p className="field-hint" id={`${name}-hint`}>
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p className="field-error" id={`${name}-error`}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -57,10 +74,23 @@ export function SignUp() {
         <Field label="Your name" name="name" autoComplete="name" value={form.name} onChange={set("name")} error={errors.name} />
         <Field label="Work email" name="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email} />
         <Field label="Company or project" name="company" autoComplete="organization" value={form.company} onChange={set("company")} error={errors.company} />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" value={form.password} onChange={set("password")} error={errors.password} hint={PASSWORD_NOTE} />
-        <button type="submit" className="btn btn-wide">Create account</button>
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          value={form.password}
+          onChange={set("password")}
+          error={errors.password}
+          hint={PASSWORD_NOTE}
+        />
+        <button type="submit" className="btn btn-wide">
+          Create account
+        </button>
       </form>
-      <p className="auth-switch">Already have an account? <Link to={`/login${next === "/dashboard" ? "" : `?next=${encodeURIComponent(next)}`}`}>Log in</Link></p>
+      <p className="auth-switch">
+        Already have an account? <Link to={`/login${next === "/dashboard" ? "" : `?next=${encodeURIComponent(next)}`}`}>Log in</Link>
+      </p>
     </div>
   );
 }
@@ -89,10 +119,23 @@ export function LogIn() {
       <p className="auth-lede">Accounts only exist in the browser you created them in.</p>
       <form onSubmit={submit} noValidate>
         <Field label="Email" name="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email} />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" value={form.password} onChange={set("password")} error={errors.password} hint="This is a simulation: any password works for an existing account." />
-        <button type="submit" className="btn btn-wide">Log in</button>
+        <Field
+          label="Password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={form.password}
+          onChange={set("password")}
+          error={errors.password}
+          hint="This is a simulation: any password works for an existing account."
+        />
+        <button type="submit" className="btn btn-wide">
+          Log in
+        </button>
       </form>
-      <p className="auth-switch">New here? <Link to={`/signup${next === "/dashboard" ? "" : `?next=${encodeURIComponent(next)}`}`}>Create an account</Link></p>
+      <p className="auth-switch">
+        New here? <Link to={`/signup${next === "/dashboard" ? "" : `?next=${encodeURIComponent(next)}`}`}>Create an account</Link>
+      </p>
     </div>
   );
 }

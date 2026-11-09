@@ -30,4 +30,4 @@ export type IntentHandler<A = any> = (args: A, ctx: IntentContext) => Promise<In
 // biome-ignore lint/suspicious/noExplicitAny: as for IntentHandler.
 export type NavigationHandler<A = any> = (args: A) => void;
 
-export type Json =string | number | boolean | null | Json[] | { [k: string]: Json };
+export type Json = string | number | boolean | null | Json[] | { [k: string]: Json };

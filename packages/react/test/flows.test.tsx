@@ -45,9 +45,20 @@ async function setup() {
   function Shell() {
     const [page, setPage] = useState<string | null>(null);
     return (
-      <BisqueProvider config={contract} executor={executor} store={store} conductor={conductor} intents={createActions(host) as never}
-        navigation={{ "open.product": openProduct }} identity={ana} today={DEMO_TODAY} page="/">
-        <nav aria-label="sidebar"><BisqueNav slot="nav.primary" current={page} onSelect={setPage} /></nav>
+      <BisqueProvider
+        config={contract}
+        executor={executor}
+        store={store}
+        conductor={conductor}
+        intents={createActions(host) as never}
+        navigation={{ "open.product": openProduct }}
+        identity={ana}
+        today={DEMO_TODAY}
+        page="/"
+      >
+        <nav aria-label="sidebar">
+          <BisqueNav slot="nav.primary" current={page} onSelect={setPage} />
+        </nav>
         {page ? <BisquePage slot="nav.primary" id={page} /> : <BisqueSlot id="month.below-table" context={{ month: "2026-10-01" }} />}
       </BisqueProvider>
     );

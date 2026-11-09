@@ -34,11 +34,12 @@ This is latency-sensitive: keep reasoning brief and go straight to the tool call
 export const TOOLS: ModelTool[] = [
   {
     name: "propose_spec",
-    description: "Propose an L1 spec artifact. The host validates it, renders a live preview on the user's data and shows Apply / Discard. Nothing is saved until the user applies it.",
+    description:
+      "Propose an L1 spec artifact. The host validates it, renders a live preview on the user's data and shows Apply / Discard. Nothing is saved until the user applies it.",
     input_schema: {
       type: "object",
       properties: {
-        draft: { type: "object", description: "The complete draft: { kind: \"spec\", body, manifest, placement } as described in the spec format." },
+        draft: { type: "object", description: 'The complete draft: { kind: "spec", body, manifest, placement } as described in the spec format.' },
         note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the chart; the host does that." },
       },
       required: ["draft"],
@@ -50,7 +51,11 @@ export const TOOLS: ModelTool[] = [
     input_schema: {
       type: "object",
       properties: {
-        tokens: { type: "object", description: "Token name to value, only for tokens that change. Colours are hex like #0f5c8a; options are exactly as listed.", additionalProperties: { type: "string" } },
+        tokens: {
+          type: "object",
+          description: "Token name to value, only for tokens that change. Colours are hex like #0f5c8a; options are exactly as listed.",
+          additionalProperties: { type: "string" },
+        },
         note: { type: "string", description: "Optional, at most one short sentence to the user. Do not list the changes; the host does that." },
       },
       required: ["tokens"],
@@ -58,7 +63,8 @@ export const TOOLS: ModelTool[] = [
   },
   {
     name: "propose_automation",
-    description: "Propose an automation: a query the host checks on a schedule, and one action (notify the user on a declared channel, or run an automatable intent). The host validates it, shows what matches today and saves it only when the user clicks Apply.",
+    description:
+      "Propose an automation: a query the host checks on a schedule, and one action (notify the user on a declared channel, or run an automatable intent). The host validates it, shows what matches today and saves it only when the user clicks Apply.",
     input_schema: {
       type: "object",
       properties: {
@@ -87,8 +93,8 @@ export const TOOLS: ModelTool[] = [
       type: "object",
       properties: {
         message: { type: "string", description: "Two sentences at most, to the user." },
-        capability: { type: "string", description: "Short label for the missing capability, e.g. \"scheduled email\", \"external data\", \"delete orders\"." },
-        nearest: { type: "string", description: "The closest thing you can build, as a request the user can accept, e.g. \"A Run-outs, next 4 weeks view in the sidebar\"." },
+        capability: { type: "string", description: 'Short label for the missing capability, e.g. "scheduled email", "external data", "delete orders".' },
+        nearest: { type: "string", description: 'The closest thing you can build, as a request the user can accept, e.g. "A Run-outs, next 4 weeks view in the sidebar".' },
       },
       required: ["message", "capability"],
     },

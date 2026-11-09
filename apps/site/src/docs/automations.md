@@ -1,6 +1,6 @@
 # Automations
 
-Automations are rules your app runs by itself, on a schedule: *"email me when a critical card has been open for more than a week"*, *"every Monday, add overdue invoices to my tasks"*. The model proposes the rule. Your server stores it, runs it as its owner and delivers the result, and your rows never reach the model.
+Automations are rules your app runs by itself, on a schedule: _"email me when a critical card has been open for more than a week"_, _"every Monday, add overdue invoices to my tasks"_. The model proposes the rule. Your server stores it, runs it as its owner and delivers the result, and your rows never reach the model.
 
 They're off until the contract declares them.
 
@@ -13,11 +13,11 @@ defineBisque({
     "task.add": { policy: "toast-undo", args: z.object({ card_id: id }), automate: true },
   },
   automations: {
-    cadence: "day",                  // how often your scheduler ticks: "day" or "hour"
+    cadence: "day", // how often your scheduler ticks: "day" or "hour"
     channels: { email: { label: "email", describe: "an email to the member's own sign-in address" } },
-    timeZone: "Europe/Bucharest",    // schedules are read in this zone (default UTC)
+    timeZone: "Europe/Bucharest", // schedules are read in this zone (default UTC)
     maxPerUser: 20,
-    roles: ["member", "admin"],      // who may create them (default: everyone)
+    roles: ["member", "admin"], // who may create them (default: everyone)
   },
 });
 ```
@@ -29,15 +29,15 @@ defineBisque({
 
 An automation is data, like a spec:
 
-| Field | What it holds |
-|---|---|
+| Field      | What it holds                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
 | `schedule` | `day`, `weekday`, `week` with `on`, `month` with `day`, or `hour`. An `at` hour only when `cadence` is `"hour"` |
-| `data` | A query, in the same format as a view's. No params: relative dates use `{ "today": n }` |
-| `when` | `rows`: only when there's something to report. `always`: a digest every time |
-| `repeat` | `new`: report each row once, by its `key`. `all`: every matching row every time |
-| `columns` | What a message shows, 1 to 8 columns |
-| `then` | One step, or a workflow (see below) |
-| `manifest` | What it reads, the intents it calls and the channel it uses, checked against the steps |
+| `data`     | A query, in the same format as a view's. No params: relative dates use `{ "today": n }`                         |
+| `when`     | `rows`: only when there's something to report. `always`: a digest every time                                    |
+| `repeat`   | `new`: report each row once, by its `key`. `all`: every matching row every time                                 |
+| `columns`  | What a message shows, 1 to 8 columns                                                                            |
+| `then`     | One step, or a workflow (see below)                                                                             |
+| `manifest` | What it reads, the intents it calls and the channel it uses, checked against the steps                          |
 
 The card the user approves is written by code from the rule (`describeAutomation`), and its preview runs the query on the user's data, in the browser.
 
@@ -92,7 +92,7 @@ const out = await runAutomation(
   { id: row.id, role: ownerRole, automation: row.automation, createdAt: row.createdAt, state: row.state },
   {
     manifest,
-    load: (resource) => loadRowsFor(owner, resource),   // scoped and capped, as for serveQuery
+    load: (resource) => loadRowsFor(owner, resource), // scoped and capped, as for serveQuery
     notify: (message) => sendEmail(owner.email, message), // always the owner
     act: (intent, args) => runIntentAs(owner, intent, args),
   },

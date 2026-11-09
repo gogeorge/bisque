@@ -67,7 +67,11 @@ export type StaticContract = { manifest: ContractManifest; review: ReviewRecord 
  * the same. A contract is served only when its review sheet is signed for
  * exactly its hash, unless `requireSignature` is off (development only).
  */
-export function staticRegistry(apps: AppConfig[], contracts: StaticContract[], opts: { requireSignature?: boolean; onUnsigned?: (app: string, hash: string) => void } = {}): ContractRegistry {
+export function staticRegistry(
+  apps: AppConfig[],
+  contracts: StaticContract[],
+  opts: { requireSignature?: boolean; onUnsigned?: (app: string, hash: string) => void } = {},
+): ContractRegistry {
   const mem = memoryRegistry(apps);
   const requireSignature = opts.requireSignature ?? true;
   /** Bundled contracts refused for want of a signature, so the error can say so instead of "not pushed". */
@@ -81,7 +85,12 @@ export function staticRegistry(apps: AppConfig[], contracts: StaticContract[], o
         if (!signed) opts.onUnsigned?.(c.manifest.app, hash);
         if (!signed && requireSignature) unsigned.set(`${c.manifest.app}/${hash}`, c.review);
         if (signed || !requireSignature)
-          await mem.put({ manifest: c.manifest, hash, review: c.review ?? { contractHash: hash, signer: "(unsigned, development)", signedAt: "" }, pushedAt: new Date(0).toISOString() });
+          await mem.put({
+            manifest: c.manifest,
+            hash,
+            review: c.review ?? { contractHash: hash, signer: "(unsigned, development)", signedAt: "" },
+            pushedAt: new Date(0).toISOString(),
+          });
       }
     })());
   return {

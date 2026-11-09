@@ -34,7 +34,13 @@ export default function LiveDemo() {
   // The same check a host runs on every proposal, whoever wrote it.
   const checked = useMemo(() => validateDraft(current.draft as unknown as Draft, manifest, { role: identity.role }), [current]);
   const description = useMemo(() => (checked.draft ? describeDraft(checked.draft, manifest, { locale: "en", context }) : null), [checked]);
-  const request = { prompt: current.prompt, context: { page: "/", slot: "home.main", locale: "en", values: context }, contract: { app: manifest.app, version: manifest.version, hash }, history: [], sharedValues };
+  const request = {
+    prompt: current.prompt,
+    context: { page: "/", slot: "home.main", locale: "en", values: context },
+    contract: { app: manifest.app, version: manifest.version, hash },
+    history: [],
+    sharedValues,
+  };
 
   return (
     <BisqueProvider config={sampleContract} executor={executor} store={artifacts} identity={identity} theme={theme} palette={palette} page="/">
@@ -62,8 +68,14 @@ export default function LiveDemo() {
                 <p className="eyebrow">Your app's description, written by code</p>
                 <p>{description.lines.join(" ")}</p>
                 <dl>
-                  <div><dt>Reads</dt><dd>{description.reads.join(", ")}</dd></div>
-                  <div><dt>Changes</dt><dd>{description.changes.join(", ") || "nothing"}</dd></div>
+                  <div>
+                    <dt>Reads</dt>
+                    <dd>{description.reads.join(", ")}</dd>
+                  </div>
+                  <div>
+                    <dt>Changes</dt>
+                    <dd>{description.changes.join(", ") || "nothing"}</dd>
+                  </div>
                 </dl>
               </div>
             )}
@@ -78,13 +90,23 @@ export default function LiveDemo() {
               <span className="eyebrow">The conductor and the model</span>
               {/* biome-ignore lint/a11y/useSemanticElements: a pair of toggle buttons, not a form. */}
               <div className="demo-tabs" role="group" aria-label="Choose what to show">
-                <button type="button" aria-pressed={tab === "request"} onClick={() => setTab("request")}>Received</button>
-                <button type="button" aria-pressed={tab === "answer"} onClick={() => setTab("answer")}>Sent back</button>
+                <button type="button" aria-pressed={tab === "request"} onClick={() => setTab("request")}>
+                  Received
+                </button>
+                <button type="button" aria-pressed={tab === "answer"} onClick={() => setTab("answer")}>
+                  Sent back
+                </button>
               </div>
             </header>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to be able to reach it. */}
-            <pre className="demo-json" tabIndex={0}>{JSON.stringify(tab === "request" ? request : current.draft, null, 2)}</pre>
-            <p className="demo-note">{tab === "request" ? "Account names are here because this contract marks them shareable. Prices, units and orders are not." : "A declarative spec. No code, no URLs, no records. Your app validates it before anything runs."}</p>
+            <pre className="demo-json" tabIndex={0}>
+              {JSON.stringify(tab === "request" ? request : current.draft, null, 2)}
+            </pre>
+            <p className="demo-note">
+              {tab === "request"
+                ? "Account names are here because this contract marks them shareable. Prices, units and orders are not."
+                : "A declarative spec. No code, no URLs, no records. Your app validates it before anything runs."}
+            </p>
           </section>
         </div>
         <p className="demo-foot">The chart, validator and description on this page are the real ones. The answers are written in advance, so no model runs here.</p>

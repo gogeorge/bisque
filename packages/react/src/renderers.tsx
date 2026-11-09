@@ -48,25 +48,39 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
     const targetTotals = new Map<string, number>();
     for (const r of p.rows) targetTotals.set(label(r[target]), (targetTotals.get(label(r[target])) ?? 0) + num(r[value]));
     const max = p.spec.otherBucket?.maxTargets;
-    const keep = new Set([...targetTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, max ?? Infinity).map(([k]) => k));
+    const keep = new Set(
+      [...targetTotals.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, max ?? Infinity)
+        .map(([k]) => k),
+    );
     const links = new Map<string, { s: string; t: string; v: number; row: Row | null }>();
     for (const r of p.rows) {
       const s = label(r[source]);
       const t = keep.has(label(r[target])) ? label(r[target]) : OTHER;
       const k = `${s}\u0000${t}`;
       const cur = links.get(k);
-      if (cur) { cur.v += num(r[value]); cur.row = t === OTHER ? null : cur.row; }
-      else links.set(k, { s, t, v: num(r[value]), row: t === OTHER ? null : r });
+      if (cur) {
+        cur.v += num(r[value]);
+        cur.row = t === OTHER ? null : cur.row;
+      } else links.set(k, { s, t, v: num(r[value]), row: t === OTHER ? null : r });
     }
     const L = [...links.values()].filter((l) => l.v > 0);
-    const sTot = new Map<string, number>(), tTot = new Map<string, number>();
-    for (const l of L) { sTot.set(l.s, (sTot.get(l.s) ?? 0) + l.v); tTot.set(l.t, (tTot.get(l.t) ?? 0) + l.v); }
+    const sTot = new Map<string, number>(),
+      tTot = new Map<string, number>();
+    for (const l of L) {
+      sTot.set(l.s, (sTot.get(l.s) ?? 0) + l.v);
+      tTot.set(l.t, (tTot.get(l.t) ?? 0) + l.v);
+    }
     const order = (m: Map<string, number>) => [...m.entries()].sort((a, b) => (a[0] === OTHER ? 1 : b[0] === OTHER ? -1 : b[1] - a[1])).map(([k]) => k);
     return { links: L, sources: order(sTot), targets: order(tTot), sTot, tTot, total: L.reduce((a, l) => a + l.v, 0) };
   }, [p.rows, source, target, value, p.spec.otherBucket?.maxTargets]);
 
   if (!model.links.length) return null;
-  const W = 680, gap = 6, nodeW = 10, labelW = 150;
+  const W = 680,
+    gap = 6,
+    nodeW = 10,
+    labelW = 150;
   const n = Math.max(model.sources.length, model.targets.length);
   const H = Math.max(180, n * 24 + 20);
   const scale = (H - 20 - gap * (n - 1)) / model.total;
@@ -74,45 +88,77 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
     const used = keys.reduce((a, k) => a + totals.get(k)! * scale, 0) + gap * (keys.length - 1);
     let y = 10 + (H - 20 - used) / 2;
     const out = new Map<string, { y: number; h: number }>();
-    for (const k of keys) { const h = Math.max(1, totals.get(k)! * scale); out.set(k, { y, h }); y += h + gap; }
+    for (const k of keys) {
+      const h = Math.max(1, totals.get(k)! * scale);
+      out.set(k, { y, h });
+      y += h + gap;
+    }
     return out;
   };
-  const sPos = place(model.sources, model.sTot), tPos = place(model.targets, model.tTot);
-  const xL = labelW, xR = W - labelW - nodeW;
-  const sOff = new Map<string, number>(), tOff = new Map<string, number>();
+  const sPos = place(model.sources, model.sTot),
+    tPos = place(model.targets, model.tTot);
+  const xL = labelW,
+    xR = W - labelW - nodeW;
+  const sOff = new Map<string, number>(),
+    tOff = new Map<string, number>();
   const colorOf = new Map(model.sources.map((s, i) => [s, p.palette[i % p.palette.length]]));
   const fmt = fmtOf(p, value);
   const sorted = [...model.links].sort((a, b) => model.sources.indexOf(a.s) - model.sources.indexOf(b.s) || model.targets.indexOf(a.t) - model.targets.indexOf(b.t));
   const share = (l: { s: string; t: string; v: number }) =>
-    mode === "share-of-source" ? ` (${((l.v / model.sTot.get(l.s)!) * 100).toFixed(1)}% of ${l.s})` : mode === "share-of-total" ? ` (${((l.v / model.total) * 100).toFixed(1)}% of total)` : "";
+    mode === "share-of-source"
+      ? ` (${((l.v / model.sTot.get(l.s)!) * 100).toFixed(1)}% of ${l.s})`
+      : mode === "share-of-total"
+        ? ` (${((l.v / model.total) * 100).toFixed(1)}% of total)`
+        : "";
   return (
     <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={localize(p.spec.title, p.locale, p.defaultLocale)}>
       {sorted.map((l, i) => {
-        const sp = sPos.get(l.s)!, tp = tPos.get(l.t)!;
+        const sp = sPos.get(l.s)!,
+          tp = tPos.get(l.t)!;
         const h = l.v * scale;
-        const y0 = sp.y + (sOff.get(l.s) ?? 0) + h / 2, y1 = tp.y + (tOff.get(l.t) ?? 0) + h / 2;
-        sOff.set(l.s, (sOff.get(l.s) ?? 0) + h); tOff.set(l.t, (tOff.get(l.t) ?? 0) + h);
+        const y0 = sp.y + (sOff.get(l.s) ?? 0) + h / 2,
+          y1 = tp.y + (tOff.get(l.t) ?? 0) + h / 2;
+        sOff.set(l.s, (sOff.get(l.s) ?? 0) + h);
+        tOff.set(l.t, (tOff.get(l.t) ?? 0) + h);
         const mx = (xL + nodeW + xR) / 2;
         const clickable = !!(l.row && p.onItemClick);
         return (
-          <path key={i} d={`M${xL + nodeW},${y0} C${mx},${y0} ${mx},${y1} ${xR},${y1}`} fill="none" stroke={colorOf.get(l.s)} strokeOpacity={0.35} strokeWidth={Math.max(1, h)}
-            {...clickProps(clickable ? () => p.onItemClick!(l.row!) : undefined)}>
+          <path
+            key={i}
+            d={`M${xL + nodeW},${y0} C${mx},${y0} ${mx},${y1} ${xR},${y1}`}
+            fill="none"
+            stroke={colorOf.get(l.s)}
+            strokeOpacity={0.35}
+            strokeWidth={Math.max(1, h)}
+            {...clickProps(clickable ? () => p.onItemClick!(l.row!) : undefined)}
+          >
             <title>{`${l.s} → ${l.t}: ${formatCell(l.v, fmt, p.locale)}${share(l)}`}</title>
           </path>
         );
       })}
-      {model.sources.map((s) => { const q = sPos.get(s)!; return (
-        <g key={`s-${s}`}>
-          <rect x={xL} y={q.y} width={nodeW} height={q.h} fill={colorOf.get(s)} rx={2} />
-          <text x={xL - 6} y={q.y + q.h / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>{truncate(s, 20)} <tspan className="bq-axis">{compact(model.sTot.get(s)!, p.locale)}</tspan></text>
-        </g>
-      ); })}
-      {model.targets.map((t) => { const q = tPos.get(t)!; const row = model.links.find((l) => l.t === t)?.row; return (
-        <g key={`t-${t}`} {...clickProps(row && p.onItemClick ? () => p.onItemClick!(row) : undefined)}>
-          <rect x={xR} y={q.y} width={nodeW} height={q.h} fill="var(--bq-muted)" rx={2} />
-          <text x={xR + nodeW + 6} y={q.y + q.h / 2} dominantBaseline="middle" fontSize={12}>{truncate(t, 20)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan></text>
-        </g>
-      ); })}
+      {model.sources.map((s) => {
+        const q = sPos.get(s)!;
+        return (
+          <g key={`s-${s}`}>
+            <rect x={xL} y={q.y} width={nodeW} height={q.h} fill={colorOf.get(s)} rx={2} />
+            <text x={xL - 6} y={q.y + q.h / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
+              {truncate(s, 20)} <tspan className="bq-axis">{compact(model.sTot.get(s)!, p.locale)}</tspan>
+            </text>
+          </g>
+        );
+      })}
+      {model.targets.map((t) => {
+        const q = tPos.get(t)!;
+        const row = model.links.find((l) => l.t === t)?.row;
+        return (
+          <g key={`t-${t}`} {...clickProps(row && p.onItemClick ? () => p.onItemClick!(row) : undefined)}>
+            <rect x={xR} y={q.y} width={nodeW} height={q.h} fill="var(--bq-muted)" rx={2} />
+            <text x={xR + nodeW + 6} y={q.y + q.h / 2} dominantBaseline="middle" fontSize={12}>
+              {truncate(t, 20)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan>
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -164,7 +210,11 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
       const tot = (c: string) => seriesKeys.reduce((a, s) => a + (val.get(`${c}\u0000${s}`) ?? 0), 0);
       const sorted = [...cats].sort((a, b) => tot(b) - tot(a));
       const rest = sorted.slice(maxCats);
-      for (const s of seriesKeys) val.set(`${OTHER}\u0000${s}`, rest.reduce((a, c) => a + (val.get(`${c}\u0000${s}`) ?? 0), 0));
+      for (const s of seriesKeys)
+        val.set(
+          `${OTHER}\u0000${s}`,
+          rest.reduce((a, c) => a + (val.get(`${c}\u0000${s}`) ?? 0), 0),
+        );
       cats = [...cats.filter((c) => !rest.includes(c)), OTHER];
     }
     return { cats, seriesKeys: seriesKeys.slice(0, 8), val, firstRow };
@@ -178,13 +228,23 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   const color = (i: number) => p.palette[i % p.palette.length];
   const fmt = fmtOf(p, ys[0]);
   const legend = seriesKeys.length > 1 && (
-    <div className="bq-legend">{seriesKeys.map((s, i) => <span key={s}><i style={{ background: color(i) }} />{series ? s : colLabel(p, s)}</span>)}</div>
+    <div className="bq-legend">
+      {seriesKeys.map((s, i) => (
+        <span key={s}>
+          <i style={{ background: color(i) }} />
+          {series ? s : colLabel(p, s)}
+        </span>
+      ))}
+    </div>
   );
   const click = (c: string) => (p.onItemClick && model.firstRow.has(c) ? () => p.onItemClick!(model.firstRow.get(c)!) : undefined);
   const tip = (c: string, s: string) => `${c}${seriesKeys.length > 1 ? ` · ${series ? s : colLabel(p, s)}` : ""}: ${formatCell(get(c, s), fmt, p.locale)}`;
 
   if (horizontal) {
-    const rowH = 22, W = 680, left = 170, H = cats.length * rowH + 24;
+    const rowH = 22,
+      W = 680,
+      left = 170,
+      H = cats.length * rowH + 24;
     const sx = (v: number) => (v / maxV) * (W - left - 60);
     return (
       <>
@@ -194,11 +254,17 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             const y = i * rowH + 4;
             return (
               <g key={c} {...clickProps(click(c))}>
-                <text x={left - 8} y={y + rowH / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>{truncate(c, 24)}</text>
+                <text x={left - 8} y={y + rowH / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
+                  {truncate(c, 24)}
+                </text>
                 {seriesKeys.map((s, j) => {
                   const w = sx(get(c, s));
                   const bh = stacked ? rowH - 6 : (rowH - 6) / seriesKeys.length;
-                  const rect = <rect key={s} x={left + (stacked ? acc : 0)} y={y + (stacked ? 0 : j * bh)} width={Math.max(0, w)} height={bh} fill={color(j)} rx={2}><title>{tip(c, s)}</title></rect>;
+                  const rect = (
+                    <rect key={s} x={left + (stacked ? acc : 0)} y={y + (stacked ? 0 : j * bh)} width={Math.max(0, w)} height={bh} fill={color(j)} rx={2}>
+                      <title>{tip(c, s)}</title>
+                    </rect>
+                  );
                   acc += w;
                   return rect;
                 })}
@@ -214,8 +280,11 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
     );
   }
 
-  const W = 680, H = 260, m = { l: 48, r: 12, t: 10, b: 52 };
-  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const W = 680,
+    H = 260,
+    m = { l: 48, r: 12, t: 10, b: 52 };
+  const iw = W - m.l - m.r,
+    ih = H - m.t - m.b;
   const band = iw / cats.length;
   const sy = (v: number) => m.t + ih - (v / maxV) * ih;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxV);
@@ -226,11 +295,20 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
         {ticks.map((tv) => (
           <g key={tv}>
             <line x1={m.l} x2={W - m.r} y1={sy(tv)} y2={sy(tv)} stroke="var(--bq-border)" />
-            <text x={m.l - 6} y={sy(tv)} textAnchor="end" dominantBaseline="middle" className="bq-axis">{compact(tv, p.locale)}</text>
+            <text x={m.l - 6} y={sy(tv)} textAnchor="end" dominantBaseline="middle" className="bq-axis">
+              {compact(tv, p.locale)}
+            </text>
           </g>
         ))}
         {cats.map((c, i) => (
-          <text key={c} className="bq-axis" x={m.l + band * (i + 0.5)} y={H - m.b + 14} textAnchor={rotate ? "end" : "middle"} transform={rotate ? `rotate(-35 ${m.l + band * (i + 0.5)} ${H - m.b + 14})` : undefined}>
+          <text
+            key={c}
+            className="bq-axis"
+            x={m.l + band * (i + 0.5)}
+            y={H - m.b + 14}
+            textAnchor={rotate ? "end" : "middle"}
+            transform={rotate ? `rotate(-35 ${m.l + band * (i + 0.5)} ${H - m.b + 14})` : undefined}
+          >
             {truncate(c, 16)}
           </text>
         ))}
@@ -246,7 +324,11 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
                   const y0 = stacked ? sy(acc + v) : sy(v);
                   const h = stacked ? sy(acc) - sy(acc + v) : m.t + ih - sy(v);
                   acc += v;
-                  return <rect key={s} x={x0} y={y0} width={bw} height={Math.max(0, h)} fill={color(j)} rx={2}><title>{tip(c, s)}</title></rect>;
+                  return (
+                    <rect key={s} x={x0} y={y0} width={bw} height={Math.max(0, h)} fill={color(j)} rx={2}>
+                      <title>{tip(c, s)}</title>
+                    </rect>
+                  );
                 })}
               </g>
             );
@@ -261,12 +343,19 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
               });
               if (stacked) cats.forEach((c, i) => (base[i] += get(c, s)));
               const line = pts.map((q, i) => `${i ? "L" : "M"}${q.x},${q.y}`).join(" ");
-              const area = `${line} ${[...pts].reverse().map((q) => `L${q.x},${q.y0}`).join(" ")} Z`;
+              const area = `${line} ${[...pts]
+                .reverse()
+                .map((q) => `L${q.x},${q.y0}`)
+                .join(" ")} Z`;
               return (
                 <g key={s}>
                   {kind === "area" && <path d={area} fill={color(j)} fillOpacity={0.25} />}
                   <path d={line} fill="none" stroke={color(j)} strokeWidth={2} />
-                  {pts.map((q) => <circle key={q.c} cx={q.x} cy={q.y} r={3} fill={color(j)} {...clickProps(click(q.c))}><title>{tip(q.c, s)}</title></circle>)}
+                  {pts.map((q) => (
+                    <circle key={q.c} cx={q.x} cy={q.y} r={3} fill={color(j)} {...clickProps(click(q.c))}>
+                      <title>{tip(q.c, s)}</title>
+                    </circle>
+                  ))}
                 </g>
               );
             });
@@ -302,9 +391,20 @@ export function Table(p: RendererProps<Extract<Spec, { component: "table" }>>) {
   return <DataTable p={p} columns={p.spec.encode.columns} />;
 }
 
-function DataTable({ p, columns, rowKey, cell, lead, trail }: {
-  p: RendererProps; columns: Col[]; rowKey?: string;
-  cell?: (row: Row, c: Col) => ReactNode | undefined; lead?: { head: ReactNode; cell: (row: Row, i: number) => ReactNode }; trail?: { head: ReactNode[]; cell: (row: Row, i: number) => ReactNode[] };
+function DataTable({
+  p,
+  columns,
+  rowKey,
+  cell,
+  lead,
+  trail,
+}: {
+  p: RendererProps;
+  columns: Col[];
+  rowKey?: string;
+  cell?: (row: Row, c: Col) => ReactNode | undefined;
+  lead?: { head: ReactNode; cell: (row: Row, i: number) => ReactNode };
+  trail?: { head: ReactNode[]; cell: (row: Row, i: number) => ReactNode[] };
 }) {
   return (
     <div className="bq-scroll">
@@ -312,18 +412,32 @@ function DataTable({ p, columns, rowKey, cell, lead, trail }: {
         <thead>
           <tr>
             {lead && <th>{lead.head}</th>}
-            {columns.map((c) => <th key={c.field} className={isNumeric(p, c) ? "bq-num" : undefined}>{colLabel(p, c.field, c.label)}</th>)}
-            {trail?.head.map((h, i) => <th key={`t${i}`}>{h}</th>)}
+            {columns.map((c) => (
+              <th key={c.field} className={isNumeric(p, c) ? "bq-num" : undefined}>
+                {colLabel(p, c.field, c.label)}
+              </th>
+            ))}
+            {trail?.head.map((h, i) => (
+              <th key={`t${i}`}>{h}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {p.rows.map((row, i) => (
-            <tr key={rowKey ? String(row[rowKey]) : i} className={p.onItemClick ? "bq-clickable" : undefined} onClick={p.onItemClick && !lead ? () => p.onItemClick!(row) : undefined}>
+            <tr
+              key={rowKey ? String(row[rowKey]) : i}
+              className={p.onItemClick ? "bq-clickable" : undefined}
+              onClick={p.onItemClick && !lead ? () => p.onItemClick!(row) : undefined}
+            >
               {lead && <td>{lead.cell(row, i)}</td>}
               {columns.map((c) => (
-                <td key={c.field} className={isNumeric(p, c) ? "bq-num" : undefined}>{cell?.(row, c) ?? formatCell(row[c.field], fmtOf(p, c.field, c.format), p.locale)}</td>
+                <td key={c.field} className={isNumeric(p, c) ? "bq-num" : undefined}>
+                  {cell?.(row, c) ?? formatCell(row[c.field], fmtOf(p, c.field, c.format), p.locale)}
+                </td>
               ))}
-              {trail?.cell(row, i).map((x, j) => <td key={`t${j}`}>{x}</td>)}
+              {trail?.cell(row, i).map((x, j) => (
+                <td key={`t${j}`}>{x}</td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -347,7 +461,15 @@ export function Grid(p: RendererProps<Extract<Spec, { component: "grid" }>>) {
         const k = `${String(row[rowKey])}|${c.field}`;
         if (editing !== k)
           return (
-            <button type="button" className="bq-link" onClick={(e) => { e.stopPropagation(); setEditing(k); setDraft(String(row[c.field] ?? "")); }}>
+            <button
+              type="button"
+              className="bq-link"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditing(k);
+                setDraft(String(row[c.field] ?? ""));
+              }}
+            >
               {formatCell(row[c.field], fmtOf(p, c.field, c.format), p.locale)} ✎
             </button>
           );
@@ -359,9 +481,18 @@ export function Grid(p: RendererProps<Extract<Spec, { component: "grid" }>>) {
           await p.onEdit!(row, c.field, v);
         };
         return (
-          // biome-ignore lint/a11y/noAutofocus: the user just clicked this cell to edit it.
-          <input autoFocus type={p.columns[c.field]?.type === "number" ? "number" : "text"} value={draft}
-            onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(null); }} />
+          <input
+            // biome-ignore lint/a11y/noAutofocus: the user just clicked this cell to edit it.
+            autoFocus
+            type={p.columns[c.field]?.type === "number" ? "number" : "text"}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+              if (e.key === "Escape") setEditing(null);
+            }}
+          />
         );
       }}
     />
@@ -384,21 +515,58 @@ export function ActionTable(p: RendererProps<Extract<Spec, { component: "actionT
         columns={p.spec.encode.columns}
         rowKey={rowKey}
         lead={{
-          head: <input type="checkbox" aria-label="Select all" checked={selected.length === p.rows.length} onChange={(e) => setUnselected(e.target.checked ? new Set() : new Set(p.rows.map(keyOf)))} />,
-          cell: (r) => <input type="checkbox" aria-label="Select row" checked={!unselected.has(keyOf(r))} onChange={(e) => { const s = new Set(unselected); if (e.target.checked) s.delete(keyOf(r)); else s.add(keyOf(r)); setUnselected(s); }} />,
+          head: (
+            <input
+              type="checkbox"
+              aria-label="Select all"
+              checked={selected.length === p.rows.length}
+              onChange={(e) => setUnselected(e.target.checked ? new Set() : new Set(p.rows.map(keyOf)))}
+            />
+          ),
+          cell: (r) => (
+            <input
+              type="checkbox"
+              aria-label="Select row"
+              checked={!unselected.has(keyOf(r))}
+              onChange={(e) => {
+                const s = new Set(unselected);
+                if (e.target.checked) s.delete(keyOf(r));
+                else s.add(keyOf(r));
+                setUnselected(s);
+              }}
+            />
+          ),
         }}
         trail={{
           head: inputs.map((i) => localize(i.label, p.locale, p.defaultLocale)),
-          cell: (r) => inputs.map((i) => (
-            <input key={i.name} type={i.type} min={i.min} max={i.max} aria-label={localize(i.label, p.locale, p.defaultLocale)}
-              value={String(inputOf(r)[i.name])}
-              onChange={(e) => setValues((v) => ({ ...v, [keyOf(r)]: { ...v[keyOf(r)], [i.name]: i.type === "number" ? Number(e.target.value) : e.target.value } }))} />
-          )),
+          cell: (r) =>
+            inputs.map((i) => (
+              <input
+                key={i.name}
+                type={i.type}
+                min={i.min}
+                max={i.max}
+                aria-label={localize(i.label, p.locale, p.defaultLocale)}
+                value={String(inputOf(r)[i.name])}
+                onChange={(e) => setValues((v) => ({ ...v, [keyOf(r)]: { ...v[keyOf(r)], [i.name]: i.type === "number" ? Number(e.target.value) : e.target.value } }))}
+              />
+            )),
         }}
       />
       <div className="bq-actions">
-        <button type="button" className="bq-btn bq-primary" disabled={!selected.length || busy || !p.onAction}
-          onClick={async () => { setBusy(true); try { await p.onAction!(selected.map((row) => ({ row, inputs: inputOf(row) }))); } finally { setBusy(false); } }}>
+        <button
+          type="button"
+          className="bq-btn bq-primary"
+          disabled={!selected.length || busy || !p.onAction}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await p.onAction!(selected.map((row) => ({ row, inputs: inputOf(row) })));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
           {actionLabel} ({selected.length})
         </button>
       </div>
@@ -409,5 +577,12 @@ export function ActionTable(p: RendererProps<Extract<Spec, { component: "actionT
 export type RendererMap = { [K in Spec["component"]]?: (p: RendererProps<Extract<Spec, { component: K }>>) => ReactNode };
 
 export const DEFAULT_RENDERERS: Required<RendererMap> = {
-  sankey: SankeyChart, bar: XYChart, line: XYChart, area: XYChart, table: Table, kpi: Kpi, grid: Grid, actionTable: ActionTable,
+  sankey: SankeyChart,
+  bar: XYChart,
+  line: XYChart,
+  area: XYChart,
+  table: Table,
+  kpi: Kpi,
+  grid: Grid,
+  actionTable: ActionTable,
 };

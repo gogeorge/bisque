@@ -67,7 +67,8 @@ export class OpenAIProvider implements ModelProvider {
     const finish = choice?.finish_reason;
     return {
       content,
-      stopReason: finish === "length" ? "max_tokens" : finish === "content_filter" || msg.refusal ? "refusal" : content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
+      stopReason:
+        finish === "length" ? "max_tokens" : finish === "content_filter" || msg.refusal ? "refusal" : content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
       usage: { input: json.usage?.prompt_tokens ?? 0, output: json.usage?.completion_tokens ?? 0, cacheRead: json.usage?.prompt_tokens_details?.cached_tokens ?? 0, cacheWrite: 0 },
       model: json.model ?? this.model,
       provider: this.name,
@@ -76,7 +77,10 @@ export class OpenAIProvider implements ModelProvider {
 }
 
 type ChatResponse = {
-  choices?: { message?: { content?: string | null; refusal?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] }; finish_reason?: string }[];
+  choices?: {
+    message?: { content?: string | null; refusal?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] };
+    finish_reason?: string;
+  }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
   model?: string;
   error?: { message?: string };
@@ -86,14 +90,24 @@ export function toChatMessages(req: Pick<ModelRequest, "system" | "messages">): 
   const out: ChatMessage[] = [{ role: "system", content: req.system.map((s) => s.text).join("\n\n") }];
   for (const m of req.messages as ModelMessage[]) {
     if (m.role === "assistant") {
-      const text = m.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+      const text = m.content
+        .filter((b) => b.type === "text")
+        .map((b) => (b as { text: string }).text)
+        .join("\n");
       const calls = m.content.filter((b): b is Extract<ModelBlock, { type: "tool_use" }> => b.type === "tool_use");
-      out.push({ role: "assistant", content: text || null, ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}) });
+      out.push({
+        role: "assistant",
+        content: text || null,
+        ...(calls.length ? { tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}),
+      });
       continue;
     }
     // Tool results must directly follow the assistant turn that called them.
     for (const b of m.content) if (b.type === "tool_result") out.push({ role: "tool", tool_call_id: b.tool_use_id, content: b.content });
-    const text = m.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+    const text = m.content
+      .filter((b) => b.type === "text")
+      .map((b) => (b as { text: string }).text)
+      .join("\n");
     if (text) out.push({ role: "user", content: text });
   }
   return out;

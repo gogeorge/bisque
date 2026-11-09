@@ -34,7 +34,8 @@ export function validateThemeTokens(input: unknown, m: ContractManifest, opts: {
   const tokens: ThemeTokens = {};
   const declared = Object.keys(m.theme ?? {});
   if (!declared.length) return { ok: false, problems: [problem("", "deferred", "this app declares no theme tokens, so its look cannot be changed by asking")], tokens };
-  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, problems: [problem("tokens", "schema", "tokens must be an object of token name to value")], tokens };
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return { ok: false, problems: [problem("tokens", "schema", "tokens must be an object of token name to value")], tokens };
   const entries = Object.entries(input as Record<string, unknown>);
   if (!entries.length) P.push(problem("tokens", "schema", "propose at least one token"));
   if (entries.length > MAX_TOKENS) P.push(problem("tokens", "limit", `at most ${MAX_TOKENS} tokens`));

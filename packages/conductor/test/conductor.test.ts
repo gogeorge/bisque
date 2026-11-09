@@ -5,7 +5,21 @@ import { describe, expect, it } from "vitest";
 import { signToken } from "@bisque/core";
 import { contractHash, toManifest } from "@bisque/contract";
 import { contract, sankeyDraft, expiringDraft } from "../../../examples/4caster-fixture/src";
-import { createConductorApp, fileProposals, memoryLimiter, memoryProposals, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, TOOLS, type ConductorOptions, type ModelBlock, type ModelRequest, type OpenProposal } from "../src";
+import {
+  createConductorApp,
+  fileProposals,
+  memoryLimiter,
+  memoryProposals,
+  memoryRegistry,
+  memoryUsage,
+  ScriptedProvider,
+  toolUse,
+  TOOLS,
+  type ConductorOptions,
+  type ModelBlock,
+  type ModelRequest,
+  type OpenProposal,
+} from "../src";
 
 const SECRET = "sk_test_4caster";
 const OTHER_SECRET = "sk_test_other";
@@ -16,7 +30,10 @@ let hash: string;
 async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[], extra: Partial<ConductorOptions> & { maxBodyBytes?: number } = {}) {
   const model = new ScriptedProvider(respond);
   const usage = memoryUsage();
-  const registry = memoryRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] }, { app: "other", secretKey: OTHER_SECRET, allowedOrigins: [] }]);
+  const registry = memoryRegistry([
+    { app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] },
+    { app: "other", secretKey: OTHER_SECRET, allowedOrigins: [] },
+  ]);
   const app = createConductorApp({ registry, model, usage, ...extra });
   hash = await contractHash(manifest);
   const push = await app.request("/v1/apps/4caster/contracts", {
@@ -29,7 +46,12 @@ async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[],
   const post = (path: string, body: unknown, tok = token) =>
     app.request(path, { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) });
   const propose = (prompt: string, extra: Record<string, unknown> = {}) =>
-    post("/v1/propose", { prompt, context: { page: "/", slot: "month.below-table", locale: "en", values: { month: "2026-10-01" } }, contract: { app: "4caster", version: "1.3.0", hash }, ...extra });
+    post("/v1/propose", {
+      prompt,
+      context: { page: "/", slot: "month.below-table", locale: "en", values: { month: "2026-10-01" } },
+      contract: { app: "4caster", version: "1.3.0", hash },
+      ...extra,
+    });
   return { app, model, usage, post, propose, token };
 }
 
@@ -131,7 +153,15 @@ describe("propose", () => {
 });
 
 describe("diagnostics", () => {
-  const good = { valid: true, rows: ">50", distinct: { "key_accounts.name": "2-12", "products.name": "13-50" }, nullShare: { value: 0 }, otherBucket: "applied", truncated: false, renderErrors: [] };
+  const good = {
+    valid: true,
+    rows: ">50",
+    distinct: { "key_accounts.name": "2-12", "products.name": "13-50" },
+    nullShare: { value: 0 },
+    otherBucket: "applied",
+    truncated: false,
+    renderErrors: [],
+  };
 
   it("accepts bucketed diagnostics and repairs an empty preview once", async () => {
     const { propose, post, model } = await setup(() => [toolUse("propose_spec", { draft: sankeyDraft })]);
@@ -223,7 +253,16 @@ describe("limits", () => {
   it("applies the limit to a diagnostics repair, which also calls the model", async () => {
     const { propose, post, model } = await setup(sankey, { limiter: memoryLimiter({ userPerMinute: 1 }) });
     const p = await (await propose("sankey")).json();
-    const empty = { proposal: p.proposalId, valid: true, rows: "0", distinct: { "key_accounts.name": "0", "products.name": "0" }, nullShare: { value: 0 }, otherBucket: "applied", truncated: false, renderErrors: ["empty"] };
+    const empty = {
+      proposal: p.proposalId,
+      valid: true,
+      rows: "0",
+      distinct: { "key_accounts.name": "0", "products.name": "0" },
+      nullShare: { value: 0 },
+      otherBucket: "applied",
+      truncated: false,
+      renderErrors: ["empty"],
+    };
     expect((await post(`/v1/proposals/${p.proposalId}/diagnostics`, empty)).status).toBe(429);
     expect(model.requests).toHaveLength(1);
   });
@@ -254,7 +293,12 @@ describe("request handling", () => {
         c.close();
       },
     });
-    const res = await app.request("/v1/propose", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body, duplex: "half" } as RequestInit);
+    const res = await app.request("/v1/propose", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body,
+      duplex: "half",
+    } as RequestInit);
     expect(res.status).toBe(413);
     expect(model.requests).toHaveLength(0);
   });
@@ -267,7 +311,9 @@ describe("request handling", () => {
 
   it("logs a failed model call and answers 503, without the provider's error text", async () => {
     const failure = Object.assign(new Error("overloaded: prompt was secret words"), { status: 529 });
-    const { propose, usage } = await setup(() => { throw failure; });
+    const { propose, usage } = await setup(() => {
+      throw failure;
+    });
     const res = await propose("secret words");
     expect(res.status).toBe(503);
     expect(JSON.stringify(await res.json())).not.toContain("secret");
@@ -278,7 +324,8 @@ describe("request handling", () => {
 });
 
 describe("proposal stores", () => {
-  const proposal = (expires: number) => ({ expires, repairsLeft: 1, messages: [{ role: "assistant", content: [{ type: "opaque", raw: { kept: true } }] }] }) as unknown as OpenProposal;
+  const proposal = (expires: number) =>
+    ({ expires, repairsLeft: 1, messages: [{ role: "assistant", content: [{ type: "opaque", raw: { kept: true } }] }] }) as unknown as OpenProposal;
   const id = (n: number) => `p_00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
   it("memory: drops expired proposals, and the oldest beyond its cap", async () => {
@@ -328,7 +375,16 @@ describe("proposal stores", () => {
       const first = await setup(sankey, { proposals: fileProposals(dir) });
       const p = await (await first.propose("sankey")).json();
       const second = await setup(sankey, { proposals: fileProposals(dir) });
-      const empty = { proposal: p.proposalId, valid: true, rows: "0", distinct: { "key_accounts.name": "0", "products.name": "0" }, nullShare: { value: 0 }, otherBucket: "applied", truncated: false, renderErrors: ["empty"] };
+      const empty = {
+        proposal: p.proposalId,
+        valid: true,
+        rows: "0",
+        distinct: { "key_accounts.name": "0", "products.name": "0" },
+        nullShare: { value: 0 },
+        otherBucket: "applied",
+        truncated: false,
+        renderErrors: ["empty"],
+      };
       expect(await (await second.post(`/v1/proposals/${p.proposalId}/diagnostics`, empty)).json()).toMatchObject({ type: "proposal", repaired: true });
     } finally {
       rmSync(dir, { recursive: true, force: true });

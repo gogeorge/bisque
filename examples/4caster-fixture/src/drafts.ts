@@ -11,7 +11,10 @@ export const sankeyDraft = {
     title: { en: "Sales flow: key account → product", ro: "Flux vânzări: client cheie → produs" },
     data: {
       scan: "sales",
-      join: [{ on: "key_account_id", to: "key_accounts" }, { on: "product_id", to: "products" }],
+      join: [
+        { on: "key_account_id", to: "key_accounts" },
+        { on: "product_id", to: "products" },
+      ],
       where: [["month", "=", { param: "month" }]],
       // products.id rides along so a click can open the product (navigation needs the id, not the name).
       groupBy: ["key_accounts.name", "products.name", "products.id"],
@@ -36,7 +39,10 @@ export const sankeyRefinedDraft = {
     title: { en: "Pieces flow: Metro and TABAC → product", ro: "Flux bucăți: Metro și TABAC → produs" },
     data: {
       ...sankeyDraft.body.data,
-      where: [["month", "=", { param: "month" }], ["key_accounts.name", "match", ["Metro", "TABAC"]]],
+      where: [
+        ["month", "=", { param: "month" }],
+        ["key_accounts.name", "match", ["Metro", "TABAC"]],
+      ],
       measures: [{ sum: "qty_pieces", as: "value" }],
     },
   },
@@ -53,7 +59,10 @@ export const expiringDraft = {
       join: [{ on: "product_id", to: "products" }],
       where: [["expiry_date", "<=", { today: 30 }]],
       groupBy: ["products.id", "products.name"],
-      measures: [{ sum: "qty_pieces", as: "pieces" }, { min: "expiry_date", as: "earliest" }],
+      measures: [
+        { sum: "qty_pieces", as: "pieces" },
+        { min: "expiry_date", as: "earliest" },
+      ],
       orderBy: [["earliest", "asc"]],
       limit: 100,
     },

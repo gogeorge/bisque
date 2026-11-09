@@ -13,7 +13,7 @@ a step says STOP, stop and report to the developer.
 
 1. Never put record values in the contract: no product names, prices,
    customer names or example rows. The only exception is a field marked
-   `values: "share"`, and you may only *propose* one in your report. Do not
+   `values: "share"`, and you may only _propose_ one in your report. Do not
    add it yourself.
 2. Every write is an intent that calls an **existing** host function. Do not
    write new database code for an intent. If the write lives inline in a
@@ -37,7 +37,7 @@ Install the CLI first, as a dev dependency of the app (from wherever the
 SDK comes from: the registry, or vendored tarballs), and only ever run it
 with `npx --no bisque` or a package script. A different, unrelated package
 named `bisque` exists on the public npm registry: plain `npx --no bisque`
-without a local install downloads and runs *that*.
+without a local install downloads and runs _that_.
 
 ```bash
 npx --no bisque init --agent   # prints the plan as JSON; read it first

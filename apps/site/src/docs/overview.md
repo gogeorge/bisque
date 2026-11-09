@@ -16,13 +16,13 @@ The model never receives a record. Neither does the conductor, apart from the tw
 
 ## The parts
 
-| Part | Where it lives | What it does |
-|---|---|---|
-| Contract | Your repository, `{{config}}` | Declares resources, actions, page context, slots and theme |
-| Provider and slots | Your React app | Show the composer and saved views, and run queries |
-| Token route | Your server | Exchanges your session for a short-lived token |
-| Conductor | A separate service | Talks to the model and returns proposals. It can't write anything |
-| Artifact store | Your database | Holds specs and their revisions, never data |
+| Part               | Where it lives                | What it does                                                      |
+| ------------------ | ----------------------------- | ----------------------------------------------------------------- |
+| Contract           | Your repository, `{{config}}` | Declares resources, actions, page context, slots and theme        |
+| Provider and slots | Your React app                | Show the composer and saved views, and run queries                |
+| Token route        | Your server                   | Exchanges your session for a short-lived token                    |
+| Conductor          | A separate service            | Talks to the model and returns proposals. It can't write anything |
+| Artifact store     | Your database                 | Holds specs and their revisions, never data                       |
 
 ## What people can make
 

@@ -28,7 +28,14 @@ export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractMan
     const dot = name.indexOf(".");
     const [resource, field] = [name.slice(0, dot), name.slice(dot + 1)];
     if (!m.resources[resource]) return c;
-    const known = [...new Set(src(resource).map((r) => r[field]).filter((v) => v != null).map(String))];
+    const known = [
+      ...new Set(
+        src(resource)
+          .map((r) => r[field])
+          .filter((v) => v != null)
+          .map(String),
+      ),
+    ];
     const lits = (Array.isArray(c[2]) ? c[2] : [c[2]]).map(String);
     const chosen: string[] = [];
     for (const lit of lits) {

@@ -40,9 +40,7 @@ export function resolveField(m: ContractManifest, scope: Scope, name: string): {
   const dot = name.indexOf(".");
   const [resource, field] = dot < 0 ? [scope.scan, name] : [name.slice(0, dot), name.slice(dot + 1)];
   if (!scope.resources.has(resource)) {
-    return m.resources[resource]
-      ? `"${resource}" is not joined; add a join along a declared reference to use ${name}`
-      : `unknown resource "${resource}"`;
+    return m.resources[resource] ? `"${resource}" is not joined; add a join along a declared reference to use ${name}` : `unknown resource "${resource}"`;
   }
   const desc = m.resources[resource]?.fields[field];
   if (!desc) {
@@ -77,7 +75,9 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if (typeof on === "string") return P.push(problem(`join.${i}.on`, "unknown_field", on));
     if (!m.resources[j.to]) return P.push(problem(`join.${i}.to`, "unknown_resource", `unknown resource "${j.to}"`));
     if (on.desc.ref !== j.to)
-      return P.push(problem(`join.${i}`, "undeclared_join", on.desc.ref ? `${j.on} references ${on.desc.ref}, not ${j.to}` : `${j.on} is not a declared reference, so it cannot be joined`));
+      return P.push(
+        problem(`join.${i}`, "undeclared_join", on.desc.ref ? `${j.on} references ${on.desc.ref}, not ${j.to}` : `${j.on} is not a declared reference, so it cannot be joined`),
+      );
     if (scope.resources.has(j.to)) return P.push(problem(`join.${i}.to`, "undeclared_join", `${j.to} is already in the query; each resource can be joined once`));
     scope.resources.add(j.to);
   });
@@ -105,7 +105,8 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if (op === "isNull" || op === "notNull") return;
     const v = c[2] as IRValue;
     if ((op === "in" || op === "notIn") && !Array.isArray(v)) P.push(problem(`${path}.2`, "type", `${op} takes a list`));
-    if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(f.desc.type)) P.push(problem(`${path}.1`, "type", `${c[0]} is ${f.desc.type} and cannot be compared with ${op}`));
+    if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(f.desc.type))
+      P.push(problem(`${path}.1`, "type", `${c[0]} is ${f.desc.type} and cannot be compared with ${op}`));
     if (op === "match") {
       if (f.desc.type !== "string") P.push(problem(`${path}.1`, "type", "match works on text fields such as names"));
       const lits = Array.isArray(v) ? v : [v];
@@ -140,7 +141,13 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if ((agg === "sum" || agg === "avg") && f.desc.type !== "number") P.push(problem(`${path}.${agg}`, "type", `${agg} needs a number field; ${field} is ${f.desc.type}`));
     if ((agg === "min" || agg === "max") && !ORDERABLE.includes(f.desc.type)) P.push(problem(`${path}.${agg}`, "type", `${agg} needs a number or date field`));
     const type: FieldType = agg === "count" || agg === "countDistinct" || agg === "sum" || agg === "avg" ? "number" : f.desc.type;
-    columns[as] = { type, nullable: agg === "min" || agg === "max" || agg === "avg", label: agg === "min" || agg === "max" ? f.desc.label : undefined, unit: agg === "sum" || agg === "avg" || agg === "min" || agg === "max" ? f.desc.unit : undefined, measure: { agg, of: field } };
+    columns[as] = {
+      type,
+      nullable: agg === "min" || agg === "max" || agg === "avg",
+      label: agg === "min" || agg === "max" ? f.desc.label : undefined,
+      unit: agg === "sum" || agg === "avg" || agg === "min" || agg === "max" ? f.desc.unit : undefined,
+      measure: { agg, of: field },
+    };
   });
   out.columns = columns;
 

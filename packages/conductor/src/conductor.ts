@@ -1,8 +1,15 @@
 import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
 import {
-  DiagnosticsSchema, PushRequestSchema, ProposeRequestSchema, repairReason, validateAutomation, validateDraft, validateThemeTokens,
-  type DiagnosticsResponse, type ProposeResponse,
+  DiagnosticsSchema,
+  PushRequestSchema,
+  ProposeRequestSchema,
+  repairReason,
+  validateAutomation,
+  validateDraft,
+  validateThemeTokens,
+  type DiagnosticsResponse,
+  type ProposeResponse,
 } from "@bisque/spec";
 import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
@@ -104,7 +111,12 @@ export class Conductor {
 
   async propose(claims: TokenClaims, body: unknown): Promise<ProposeResponse> {
     const parsed = ProposeRequestSchema.safeParse(body);
-    if (!parsed.success) throw new ConductorError(400, "bad request", parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+    if (!parsed.success)
+      throw new ConductorError(
+        400,
+        "bad request",
+        parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      );
     const req = parsed.data;
     if (req.contract.app !== claims.app) throw new ConductorError(403, "token is for another app");
     await this.enforceLimits(claims);
@@ -136,7 +148,9 @@ export class Conductor {
       req.current ? `Current draft (revise this):\n${JSON.stringify(req.current)}` : "",
       req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,
-    ].filter(Boolean).join("\n\n");
+    ]
+      .filter(Boolean)
+      .join("\n\n");
     messages.push({ role: "user", content: [{ type: "text", text: turn }] });
     return this.turn({ claims, m, hash: stored.hash, system, automations }, messages, callType, 1);
   }
@@ -157,7 +171,17 @@ export class Conductor {
     } catch (e) {
       // Status and class only: a provider's error text can echo the request.
       const status = (e as { status?: unknown }).status;
-      await this.o.usage?.record({ kind: "model_error", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, callType, provider: this.o.model.name, latencyMs: this.o.now() - t0, status: typeof status === "number" ? status : null, error: e instanceof Error ? e.constructor.name : "unknown" });
+      await this.o.usage?.record({
+        kind: "model_error",
+        at: new Date(this.o.now()).toISOString(),
+        app: claims.app,
+        tenant: claims.tenant,
+        callType,
+        provider: this.o.model.name,
+        latencyMs: this.o.now() - t0,
+        status: typeof status === "number" ? status : null,
+        error: e instanceof Error ? e.constructor.name : "unknown",
+      });
       throw new ConductorError(503, "The assistant is unavailable right now. Try again shortly.");
     }
     if (this.o.limiter) await this.o.limiter.spend(claims, res.usage.input + res.usage.output + res.usage.cacheWrite, this.o.now());
@@ -166,15 +190,33 @@ export class Conductor {
 
   private async log(claims: TokenClaims, callType: CallType, res: ModelResponse, latencyMs: number, outcome: Outcome) {
     await this.o.usage?.record({
-      kind: "model_call", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, callType, model: res.model,
-      ...(res.provider ? { provider: res.provider } : {}), latencyMs, outcome, ...res.usage,
+      kind: "model_call",
+      at: new Date(this.o.now()).toISOString(),
+      app: claims.app,
+      tenant: claims.tenant,
+      callType,
+      model: res.model,
+      ...(res.provider ? { provider: res.provider } : {}),
+      latencyMs,
+      outcome,
+      ...res.usage,
     });
   }
 
   /** One repair turn: the host's problems go back to the model as the tool's error result. */
   private async repair(c: TurnCtx, history: ModelMessage[], toolId: string, tool: string, problems: Problem[], repairsLeft: number): Promise<ProposeResponse> {
     if (repairsLeft <= 0) return { type: "error", message: "The proposal did not pass validation.", problems: problems.map(({ path, message }) => ({ path, message })) };
-    history.push({ role: "user", content: [{ type: "tool_result", tool_use_id: toolId, is_error: true, content: `The host rejected this proposal:\n${formatProblems(problems)}\nFix these problems and call ${tool} again with the complete proposal, or use explain_limit if it cannot be done.` }] });
+    history.push({
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: toolId,
+          is_error: true,
+          content: `The host rejected this proposal:\n${formatProblems(problems)}\nFix these problems and call ${tool} again with the complete proposal, or use explain_limit if it cannot be done.`,
+        },
+      ],
+    });
     const repaired = await this.turn(c, history, "repair", repairsLeft - 1);
     return repaired.type === "proposal" || repaired.type === "theme" || repaired.type === "automation" ? { ...repaired, repaired: true } : repaired;
   }
@@ -187,7 +229,11 @@ export class Conductor {
       return { type: "error", message: "The assistant declined this request." };
     }
     const tool = res.content.find((b): b is Extract<ModelBlock, { type: "tool_use" }> => b.type === "tool_use");
-    const text = res.content.filter((b): b is Extract<ModelBlock, { type: "text" }> => b.type === "text").map((b) => b.text).join("\n").trim();
+    const text = res.content
+      .filter((b): b is Extract<ModelBlock, { type: "text" }> => b.type === "text")
+      .map((b) => b.text)
+      .join("\n")
+      .trim();
     if (!tool) {
       await this.log(claims, callType, res, latencyMs, "answer");
       return text ? { type: "answer", text } : { type: "error", message: "No proposal came back. Try rephrasing." };
@@ -238,10 +284,20 @@ export class Conductor {
         }
         await this.log(claims, callType, res, latencyMs, "proposal");
         const id = proposalId();
-        await this.o.proposals.put(id, {
-          claims, contract: { app: m.app, hash: c.hash }, system: c.system, messages: history, toolUseId: tool.id, draft: v.draft, repairsLeft,
-          expires: this.o.now() + this.o.proposalTtlMs,
-        }, this.o.now());
+        await this.o.proposals.put(
+          id,
+          {
+            claims,
+            contract: { app: m.app, hash: c.hash },
+            system: c.system,
+            messages: history,
+            toolUseId: tool.id,
+            draft: v.draft,
+            repairsLeft,
+            expires: this.o.now() + this.o.proposalTtlMs,
+          },
+          this.o.now(),
+        );
         return { type: "proposal", proposalId: id, draft: v.draft, repaired: false, note };
       }
       default:
@@ -263,7 +319,8 @@ export class Conductor {
     const d = parsed.data;
     // Keys must be column names of this proposal's query: never values.
     const columns = new Set([...(p.draft.body.data.groupBy ?? []), ...(p.draft.body.data.select ?? []), ...(p.draft.body.data.measures ?? []).map((x) => x.as)]);
-    for (const k of [...Object.keys(d.distinct), ...Object.keys(d.nullShare)]) if (!columns.has(k)) throw new ConductorError(400, `diagnostics key ${k} is not a column of the proposal`);
+    for (const k of [...Object.keys(d.distinct), ...Object.keys(d.nullShare)])
+      if (!columns.has(k)) throw new ConductorError(400, `diagnostics key ${k} is not a column of the proposal`);
     const reason = repairReason(d);
     if (!reason) return { type: "ok" };
     if (p.repairsLeft <= 0) return { type: "ok", note: "repair budget used" };
@@ -273,7 +330,17 @@ export class Conductor {
     await this.o.proposals.delete(id);
     const messages: ModelMessage[] = [
       ...p.messages,
-      { role: "user", content: [{ type: "tool_result", tool_use_id: p.toolUseId, is_error: true, content: `The preview rendered, but: ${reason}. Shape seen: ${JSON.stringify({ rows: d.rows, distinct: d.distinct, nullShare: d.nullShare, renderErrors: d.renderErrors })}. Propose a corrected complete draft, or ask the user if you cannot tell what they meant.` }] },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: p.toolUseId,
+            is_error: true,
+            content: `The preview rendered, but: ${reason}. Shape seen: ${JSON.stringify({ rows: d.rows, distinct: d.distinct, nullShare: d.nullShare, renderErrors: d.renderErrors })}. Propose a corrected complete draft, or ask the user if you cannot tell what they meant.`,
+          },
+        ],
+      },
     ];
     const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false }, messages, "repair", 0);
     if (r.type === "proposal") return { ...r, repaired: true };

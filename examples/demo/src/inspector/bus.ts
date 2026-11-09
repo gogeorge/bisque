@@ -13,7 +13,15 @@ export type Claims = { app: string; tenant: string; sub: string; role: Role; loc
 type Base = { id: number; at: number; ms?: number };
 export type ConductorEvent = Base & { kind: "conductor"; method: string; path: string; request: unknown; status: number | null; response?: unknown; error?: string; as?: Claims };
 export type TokenEvent = Base & { kind: "token"; status: number | null; claims?: Claims; expiresAt?: number; error?: string };
-export type IntentEvent = Base & { kind: "intent"; intent: string; artifactId: string | null; args: unknown; status: "running" | "ok" | "failed"; result?: unknown; error?: string };
+export type IntentEvent = Base & {
+  kind: "intent";
+  intent: string;
+  artifactId: string | null;
+  args: unknown;
+  status: "running" | "ok" | "failed";
+  result?: unknown;
+  error?: string;
+};
 export type ArtifactEvent = Base & { kind: "artifact"; op: "save" | "archive" | "hide" | "unhide"; artifactId: string; rev?: number; title?: string; error?: string };
 export type InspectorEvent = ConductorEvent | TokenEvent | IntentEvent | ArtifactEvent;
 
@@ -121,7 +129,7 @@ export function recordIntents<H extends Record<string, IntentHandler>>(handlers:
 
 /** Wraps an artifact store so saves, archives and hides are recorded. */
 export function recordStore(store: ArtifactStore): ArtifactStore {
-  const run = async <T,>(e: Omit<ArtifactEvent, "id" | "at" | "kind">, f: () => Promise<T>, after?: (r: T) => Partial<ArtifactEvent>) => {
+  const run = async <T>(e: Omit<ArtifactEvent, "id" | "at" | "kind">, f: () => Promise<T>, after?: (r: T) => Partial<ArtifactEvent>) => {
     const id = push<ArtifactEvent>({ kind: "artifact", ...e });
     try {
       const r = await f();
@@ -137,7 +145,12 @@ export function recordStore(store: ArtifactStore): ArtifactStore {
     get: (id) => store.get(id),
     history: (id) => store.history(id),
     subscribe: store.subscribe?.bind(store),
-    saveRevision: (a, expected) => run({ op: "save", artifactId: a.id, title: Object.values(a.draft.body.title ?? {})[0] }, () => store.saveRevision(a, expected), (r) => ({ rev: r.rev })),
+    saveRevision: (a, expected) =>
+      run(
+        { op: "save", artifactId: a.id, title: Object.values(a.draft.body.title ?? {})[0] },
+        () => store.saveRevision(a, expected),
+        (r) => ({ rev: r.rev }),
+      ),
     archive: (id, by) => run({ op: "archive", artifactId: id }, () => store.archive(id, by)),
     setHidden: (id, user, hidden) => run({ op: hidden ? "hide" : "unhide", artifactId: id }, () => store.setHidden(id, user, hidden)),
   };

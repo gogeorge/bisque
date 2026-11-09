@@ -21,10 +21,18 @@ const MONTHISH = /(^|_)(month|period|ym)$/i;
 export function planTables(tables: SqlTable[]): TablePlan[] {
   const plans = tables.map((table): TablePlan => {
     const warnings: string[] = [];
-    let include = true, reason: string | undefined;
-    if (SYSTEM_TABLE.test(table.name)) { include = false; reason = "system table"; }
-    else if (USER_TABLE.test(table.name)) { include = false; reason = "user accounts: personal data"; }
-    else if (table.schema !== "public") { include = false; reason = `schema ${table.schema}`; }
+    let include = true,
+      reason: string | undefined;
+    if (SYSTEM_TABLE.test(table.name)) {
+      include = false;
+      reason = "system table";
+    } else if (USER_TABLE.test(table.name)) {
+      include = false;
+      reason = "user accounts: personal data";
+    } else if (table.schema !== "public") {
+      include = false;
+      reason = `schema ${table.schema}`;
+    }
     const fields = table.columns.map((column): FieldPlan => {
       const w: string[] = [];
       if (INTERNAL_COLUMN.test(column.name)) return { column, include: false, reason: "looks internal", warnings: [`'${column.name}' looks internal: exclude?`] };
@@ -76,26 +84,38 @@ export function formatIntrospection(plans: TablePlan[], score: QualityScore): st
   const lines: string[] = [];
   for (const p of plans) {
     const n = p.fields.filter((f) => f.include).length;
-    if (!p.include) { lines.push(`${pad(p.table.name, 16)}${pad(`${p.table.columns.length} fields`, 12)}✗ excluded by default (${p.reason})`); continue; }
+    if (!p.include) {
+      lines.push(`${pad(p.table.name, 16)}${pad(`${p.table.columns.length} fields`, 12)}✗ excluded by default (${p.reason})`);
+      continue;
+    }
     const head = `${pad(p.table.name, 16)}${pad(`${n} fields`, 12)}refs: ${p.refs.length ? p.refs.join(", ") : "—"}`;
     const warns = [...p.warnings, ...p.fields.flatMap((f) => f.warnings)];
     lines.push(warns.length ? `${pad(head, 46)}⚠ ${warns[0]}` : head);
     for (const w of warns.slice(1)) lines.push(`${" ".repeat(28)}⚠ ${w}`);
   }
-  lines.push(`Contract quality score: ${score.score}/100 (descriptions ${Math.round(score.describedShare * 100)}%, glossary ${score.glossaryTerms} terms, derived ${score.derived})`);
+  lines.push(
+    `Contract quality score: ${score.score}/100 (descriptions ${Math.round(score.describedShare * 100)}%, glossary ${score.glossaryTerms} terms, derived ${score.derived})`,
+  );
   return lines.join("\n");
 }
 
 function zodFor(c: SqlColumn): string {
   if (c.enum) return `z.enum(${JSON.stringify(c.enum)})`;
   switch (c.type) {
-    case "number": return "z.number()";
-    case "boolean": return "z.boolean()";
-    case "date": return "z.string().date()";
-    case "datetime": return "z.string().datetime({ offset: true })";
-    case "array": return `z.array(${mapItem(c.sqlType)})`;
-    case "json": return "z.unknown()";
-    default: return "z.string()";
+    case "number":
+      return "z.number()";
+    case "boolean":
+      return "z.boolean()";
+    case "date":
+      return "z.string().date()";
+    case "datetime":
+      return "z.string().datetime({ offset: true })";
+    case "array":
+      return `z.array(${mapItem(c.sqlType)})`;
+    case "json":
+      return "z.unknown()";
+    default:
+      return "z.string()";
   }
 }
 
@@ -123,18 +143,24 @@ export function emitContract(plans: TablePlan[], opts: { app: string; importFrom
   out.push(`  app: ${q(opts.app)},`);
   out.push(`  version: "0.1.0",`);
   out.push("  glossary: {");
-  out.push("    // TODO(review): business words users will type, e.g. sales: \"Value of delivered orders, excl. VAT\"");
+  out.push('    // TODO(review): business words users will type, e.g. sales: "Value of delivered orders, excl. VAT"');
   out.push("  },");
   out.push("  resources: {");
   for (const p of plans) {
-    if (!p.include) { out.push(`    // ${p.table.name}: excluded (${p.reason})`); continue; }
+    if (!p.include) {
+      out.push(`    // ${p.table.name}: excluded (${p.reason})`);
+      continue;
+    }
     out.push(`    ${key(p.table.name)}: {`);
     if (p.table.comment) out.push(`      describe: ${q(p.table.comment)},`);
     for (const w of p.warnings) out.push(`      // ⚠ ${w}`);
     out.push("      fields: {");
     for (const f of p.fields) {
       const c = f.column;
-      if (!f.include) { out.push(`        // ${c.name}: excluded (${f.reason})`); continue; }
+      if (!f.include) {
+        out.push(`        // ${c.name}: excluded (${f.reason})`);
+        continue;
+      }
       let expr = c.references && p.refs.includes(c.name) ? `ref(${q(c.references)})` : zodFor(c);
       if (c.nullable && !c.primaryKey) expr += ".nullable()";
       if (c.comment) expr += `.describe(${q(c.comment)})`;

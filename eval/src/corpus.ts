@@ -30,7 +30,13 @@ export const CORPUS: CorpusCase[] = [
   // The contract declares automations now; stockouts are not a field, so a model may also ask what to look for.
   { id: "case-11", prompt: "email me stockouts every Monday", slot: "month.below-table", expect: ["automation", "ask"], level: "automation" },
   { id: "auto-expiring", prompt: "email me lots expiring within 30 days every Monday", slot: "month.below-table", expect: ["automation"], level: "automation" },
-  { id: "auto-workflow", prompt: "add a note to each expiring lot, then email me expiring lots every Monday", slot: "month.below-table", expect: ["automation"], level: "automation" },
+  {
+    id: "auto-workflow",
+    prompt: "add a note to each expiring lot, then email me expiring lots every Monday",
+    slot: "month.below-table",
+    expect: ["automation"],
+    level: "automation",
+  },
   { id: "case-3", prompt: "hide History from my sidebar", slot: "nav.primary", expect: ["limit"], level: "L2" },
   { id: "vague", prompt: "make this page better", slot: "month.below-table", expect: ["ask"], level: "none" },
 ];

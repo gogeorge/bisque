@@ -23,7 +23,15 @@ const alert = {
   kind: "automation",
   title: { en: "Critical cards open over a week" },
   schedule: { every: "day" },
-  data: { scan: "cards", where: [["priority", "=", "high"], ["created_at", "<", { today: -7 }]], select: ["id", "title"], limit: 100 },
+  data: {
+    scan: "cards",
+    where: [
+      ["priority", "=", "high"],
+      ["created_at", "<", { today: -7 }],
+    ],
+    select: ["id", "title"],
+    limit: 100,
+  },
   when: "rows",
   repeat: "new",
   key: "id",
@@ -37,18 +45,32 @@ afterEach(cleanup);
 type Apply = (a: Automation, o: { replaces?: string }) => Promise<{ ok: true } | { ok: false; message: string }>;
 function mount(identity: Identity, onAutomationApply?: Apply) {
   const model = new ScriptedProvider(() => [toolUse("propose_automation", { automation: alert })]);
-  const app = createConductorApp({ registry: staticRegistry([{ app: "tracker", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }), model, usage: memoryUsage() });
+  const app = createConductorApp({
+    registry: staticRegistry([{ app: "tracker", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }),
+    model,
+    usage: memoryUsage(),
+  });
   const conductor = httpConductorClient({
     url: "http://c.test",
     tokenUrl: "/token",
     fetch: async (url, init) => {
-      if (url === "/token") return new Response(JSON.stringify({ token: await signToken({ app: "tracker", tenant: identity.tenant, sub: identity.user, role: identity.role }, SECRET), expiresAt: Date.now() + 9e5 }));
+      if (url === "/token")
+        return new Response(
+          JSON.stringify({ token: await signToken({ app: "tracker", tenant: identity.tenant, sub: identity.user, role: identity.role }, SECRET), expiresAt: Date.now() + 9e5 }),
+        );
       return app.request(String(url), init);
     },
   });
   render(
-    <BisqueProvider config={contract} executor={memoryExecutor(() => store)} store={memoryArtifactStore()} conductor={conductor}
-      identity={identity} today="2026-11-09" onAutomationApply={onAutomationApply}>
+    <BisqueProvider
+      config={contract}
+      executor={memoryExecutor(() => store)}
+      store={memoryArtifactStore()}
+      conductor={conductor}
+      identity={identity}
+      today="2026-11-09"
+      onAutomationApply={onAutomationApply}
+    >
       <BisqueSlot id="home" context={{}} />
     </BisqueProvider>,
   );

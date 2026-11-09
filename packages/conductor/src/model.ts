@@ -45,7 +45,11 @@ export type ModelResponse = {
  * a rate limit (try the next provider) from a bad request (stop).
  */
 export class ProviderError extends Error {
-  constructor(readonly provider: string, readonly status: number, message: string) {
+  constructor(
+    readonly provider: string,
+    readonly status: number,
+    message: string,
+  ) {
     super(`${provider} ${status}: ${message}`);
     this.name = "ProviderError";
   }

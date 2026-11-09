@@ -1,4 +1,5 @@
 ---
+
 name: install-bisque
 description: Install the Bisque SDK into a web app: scaffold with `bisque init`, draft the contract from the schema, extract writes into intents, mount the provider and slots, and stop at the review sheet for a human to sign. Use when asked to add Bisque, user-built views, or "end-user customization" to an app.
 ---

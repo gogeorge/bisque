@@ -2,10 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Identity } from "@bisque/core";
 import { contract, DEMO_TODAY, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "@bisque/fixture-4caster";
 import { ArtifactBody, BisqueProvider, useBisque, type ConductorClient, type QueryState } from "@bisque/react";
-import {
-  describeDraft, localize, renderDiagnostics, validateDraft,
-  type DiagnosticsResponse, type ProposeRequest, type ProposeResponse,
-} from "@bisque/spec";
+import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest, type ProposeResponse } from "@bisque/spec";
 import { allRecords, artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
 import { Inspector, Json } from "../inspector/Inspector";
 import "./playground.css";
@@ -41,13 +38,26 @@ export function Playground() {
       palette={["#2f7d4f", "#d08a2e", "#3d6fb6", "#b5476b", "#7b5cc4", "#8a8f2a", "#2d97a6", "#9c5a3c"]}
     >
       <header className="pg-bar">
-        <a className="pg-back" href="/">← 4caster demo</a>
+        <a className="pg-back" href="/">
+          ← 4caster demo
+        </a>
         <h1>Bisque playground</h1>
         <span className="pg-spacer" />
         <label>
           Signed in as{" "}
-          <select value={userId} onChange={(e) => { signInAs(e.target.value); setUserId(e.target.value); setLocale(USERS[e.target.value].locale); }}>
-            {Object.entries(USERS).map(([id, u]) => <option key={id} value={id}>{u.name} ({u.role})</option>)}
+          <select
+            value={userId}
+            onChange={(e) => {
+              signInAs(e.target.value);
+              setUserId(e.target.value);
+              setLocale(USERS[e.target.value].locale);
+            }}
+          >
+            {Object.entries(USERS).map(([id, u]) => (
+              <option key={id} value={id}>
+                {u.name} ({u.role})
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -208,14 +218,22 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
           <label>
             Slot
             <select value={slot} onChange={(e) => setSlot(e.target.value)}>
-              {Object.entries(manifest.slots).map(([id, s]) => <option key={id} value={id}>{id} · {s.label}</option>)}
+              {Object.entries(manifest.slots).map(([id, s]) => (
+                <option key={id} value={id}>
+                  {id} · {s.label}
+                </option>
+              ))}
             </select>
           </label>
           {slotDecl?.context?.includes("month") && (
             <label>
               Month
               <select value={month} onChange={(e) => setMonth(e.target.value)}>
-                {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
+                {MONTHS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
               </select>
             </label>
           )}
@@ -223,31 +241,58 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
             <label>
               Product
               <select value={productId} onChange={(e) => setProductId(e.target.value)}>
-                {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
               </select>
             </label>
           )}
-          <p className="pg-hint">Sends: slot, locale{slotDecl?.context?.length ? `, ${slotDecl.context.join(", ")}` : ""}, contract hash, history, shared values{refine && draft ? ", the current draft" : ""}.</p>
+          <p className="pg-hint">
+            Sends: slot, locale{slotDecl?.context?.length ? `, ${slotDecl.context.join(", ")}` : ""}, contract hash, history, shared values
+            {refine && draft ? ", the current draft" : ""}.
+          </p>
         </div>
 
         <div className="pg-convo" aria-live="polite">
           {turns.length === 0 && (
             <div className="pg-starters">
               <p className="pg-hint">Try one:</p>
-              {[...(slotDecl?.starters ?? []), "Sankey of each product's % of sales by key account", "Draft a 10% campaign for every product with lots expiring in 30 days", "email me expiring lots every Monday"].map((s) => (
-                <button type="button" key={s} className="pg-chip" onClick={() => void send(s)} disabled={busy || !b.hash}>{s}</button>
+              {[
+                ...(slotDecl?.starters ?? []),
+                "Sankey of each product's % of sales by key account",
+                "Draft a 10% campaign for every product with lots expiring in 30 days",
+                "email me expiring lots every Monday",
+              ].map((s) => (
+                <button type="button" key={s} className="pg-chip" onClick={() => void send(s)} disabled={busy || !b.hash}>
+                  {s}
+                </button>
               ))}
             </div>
           )}
-          {turns.map((t, i) => <TurnView key={i} t={t} onOption={(o) => void send(o)} busy={busy} />)}
+          {turns.map((t, i) => (
+            <TurnView key={i} t={t} onOption={(o) => void send(o)} busy={busy} />
+          ))}
           {busy && <p className="pg-hint pg-thinking">Waiting for the conductor…</p>}
         </div>
 
-        <form className="pg-send" onSubmit={(e) => { e.preventDefault(); void send(prompt); }}>
+        <form
+          className="pg-send"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(prompt);
+          }}
+        >
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(prompt); } }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send(prompt);
+              }
+            }}
             placeholder="Describe a view or a tool…"
             aria-label="Prompt"
             rows={3}
@@ -256,8 +301,12 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
             <label className="pg-check">
               <input type="checkbox" checked={refine} onChange={(e) => setRefine(e.target.checked)} /> Revise the current draft
             </label>
-            <button type="button" className="pg-btn" onClick={reset}>Reset</button>
-            <button type="submit" className="pg-btn primary" disabled={busy || !prompt.trim() || !b.hash}>Send</button>
+            <button type="button" className="pg-btn" onClick={reset}>
+              Reset
+            </button>
+            <button type="submit" className="pg-btn primary" disabled={busy || !prompt.trim() || !b.hash}>
+              Send
+            </button>
           </div>
         </form>
       </section>
@@ -268,37 +317,85 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
           <h2>Draft</h2>
           <OriginTag origin={origin} />
           <span className="pg-spacer" />
-          <select aria-label="Load an example draft" value="" onChange={(e) => e.target.value && load(EXAMPLES[e.target.value].draft, { kind: "example", name: EXAMPLES[e.target.value].label })}>
+          <select
+            aria-label="Load an example draft"
+            value=""
+            onChange={(e) => e.target.value && load(EXAMPLES[e.target.value].draft, { kind: "example", name: EXAMPLES[e.target.value].label })}
+          >
             <option value="">Load example…</option>
-            {Object.entries(EXAMPLES).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}
+            {Object.entries(EXAMPLES).map(([k, x]) => (
+              <option key={k} value={k}>
+                {x.label}
+              </option>
+            ))}
           </select>
-          <button type="button" className="pg-btn" disabled={!parsed?.ok} onClick={() => parsed?.ok && setDraftText(pretty(parsed.value))}>Format</button>
+          <button type="button" className="pg-btn" disabled={!parsed?.ok} onClick={() => parsed?.ok && setDraftText(pretty(parsed.value))}>
+            Format
+          </button>
         </div>
         <textarea
           className="pg-editor"
           spellCheck={false}
           value={draftText}
-          onChange={(e) => { setDraftText(e.target.value); if (origin?.kind !== "edited") setOrigin({ kind: "edited" }); }}
+          onChange={(e) => {
+            setDraftText(e.target.value);
+            if (origin?.kind !== "edited") setOrigin({ kind: "edited" });
+          }}
           placeholder="A proposal lands here. Or load an example, or paste a draft, and edit it: every keystroke is re-validated and re-previewed."
           aria-label="Draft JSON"
         />
         <div className="pg-checks">
-          <h3>Host validator <span className="pg-muted">as {role}</span></h3>
+          <h3>
+            Host validator <span className="pg-muted">as {role}</span>
+          </h3>
           {!parsed && <p className="pg-hint">No draft yet.</p>}
           {parsed && !parsed.ok && <p className="pg-bad">JSON: {parsed.error}</p>}
-          {v && (v.ok ? <p className="pg-good">✓ Passes. Reads {v.touched.join(", ")}.</p> : <p className="pg-bad">✗ Rejected: {v.problems.length} problem{v.problems.length > 1 ? "s" : ""}</p>)}
-          {v && v.problems.length > 0 && <ul className="pg-problems">{v.problems.map((p, i) => <li key={i}><code>{p.path || "(draft)"}</code> <span className="pg-muted">{p.code}</span> {p.message}</li>)}</ul>}
-          {v && v.warnings.length > 0 && <><h3>Warnings</h3><ul className="pg-problems warn">{v.warnings.map((p, i) => <li key={i}><code>{p.path || "(draft)"}</code> {p.message}</li>)}</ul></>}
+          {v &&
+            (v.ok ? (
+              <p className="pg-good">✓ Passes. Reads {v.touched.join(", ")}.</p>
+            ) : (
+              <p className="pg-bad">
+                ✗ Rejected: {v.problems.length} problem{v.problems.length > 1 ? "s" : ""}
+              </p>
+            ))}
+          {v && v.problems.length > 0 && (
+            <ul className="pg-problems">
+              {v.problems.map((p, i) => (
+                <li key={i}>
+                  <code>{p.path || "(draft)"}</code> <span className="pg-muted">{p.code}</span> {p.message}
+                </li>
+              ))}
+            </ul>
+          )}
+          {v && v.warnings.length > 0 && (
+            <>
+              <h3>Warnings</h3>
+              <ul className="pg-problems warn">
+                {v.warnings.map((p, i) => (
+                  <li key={i}>
+                    <code>{p.path || "(draft)"}</code> {p.message}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {described && (
             <>
-              <h3>Describer <span className="pg-muted">what the user reads, generated from the spec</span></h3>
+              <h3>
+                Describer <span className="pg-muted">what the user reads, generated from the spec</span>
+              </h3>
               <div className="pg-describe">
                 <strong>{described.title}</strong>
-                {described.lines.map((l, i) => <p key={i}>{l}</p>)}
+                {described.lines.map((l, i) => (
+                  <p key={i}>{l}</p>
+                ))}
                 <dl>
-                  <dt>Reads</dt><dd>{described.reads.join(", ") || "nothing"}</dd>
-                  <dt>Changes</dt><dd>{described.changes.join("; ") || "nothing"}</dd>
-                  <dt>Placed</dt><dd>{described.placed}</dd>
+                  <dt>Reads</dt>
+                  <dd>{described.reads.join(", ") || "nothing"}</dd>
+                  <dt>Changes</dt>
+                  <dd>{described.changes.join("; ") || "nothing"}</dd>
+                  <dt>Placed</dt>
+                  <dd>{described.placed}</dd>
                 </dl>
               </div>
             </>
@@ -315,7 +412,9 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
           <label className="pg-check" title="Lets clicks navigate and actions run intents, as a saved artifact would">
             <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live actions
           </label>
-          <button type="button" className="pg-btn primary" disabled={!draft} onClick={() => void apply()}>Save to demo</button>
+          <button type="button" className="pg-btn primary" disabled={!draft} onClick={() => void apply()}>
+            Save to demo
+          </button>
         </div>
         {saved && <p className="pg-note">{saved}</p>}
         <div className="pg-preview">
@@ -328,17 +427,46 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
         {nav.length > 0 && (
           <div className="pg-checks">
             <h3>Navigation requested</h3>
-            <ul className="pg-problems plain">{nav.map((n) => <li key={n.at}><code>{n.name}</code> {JSON.stringify(n.args)}</li>)}</ul>
+            <ul className="pg-problems plain">
+              {nav.map((n) => (
+                <li key={n.at}>
+                  <code>{n.name}</code> {JSON.stringify(n.args)}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         {draft && q?.result && (
           <div className="pg-checks">
             <h3>Query result</h3>
             <dl className="pg-facts">
-              <dt>Rows</dt><dd>{q.result.rows.length}{q.result.truncated ? ` of ${q.result.total} (truncated by limit)` : ""}</dd>
-              <dt>Columns</dt><dd>{Object.entries(q.columns).map(([k, c]) => `${k}: ${c.type}`).join(" · ")}</dd>
-              {Object.keys(q.params).length > 0 && <><dt>Params</dt><dd>{Object.entries(q.params).map(([k, x]) => `${k}=${String(x)}`).join(" · ")}</dd></>}
-              {q.result.resolution.length > 0 && <><dt>Names</dt><dd>{q.result.resolution.map((r) => `“${r.literal}” ${r.status}${r.values.length ? ` → ${r.values.join(", ")}` : ""}`).join(" · ")}</dd></>}
+              <dt>Rows</dt>
+              <dd>
+                {q.result.rows.length}
+                {q.result.truncated ? ` of ${q.result.total} (truncated by limit)` : ""}
+              </dd>
+              <dt>Columns</dt>
+              <dd>
+                {Object.entries(q.columns)
+                  .map(([k, c]) => `${k}: ${c.type}`)
+                  .join(" · ")}
+              </dd>
+              {Object.keys(q.params).length > 0 && (
+                <>
+                  <dt>Params</dt>
+                  <dd>
+                    {Object.entries(q.params)
+                      .map(([k, x]) => `${k}=${String(x)}`)
+                      .join(" · ")}
+                  </dd>
+                </>
+              )}
+              {q.result.resolution.length > 0 && (
+                <>
+                  <dt>Names</dt>
+                  <dd>{q.result.resolution.map((r) => `“${r.literal}” ${r.status}${r.values.length ? ` → ${r.values.join(", ")}` : ""}`).join(" · ")}</dd>
+                </>
+              )}
             </dl>
             {q.error && <p className="pg-bad">{q.error}</p>}
             <details>
@@ -353,7 +481,9 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
               <h3>Diagnostics</h3>
               <span className="pg-muted">bucketed shape the composer sends once per proposal</span>
               <span className="pg-spacer" />
-              <button type="button" className="pg-btn" onClick={() => void sendDiagnostics()}>Send to conductor</button>
+              <button type="button" className="pg-btn" onClick={() => void sendDiagnostics()}>
+                Send to conductor
+              </button>
             </div>
             <Json value={diagnostics} />
             {diag && <p className={diag.type === "failed" || diag.type === "error" ? "pg-bad" : "pg-good"}>{diagLabel(diag)}</p>}
@@ -384,23 +514,74 @@ function TurnView({ t, onOption, busy }: { t: Turn; onOption: (o: string) => voi
   const r = t.res;
   const ms = <span className="pg-ms">{t.ms < 1000 ? `${Math.round(t.ms)} ms` : `${(t.ms / 1000).toFixed(1)} s`}</span>;
   if (r.type === "proposal")
-    return <div className="pg-turn"><span className="pg-tag model">proposal</span> {localize(r.draft.body.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}{ms}{r.note && <p className="pg-muted">{r.note}</p>}</div>;
+    return (
+      <div className="pg-turn">
+        <span className="pg-tag model">proposal</span> {localize(r.draft.body.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}
+        {ms}
+        {r.note && <p className="pg-muted">{r.note}</p>}
+      </div>
+    );
   if (r.type === "ask")
     return (
       <div className="pg-turn">
-        <span className="pg-tag">ask</span> {r.question}{ms}
-        <div className="pg-options">{r.options.map((o) => <button type="button" key={o} className="pg-chip" disabled={busy} onClick={() => onOption(o)}>{o}</button>)}</div>
+        <span className="pg-tag">ask</span> {r.question}
+        {ms}
+        <div className="pg-options">
+          {r.options.map((o) => (
+            <button type="button" key={o} className="pg-chip" disabled={busy} onClick={() => onOption(o)}>
+              {o}
+            </button>
+          ))}
+        </div>
       </div>
     );
-  if (r.type === "limit") return <div className="pg-turn"><span className="pg-tag limit">limit</span> {r.message}{ms}{r.nearest && <p className="pg-muted">Nearest: {r.nearest}</p>}</div>;
-  if (r.type === "answer") return <div className="pg-turn"><span className="pg-tag">answer</span> {r.text}{ms}</div>;
-  if (r.type === "theme") return <div className="pg-turn"><span className="pg-tag model">theme</span> {Object.entries(r.tokens).map(([k, v]) => `${k}: ${v}`).join(", ")}{ms}{r.note && <p className="pg-muted">{r.note}</p>}</div>;
+  if (r.type === "limit")
+    return (
+      <div className="pg-turn">
+        <span className="pg-tag limit">limit</span> {r.message}
+        {ms}
+        {r.nearest && <p className="pg-muted">Nearest: {r.nearest}</p>}
+      </div>
+    );
+  if (r.type === "answer")
+    return (
+      <div className="pg-turn">
+        <span className="pg-tag">answer</span> {r.text}
+        {ms}
+      </div>
+    );
+  if (r.type === "theme")
+    return (
+      <div className="pg-turn">
+        <span className="pg-tag model">theme</span>{" "}
+        {Object.entries(r.tokens)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(", ")}
+        {ms}
+        {r.note && <p className="pg-muted">{r.note}</p>}
+      </div>
+    );
   if (r.type === "automation")
-    return <div className="pg-turn"><span className="pg-tag model">automation</span> {localize(r.automation.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}{ms}{r.note && <p className="pg-muted">{r.note}</p>}</div>;
+    return (
+      <div className="pg-turn">
+        <span className="pg-tag model">automation</span> {localize(r.automation.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}
+        {ms}
+        {r.note && <p className="pg-muted">{r.note}</p>}
+      </div>
+    );
   return (
     <div className="pg-turn bad">
-      <span className="pg-tag bad">error</span> {r.message}{ms}
-      {r.problems?.length ? <ul className="pg-problems">{r.problems.map((p, i) => <li key={i}><code>{p.path}</code> {p.message}</li>)}</ul> : null}
+      <span className="pg-tag bad">error</span> {r.message}
+      {ms}
+      {r.problems?.length ? (
+        <ul className="pg-problems">
+          {r.problems.map((p, i) => (
+            <li key={i}>
+              <code>{p.path}</code> {p.message}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

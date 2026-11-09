@@ -3,11 +3,21 @@ import { contract, derivedResources, expiringDraft, sankeyDraft, sankeyRefinedDr
 import { contractDiff, defineBisque, toManifest, z } from "@bisque/contract";
 import { memoryExecutor } from "@bisque/ir";
 import {
-  adjustables, applyAdjustment, describeDraft, diffDrafts, DiagnosticsSchema, evalArgs, migrateDraft, renderDiagnostics, repairReason, validateDraft, type Draft,
+  adjustables,
+  applyAdjustment,
+  describeDraft,
+  diffDrafts,
+  DiagnosticsSchema,
+  evalArgs,
+  migrateDraft,
+  renderDiagnostics,
+  repairReason,
+  validateDraft,
+  type Draft,
 } from "../src";
 
 const m = toManifest(contract);
-const clone = <T,>(x: T): any => structuredClone(x);
+const clone = <T>(x: T): any => structuredClone(x);
 const ok = (d: unknown, role = "member") => validateDraft(d, m, { role });
 
 describe("validateDraft", () => {
@@ -145,12 +155,18 @@ describe("render diagnostics (I1, P1 exception b)", () => {
     const res = await exec.run(sankeyDraft.body.data as any, { manifest: m, params: { month: "2026-10-01" }, today: DEMO_TODAY });
     const diag = renderDiagnostics("p_01", sankeyDraft.body as any, res, { valid: true });
     expect(diag).toEqual({
-      proposal: "p_01", valid: true, rows: "13-50", distinct: { "key_accounts.name": "2-12", "products.name": "13-50" },
-      nullShare: { value: 0 }, otherBucket: "applied", truncated: false, renderErrors: [],
+      proposal: "p_01",
+      valid: true,
+      rows: "13-50",
+      distinct: { "key_accounts.name": "2-12", "products.name": "13-50" },
+      nullShare: { value: 0 },
+      otherBucket: "applied",
+      truncated: false,
+      renderErrors: [],
     });
     expect(DiagnosticsSchema.safeParse(diag).success).toBe(true);
     expect(repairReason(diag)).toBeNull();
-    expect(DiagnosticsSchema.safeParse({ ...diag, distinct: { "Metro": "1" } }).success).toBe(true);
+    expect(DiagnosticsSchema.safeParse({ ...diag, distinct: { Metro: "1" } }).success).toBe(true);
     expect(DiagnosticsSchema.safeParse({ ...diag, rows: 58 }).success).toBe(false);
     expect(DiagnosticsSchema.safeParse({ ...diag, sample: ["Metro"] }).success).toBe(false);
   });
@@ -163,15 +179,27 @@ describe("render diagnostics (I1, P1 exception b)", () => {
 
 describe("args and migration", () => {
   it("evaluates action args against a row", () => {
-    const a = evalArgs(expiringDraft.body.encode.action.args as any, { row: { "products.id": "p_01", "products.name": "Ciocolata X" }, inputs: { discount: 15 }, today: DEMO_TODAY });
+    const a = evalArgs(expiringDraft.body.encode.action.args as any, {
+      row: { "products.id": "p_01", "products.name": "Ciocolata X" },
+      inputs: { discount: 15 },
+      today: DEMO_TODAY,
+    });
     expect(a).toEqual({ name: "Clearance Ciocolata X", type: "discount", productIds: ["p_01"], keyAccountIds: [], dateFrom: "2026-11-02", dateTo: "2026-12-02", discountPct: 15 });
   });
 
   it("migrates renamed fields without a model (I13)", () => {
-    const next = toManifest(defineBisque({
-      ...contract,
-      resources: { ...contract.resources, sales: { ...contract.resources.sales, fields: (({ value_ron, ...r }) => ({ ...r, value: z.number().meta({ renamedFrom: "value_ron" }) }))(contract.resources.sales.fields) } },
-    }));
+    const next = toManifest(
+      defineBisque({
+        ...contract,
+        resources: {
+          ...contract.resources,
+          sales: {
+            ...contract.resources.sales,
+            fields: (({ value_ron, ...r }) => ({ ...r, value: z.number().meta({ renamedFrom: "value_ron" }) }))(contract.resources.sales.fields),
+          },
+        },
+      }),
+    );
     const migrated = migrateDraft(sankeyDraft as unknown as Draft, contractDiff(m, next).renames)!;
     expect(migrated.body.data.measures).toEqual([{ sum: "value", as: "value" }]);
     expect(validateDraft(migrated, next, { role: "member" }).problems).toEqual([]);

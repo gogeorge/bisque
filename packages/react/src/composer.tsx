@@ -2,8 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchResolution } from "@bisque/ir";
 import { pickMatch } from "@bisque/ir";
 import {
-  adjustables, applyAdjustment, describeDraft, describeTheme, diffDrafts, localize, mergeTheme, renderDiagnostics, validateAutomation, validateDraft, validateThemeTokens,
-  type Draft, type ProposeRequest, type ProposeResponse,
+  adjustables,
+  applyAdjustment,
+  describeDraft,
+  describeTheme,
+  diffDrafts,
+  localize,
+  mergeTheme,
+  renderDiagnostics,
+  validateAutomation,
+  validateDraft,
+  validateThemeTokens,
+  type Draft,
+  type ProposeRequest,
+  type ProposeResponse,
 } from "@bisque/spec";
 import { ThemeControls, ThemeSwatches } from "./theme-controls";
 import { AutomationCard, type AutomationTurn } from "./automation-view";
@@ -19,8 +31,28 @@ type Turn =
   | { kind: "error"; text: string; problems?: { path: string; message: string }[] }
   | { kind: "ask"; question: string; options: string[] }
   | { kind: "limit"; message: string; nearest?: string }
-  | { kind: "proposal"; key: number; proposalId: string; draft: Draft; base?: Draft; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean; diagnosed: boolean }
-  | { kind: "theme"; key: number; tokens: Record<string, string>; base: Record<string, string>; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean }
+  | {
+      kind: "proposal";
+      key: number;
+      proposalId: string;
+      draft: Draft;
+      base?: Draft;
+      status: "open" | "applied" | "discarded";
+      repaired: boolean;
+      note?: string;
+      adjusted: boolean;
+      diagnosed: boolean;
+    }
+  | {
+      kind: "theme";
+      key: number;
+      tokens: Record<string, string>;
+      base: Record<string, string>;
+      status: "open" | "applied" | "discarded";
+      repaired: boolean;
+      note?: string;
+      adjusted: boolean;
+    }
   | AutomationTurn;
 
 type ThemeTurn = Extract<Turn, { kind: "theme" }>;
@@ -61,10 +93,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const update = (key: number, f: (p: Extract<Turn, { kind: "proposal" }>) => Extract<Turn, { kind: "proposal" }>) =>
     setTurns((ts) => ts.map((x) => (x.kind === "proposal" && x.key === key ? f(x) : x)));
-  const updateTheme = (key: number, f: (p: ThemeTurn) => ThemeTurn) =>
-    setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.key === key ? f(x) : x)));
-  const updateAutomation = (key: number, f: (p: AutomationTurn) => AutomationTurn) =>
-    setTurns((ts) => ts.map((x) => (x.kind === "automation" && x.key === key ? f(x) : x)));
+  const updateTheme = (key: number, f: (p: ThemeTurn) => ThemeTurn) => setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.key === key ? f(x) : x)));
+  const updateAutomation = (key: number, f: (p: AutomationTurn) => AutomationTurn) => setTurns((ts) => ts.map((x) => (x.kind === "automation" && x.key === key ? f(x) : x)));
   const openAutomation = () => [...turns].reverse().find((x): x is AutomationTurn => x.kind === "automation" && x.status === "open");
 
   // A theme preview never outlives the composer.
@@ -72,83 +102,105 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   useEffect(() => () => preview(null), [preview]);
 
   /** Host-side checks every proposal passes before the user sees it (P2). */
-  const accept = useCallback((r: ProposeResponse, base: Draft | undefined): Turn => {
-    if (r.type === "proposal") {
-      const v = validateDraft(r.draft, manifest, { role: b.identity().role });
-      if (!v.ok || !v.draft) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
-      history.current.push({ role: "assistant", text: `Proposed: ${localize(v.draft.body.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
-      return { kind: "proposal", key: ++keySeq, proposalId: r.proposalId, draft: v.draft, base, status: "open", repaired: r.repaired, note: r.note, adjusted: false, diagnosed: false };
-    }
-    if (r.type === "theme") {
-      // Host validation again (P2): the conductor's check is not the authority.
-      const v = validateThemeTokens(r.tokens, manifest, { role: b.identity().role });
-      if (!v.ok || !b.canTheme) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
-      history.current.push({ role: "assistant", text: `Proposed theme: ${Object.entries(v.tokens).map(([k, x]) => `${k}=${x}`).join(", ")}${r.note ? `. ${r.note}` : ""}` });
-      return { kind: "theme", key: ++keySeq, tokens: v.tokens, base: { ...b.theme }, status: "open", repaired: r.repaired, note: r.note, adjusted: false };
-    }
-    if (r.type === "automation") {
-      // Host validation again (P2), with the user's own role.
-      const v = validateAutomation(r.automation, manifest, { role: b.identity().role });
-      if (!v.ok || !v.automation || !b.canAutomate) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
-      history.current.push({ role: "assistant", text: `Proposed automation: ${localize(v.automation.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
-      return { kind: "automation", key: ++keySeq, automation: v.automation, replaces: target.automation?.id, status: "open", repaired: r.repaired, note: r.note };
-    }
-    if (r.type === "ask") {
-      history.current.push({ role: "assistant", text: r.question });
-      return { kind: "ask", question: r.question, options: r.options };
-    }
-    if (r.type === "limit") {
-      history.current.push({ role: "assistant", text: r.message });
-      return { kind: "limit", message: r.message, nearest: r.nearest };
-    }
-    if (r.type === "answer") {
-      history.current.push({ role: "assistant", text: r.text });
-      return { kind: "bot", text: r.text };
-    }
-    return { kind: "error", text: r.message, problems: r.problems };
-  }, [manifest, locale, b, target.automation]);
+  const accept = useCallback(
+    (r: ProposeResponse, base: Draft | undefined): Turn => {
+      if (r.type === "proposal") {
+        const v = validateDraft(r.draft, manifest, { role: b.identity().role });
+        if (!v.ok || !v.draft) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+        history.current.push({ role: "assistant", text: `Proposed: ${localize(v.draft.body.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
+        return {
+          kind: "proposal",
+          key: ++keySeq,
+          proposalId: r.proposalId,
+          draft: v.draft,
+          base,
+          status: "open",
+          repaired: r.repaired,
+          note: r.note,
+          adjusted: false,
+          diagnosed: false,
+        };
+      }
+      if (r.type === "theme") {
+        // Host validation again (P2): the conductor's check is not the authority.
+        const v = validateThemeTokens(r.tokens, manifest, { role: b.identity().role });
+        if (!v.ok || !b.canTheme) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+        history.current.push({
+          role: "assistant",
+          text: `Proposed theme: ${Object.entries(v.tokens)
+            .map(([k, x]) => `${k}=${x}`)
+            .join(", ")}${r.note ? `. ${r.note}` : ""}`,
+        });
+        return { kind: "theme", key: ++keySeq, tokens: v.tokens, base: { ...b.theme }, status: "open", repaired: r.repaired, note: r.note, adjusted: false };
+      }
+      if (r.type === "automation") {
+        // Host validation again (P2), with the user's own role.
+        const v = validateAutomation(r.automation, manifest, { role: b.identity().role });
+        if (!v.ok || !v.automation || !b.canAutomate) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+        history.current.push({ role: "assistant", text: `Proposed automation: ${localize(v.automation.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
+        return { kind: "automation", key: ++keySeq, automation: v.automation, replaces: target.automation?.id, status: "open", repaired: r.repaired, note: r.note };
+      }
+      if (r.type === "ask") {
+        history.current.push({ role: "assistant", text: r.question });
+        return { kind: "ask", question: r.question, options: r.options };
+      }
+      if (r.type === "limit") {
+        history.current.push({ role: "assistant", text: r.message });
+        return { kind: "limit", message: r.message, nearest: r.nearest };
+      }
+      if (r.type === "answer") {
+        history.current.push({ role: "assistant", text: r.text });
+        return { kind: "bot", text: r.text };
+      }
+      return { kind: "error", text: r.message, problems: r.problems };
+    },
+    [manifest, locale, b, target.automation],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: openProposal reads turns, listed below; update only calls setTurns.
-  const send = useCallback(async (prompt: string) => {
-    const p = prompt.trim();
-    if (!p || busy || !b.conductor) return;
-    if (!b.hash) return;
-    setText("");
-    setBusy(true);
-    setTurns((ts) => [...ts, { kind: "user", text: p }]);
-    const open = openProposal();
-    const openAuto = openAutomation();
-    const currentAutomation = openAuto?.automation ?? target.automation?.automation;
-    const current = currentAutomation && !open ? undefined : (open?.draft ?? target.artifact?.draft);
-    // Only declared context keys leave the page (Table 1b); the conductor rejects others.
-    const values = Object.fromEntries(
-      Object.entries(target.context).filter(([k, v]) => manifest.context[k] && (v == null || ["string", "number", "boolean"].includes(typeof v))),
-    ) as Record<string, string | number | boolean | null>;
-    const shared = await b.sharedValues();
-    const req: ProposeRequest = {
-      prompt: p,
-      context: { page: b.page ?? (typeof location !== "undefined" ? location.pathname : undefined), slot: slotId, locale, values },
-      contract: { app: manifest.app, version: manifest.version, hash: b.hash },
-      history: history.current.slice(-20),
-      current,
-      sharedValues: Object.keys(shared).length ? shared : undefined,
-      theme: b.canTheme ? b.theme : undefined,
-      automations: b.canAutomate || undefined,
-      currentAutomation: current ? undefined : currentAutomation,
-    };
-    history.current.push({ role: "user", text: p });
-    try {
-      const r = await b.conductor.propose(req);
-      if ((r.type === "proposal" || r.type === "theme" || r.type === "automation") && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
-      if ((r.type === "proposal" || r.type === "automation") && openAuto) updateAutomation(openAuto.key, (x) => ({ ...x, status: "discarded" }));
-      if (r.type === "theme") setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.status === "open" ? { ...x, status: "discarded" } : x)));
-      setTurns((ts) => [...ts, accept(r, current)]);
-    } catch (e) {
-      setTurns((ts) => [...ts, { kind: "error", text: e instanceof Error ? e.message : String(e) }]);
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, b, target, manifest, locale, slotId, accept, turns]);
+  const send = useCallback(
+    async (prompt: string) => {
+      const p = prompt.trim();
+      if (!p || busy || !b.conductor) return;
+      if (!b.hash) return;
+      setText("");
+      setBusy(true);
+      setTurns((ts) => [...ts, { kind: "user", text: p }]);
+      const open = openProposal();
+      const openAuto = openAutomation();
+      const currentAutomation = openAuto?.automation ?? target.automation?.automation;
+      const current = currentAutomation && !open ? undefined : (open?.draft ?? target.artifact?.draft);
+      // Only declared context keys leave the page (Table 1b); the conductor rejects others.
+      const values = Object.fromEntries(
+        Object.entries(target.context).filter(([k, v]) => manifest.context[k] && (v == null || ["string", "number", "boolean"].includes(typeof v))),
+      ) as Record<string, string | number | boolean | null>;
+      const shared = await b.sharedValues();
+      const req: ProposeRequest = {
+        prompt: p,
+        context: { page: b.page ?? (typeof location !== "undefined" ? location.pathname : undefined), slot: slotId, locale, values },
+        contract: { app: manifest.app, version: manifest.version, hash: b.hash },
+        history: history.current.slice(-20),
+        current,
+        sharedValues: Object.keys(shared).length ? shared : undefined,
+        theme: b.canTheme ? b.theme : undefined,
+        automations: b.canAutomate || undefined,
+        currentAutomation: current ? undefined : currentAutomation,
+      };
+      history.current.push({ role: "user", text: p });
+      try {
+        const r = await b.conductor.propose(req);
+        if ((r.type === "proposal" || r.type === "theme" || r.type === "automation") && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
+        if ((r.type === "proposal" || r.type === "automation") && openAuto) updateAutomation(openAuto.key, (x) => ({ ...x, status: "discarded" }));
+        if (r.type === "theme") setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.status === "open" ? { ...x, status: "discarded" } : x)));
+        setTurns((ts) => [...ts, accept(r, current)]);
+      } catch (e) {
+        setTurns((ts) => [...ts, { kind: "error", text: e instanceof Error ? e.message : String(e) }]);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, b, target, manifest, locale, slotId, accept, turns],
+  );
 
   useEffect(() => {
     if (target.prompt && !autoSent.current && b.hash) {
@@ -162,21 +214,24 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
    * conductor answers with a repaired proposal, it replaces this one.
    */
   // biome-ignore lint/correctness/useExhaustiveDependencies: update only calls setTurns.
-  const diagnose = useCallback(async (p: Extract<Turn, { kind: "proposal" }>, q: QueryState, renderError: boolean) => {
-    if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result) return;
-    diagnosed.current.add(p.key);
-    update(p.key, (x) => ({ ...x, diagnosed: true }));
-    const d = renderDiagnostics(p.proposalId, p.draft.body, q.result, { valid: q.validation.ok, renderError });
-    try {
-      const r = await b.conductor.diagnostics(p.proposalId, d);
-      if (r.type === "proposal") {
-        const v = validateDraft(r.draft, manifest, { role: b.identity().role });
-        if (v.ok && v.draft) update(p.key, (x) => ({ ...x, draft: v.draft!, proposalId: r.proposalId, repaired: true, note: r.note ?? x.note, diagnosed: true }));
+  const diagnose = useCallback(
+    async (p: Extract<Turn, { kind: "proposal" }>, q: QueryState, renderError: boolean) => {
+      if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result) return;
+      diagnosed.current.add(p.key);
+      update(p.key, (x) => ({ ...x, diagnosed: true }));
+      const d = renderDiagnostics(p.proposalId, p.draft.body, q.result, { valid: q.validation.ok, renderError });
+      try {
+        const r = await b.conductor.diagnostics(p.proposalId, d);
+        if (r.type === "proposal") {
+          const v = validateDraft(r.draft, manifest, { role: b.identity().role });
+          if (v.ok && v.draft) update(p.key, (x) => ({ ...x, draft: v.draft!, proposalId: r.proposalId, repaired: true, note: r.note ?? x.note, diagnosed: true }));
+        }
+      } catch {
+        // Diagnostics are best effort; the proposal stands as it is.
       }
-    } catch {
-      // Diagnostics are best effort; the proposal stands as it is.
-    }
-  }, [b, manifest]);
+    },
+    [b, manifest],
+  );
 
   const apply = async (p: Extract<Turn, { kind: "proposal" }>) => {
     try {
@@ -217,65 +272,106 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   const heading = target.automation
     ? localize(target.automation.automation.title, locale, manifest.defaultLocale)
     : target.artifact
-    ? localize(target.artifact.draft.body.title, locale, manifest.defaultLocale)
-    : slot?.label ? `${t(locale, "composerTitle")} · ${slot.label}` : t(locale, "composerTitle");
+      ? localize(target.artifact.draft.body.title, locale, manifest.defaultLocale)
+      : slot?.label
+        ? `${t(locale, "composerTitle")} · ${slot.label}`
+        : t(locale, "composerTitle");
 
   return (
     <aside className="bq-sheet" role="dialog" aria-label={heading}>
       <div className="bq-sheet-head">
         <h2>{heading}</h2>
-        <button type="button" className="bq-link" onClick={onClose} aria-label={t(locale, "close")}>×</button>
+        <button type="button" className="bq-link" onClick={onClose} aria-label={t(locale, "close")}>
+          ×
+        </button>
       </div>
       <div className="bq-sheet-body" ref={bodyRef}>
         {!turns.length && slot && slot.starters.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
             <span className="bq-muted bq-small">{t(locale, "try")}</span>
-            {slot.starters.map((s) => <button type="button" key={s} className="bq-chip" onClick={() => send(s)}>{s}</button>)}
+            {slot.starters.map((s) => (
+              <button type="button" key={s} className="bq-chip" onClick={() => send(s)}>
+                {s}
+              </button>
+            ))}
           </div>
         )}
         {turns.map((x, i) => {
           switch (x.kind) {
-            case "user": return <div key={`t${i}`} className="bq-msg-user">{x.text}</div>;
-            case "bot": return <div key={`t${i}`} className="bq-msg-bot">{x.text}</div>;
+            case "user":
+              return (
+                <div key={`t${i}`} className="bq-msg-user">
+                  {x.text}
+                </div>
+              );
+            case "bot":
+              return (
+                <div key={`t${i}`} className="bq-msg-bot">
+                  {x.text}
+                </div>
+              );
             case "error":
               return (
                 <div key={`t${i}`} className="bq-msg-bot bq-error">
                   {x.text}
-                  {x.problems && <ul>{x.problems.slice(0, 5).map((p, j) => <li key={j}>{p.message}</li>)}</ul>}
+                  {x.problems && (
+                    <ul>
+                      {x.problems.slice(0, 5).map((p, j) => (
+                        <li key={j}>{p.message}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               );
             case "ask":
               return (
                 <div key={`t${i}`} className="bq-msg-bot">
                   <p style={{ margin: "0 0 6px" }}>{x.question}</p>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{x.options.map((o) => <button type="button" key={o} className="bq-chip" onClick={() => send(o)}>{o}</button>)}</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {x.options.map((o) => (
+                      <button type="button" key={o} className="bq-chip" onClick={() => send(o)}>
+                        {o}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             case "limit":
               return (
                 <div key={`t${i}`} className="bq-msg-bot">
-                  <p style={{ margin: "0 0 6px" }}><b>{t(locale, "notAvailable")}.</b> {x.message}</p>
-                  {x.nearest && <button type="button" className="bq-chip" onClick={() => send(x.nearest!)}>{t(locale, "nearest")}: {x.nearest}</button>}
+                  <p style={{ margin: "0 0 6px" }}>
+                    <b>{t(locale, "notAvailable")}.</b> {x.message}
+                  </p>
+                  {x.nearest && (
+                    <button type="button" className="bq-chip" onClick={() => send(x.nearest!)}>
+                      {t(locale, "nearest")}: {x.nearest}
+                    </button>
+                  )}
                 </div>
               );
             case "theme":
               return (
-                <ThemeCard key={`th${x.key}`} p={x}
+                <ThemeCard
+                  key={`th${x.key}`}
+                  p={x}
                   onApply={() => applyTheme(x)}
-                  onDiscard={() => { updateTheme(x.key, (y) => ({ ...y, status: "discarded" })); b.previewTheme(null); }}
+                  onDiscard={() => {
+                    updateTheme(x.key, (y) => ({ ...y, status: "discarded" }));
+                    b.previewTheme(null);
+                  }}
                   onChange={(tokens) => updateTheme(x.key, (y) => ({ ...y, tokens, adjusted: true }))}
                 />
               );
             case "automation":
               return (
-                <AutomationCard key={`au${x.key}`} p={x}
-                  onApply={() => applyAutomation(x)}
-                  onDiscard={() => updateAutomation(x.key, (y) => ({ ...y, status: "discarded" }))}
-                />
+                <AutomationCard key={`au${x.key}`} p={x} onApply={() => applyAutomation(x)} onDiscard={() => updateAutomation(x.key, (y) => ({ ...y, status: "discarded" }))} />
               );
             case "proposal":
               return (
-                <ProposalCard key={`p${x.key}`} p={x} slotContext={target.context}
+                <ProposalCard
+                  key={`p${x.key}`}
+                  p={x}
+                  slotContext={target.context}
                   onApply={() => apply(x)}
                   onDiscard={() => update(x.key, (y) => ({ ...y, status: "discarded" }))}
                   onChange={(draft) => update(x.key, (y) => ({ ...y, draft, adjusted: true }))}
@@ -287,13 +383,29 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         {busy && <div className="bq-msg-bot bq-muted">{t(locale, "thinking")}</div>}
       </div>
       <div className="bq-sheet-foot">
-        <form onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(text);
+          }}
+        >
           <textarea
-            value={text} placeholder={t(locale, "ask")} aria-label={t(locale, "ask")} rows={2} maxLength={4000}
+            value={text}
+            placeholder={t(locale, "ask")}
+            aria-label={t(locale, "ask")}
+            rows={2}
+            maxLength={4000}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send(text);
+              }
+            }}
           />
-          <button className="bq-btn bq-primary" type="submit" disabled={busy || !text.trim() || !b.hash}>{t(locale, "send")}</button>
+          <button className="bq-btn bq-primary" type="submit" disabled={busy || !text.trim() || !b.hash}>
+            {t(locale, "send")}
+          </button>
         </form>
         <span className="bq-muted bq-small">{t(locale, "runs")}</span>
       </div>
@@ -301,7 +413,14 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   );
 }
 
-function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }: {
+function ProposalCard({
+  p,
+  slotContext,
+  onApply,
+  onDiscard,
+  onChange,
+  onQuery,
+}: {
   p: Extract<Turn, { kind: "proposal" }>;
   slotContext: Record<string, unknown>;
   onApply: () => void;
@@ -320,7 +439,8 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
   const open = p.status === "open";
   const valid = validateDraft(p.draft, manifest, { role: b.identity().role }).ok;
 
-  const pick = (r: MatchResolution, value: string) => onChange({ ...p.draft, body: { ...p.draft.body, data: pickMatch(p.draft.body.data, r.field, r.literal, value) } as Draft["body"] });
+  const pick = (r: MatchResolution, value: string) =>
+    onChange({ ...p.draft, body: { ...p.draft.body, data: pickMatch(p.draft.body.data, r.field, r.literal, value) } as Draft["body"] });
 
   return (
     <div className={`bq-proposal${open ? "" : " bq-discarded"}`}>
@@ -329,27 +449,60 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
         <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired || p.adjusted ? t(locale, "adjusted") : ""}</span>
       </div>
       <div className="bq-proposal-body">
-        {d.lines.map((l, i) => <p key={i}>{l}</p>)}
-        {p.note && <p className="bq-muted">{p.note}</p>}
-        {diff.length > 0 && <ul className="bq-diff">{diff.map((l) => <li key={l}>{l}</li>)}</ul>}
-        {resolution.filter((r) => r.status === "ambiguous").map((r) => (
-          <div key={`${r.field}|${r.literal}`}>
-            <span className="bq-small">{t(locale, "which")} “{r.literal}”: </span>
-            {r.values.map((v) => <button type="button" key={v} className="bq-chip" disabled={!open} onClick={() => pick(r, v)}>{v}</button>)}
-          </div>
+        {d.lines.map((l, i) => (
+          <p key={i}>{l}</p>
         ))}
-        {resolution.filter((r) => r.status === "unmatched").map((r) => <p key={`${r.field}|${r.literal}`} className="bq-error">{t(locale, "noMatch")} “{r.literal}”.</p>)}
+        {p.note && <p className="bq-muted">{p.note}</p>}
+        {diff.length > 0 && (
+          <ul className="bq-diff">
+            {diff.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        )}
+        {resolution
+          .filter((r) => r.status === "ambiguous")
+          .map((r) => (
+            <div key={`${r.field}|${r.literal}`}>
+              <span className="bq-small">
+                {t(locale, "which")} “{r.literal}”:{" "}
+              </span>
+              {r.values.map((v) => (
+                <button type="button" key={v} className="bq-chip" disabled={!open} onClick={() => pick(r, v)}>
+                  {v}
+                </button>
+              ))}
+            </div>
+          ))}
+        {resolution
+          .filter((r) => r.status === "unmatched")
+          .map((r) => (
+            <p key={`${r.field}|${r.literal}`} className="bq-error">
+              {t(locale, "noMatch")} “{r.literal}”.
+            </p>
+          ))}
         {/* Actions before the preview: a 50-row table must not push Apply out of sight. */}
         <dl className="bq-meta">
-          <dt>{t(locale, "reads")}</dt><dd>{d.reads.join(", ")}</dd>
-          <dt>{t(locale, "changes")}</dt><dd>{d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</dd>
-          <dt>{t(locale, "placed")}</dt><dd>{d.placed} · {t(locale, "forYou")}</dd>
+          <dt>{t(locale, "reads")}</dt>
+          <dd>{d.reads.join(", ")}</dd>
+          <dt>{t(locale, "changes")}</dt>
+          <dd>{d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</dd>
+          <dt>{t(locale, "placed")}</dt>
+          <dd>
+            {d.placed} · {t(locale, "forYou")}
+          </dd>
         </dl>
         {open && (
           <div className="bq-actions" style={{ marginTop: 4 }}>
-            <button type="button" className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
-            <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
-            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+            <button type="button" className="bq-btn" onClick={onDiscard}>
+              {t(locale, "discard")}
+            </button>
+            <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>
+              {t(locale, "adjust")}
+            </button>
+            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>
+              {t(locale, "apply")}
+            </button>
           </div>
         )}
         {open && adjusting && (
@@ -359,10 +512,21 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
               <label key={c.id} style={{ display: "contents" }}>
                 <span>{c.label}</span>
                 {c.type === "number" ? (
-                  <input type="number" min={c.min} max={c.max} step={c.step ?? 1} value={c.value} onChange={(e) => e.target.value && onChange(applyAdjustment(p.draft, c.id, Number(e.target.value)))} />
+                  <input
+                    type="number"
+                    min={c.min}
+                    max={c.max}
+                    step={c.step ?? 1}
+                    value={c.value}
+                    onChange={(e) => e.target.value && onChange(applyAdjustment(p.draft, c.id, Number(e.target.value)))}
+                  />
                 ) : (
                   <select value={c.value} onChange={(e) => onChange(applyAdjustment(p.draft, c.id, e.target.value))}>
-                    {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    {c.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </select>
                 )}
               </label>
@@ -371,11 +535,18 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
         )}
         {open && (
           <div className="bq-preview">
-            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>{t(locale, "livePreview")}</div>
+            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>
+              {t(locale, "livePreview")}
+            </div>
             <ArtifactBody
-              draft={p.draft} artifactId={null} context={slotContext}
+              draft={p.draft}
+              artifactId={null}
+              context={slotContext}
               onRenderError={() => (renderError.current = true)}
-              onQuery={(q) => { setResolution(q.result?.resolution ?? []); onQuery(q, renderError.current); }}
+              onQuery={(q) => {
+                setResolution(q.result?.resolution ?? []);
+                onQuery(q, renderError.current);
+              }}
             />
           </div>
         )}
@@ -383,7 +554,6 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
     </div>
   );
 }
-
 
 function ThemeCard({ p, onApply, onDiscard, onChange }: { p: ThemeTurn; onApply: () => void; onDiscard: () => void; onChange: (tokens: Record<string, string>) => void }) {
   const b = useBisque();
@@ -401,21 +571,34 @@ function ThemeCard({ p, onApply, onDiscard, onChange }: { p: ThemeTurn; onApply:
     <div className={`bq-proposal${open ? "" : " bq-discarded"}`} data-bisque-theme-proposal="">
       <div className="bq-proposal-head">
         <b>{t(locale, "themeTitle")}</b>
-        <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired || p.adjusted ? t(locale, "adjusted") : open ? t(locale, "previewing") : ""}</span>
+        <span className="bq-muted bq-small">
+          {p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired || p.adjusted ? t(locale, "adjusted") : open ? t(locale, "previewing") : ""}
+        </span>
       </div>
       <div className="bq-proposal-body">
-        <ul className="bq-diff">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+        <ul className="bq-diff">
+          {lines.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
         <ThemeSwatches tokens={merged} />
         {p.note && <p className="bq-muted">{p.note}</p>}
         <dl className="bq-meta">
-          <dt>{t(locale, "changes")}</dt><dd>{t(locale, "themeScope")}</dd>
+          <dt>{t(locale, "changes")}</dt>
+          <dd>{t(locale, "themeScope")}</dd>
         </dl>
         {open && adjusting && <ThemeControls values={merged} onChange={(k, v) => onChange({ ...p.tokens, [k]: v })} />}
         {open && (
           <div className="bq-actions" style={{ marginTop: 4 }}>
-            <button type="button" className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
-            <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
-            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+            <button type="button" className="bq-btn" onClick={onDiscard}>
+              {t(locale, "discard")}
+            </button>
+            <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>
+              {t(locale, "adjust")}
+            </button>
+            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>
+              {t(locale, "apply")}
+            </button>
           </div>
         )}
       </div>

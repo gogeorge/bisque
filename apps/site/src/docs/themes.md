@@ -2,7 +2,7 @@
 
 ## Theme proposals
 
-Users can ask for a look as well as a view: *"use our company colours"*, *"rounder corners"*. The model proposes values for the contract's `theme` tokens and nothing else. Every value is checked against its token's type: a color, a length, or one of the listed options. Nothing can carry CSS, a URL or HTML.
+Users can ask for a look as well as a view: _"use our company colours"_, _"rounder corners"_. The model proposes values for the contract's `theme` tokens and nothing else. Every value is checked against its token's type: a color, a length, or one of the listed options. Nothing can carry CSS, a URL or HTML.
 
 Turn proposals on by passing `onThemeApply`:
 
@@ -28,7 +28,7 @@ For a settings page, `ThemeControls` draws an input for each token and `ThemeSwa
 ```tsx
 import { ThemeControls } from "{{scope}}/react";
 
-<ThemeControls values={tokens} onChange={(token, value) => setTokens({ ...tokens, [token]: value })} />
+<ThemeControls values={tokens} onChange={(token, value) => setTokens({ ...tokens, [token]: value })} />;
 ```
 
 On your server, check what you store with `validateThemeTokens(tokens, manifest, { role })` from `{{scope}}/spec`.

@@ -12,7 +12,14 @@ export type Adjustable =
   | { id: string; label: string; type: "select"; value: string; options: { value: string; label: string }[] };
 
 const COMPONENT_LABEL: Record<ComponentName, string> = {
-  sankey: "Sankey", bar: "Bar chart", line: "Line chart", area: "Area chart", table: "Table", kpi: "Number", grid: "Editable grid", actionTable: "Action table",
+  sankey: "Sankey",
+  bar: "Bar chart",
+  line: "Line chart",
+  area: "Area chart",
+  table: "Table",
+  kpi: "Number",
+  grid: "Editable grid",
+  actionTable: "Action table",
 };
 
 /** Components a spec can switch to without changing its query. */
@@ -33,17 +40,45 @@ export function adjustables(d: Draft, m: ContractManifest): Adjustable[] {
   if (comps.length > 1) out.push({ id: "component", label: "Show as", type: "select", value: s.component, options: comps.map((c) => ({ value: c, label: COMPONENT_LABEL[c] })) });
   if (s.component === "sankey") {
     out.push({ id: "otherBucket", label: "Top targets", type: "number", value: s.otherBucket?.maxTargets ?? 12, min: 2, max: 50 });
-    out.push({ id: "sankeyLabel", label: "Labels", type: "select", value: s.encode.label ?? "value", options: [
-      { value: "value", label: "Values" }, { value: "share-of-source", label: "Share of source" }, { value: "share-of-total", label: "Share of total" },
-    ] });
+    out.push({
+      id: "sankeyLabel",
+      label: "Labels",
+      type: "select",
+      value: s.encode.label ?? "value",
+      options: [
+        { value: "value", label: "Values" },
+        { value: "share-of-source", label: "Share of source" },
+        { value: "share-of-total", label: "Share of total" },
+      ],
+    });
   }
   if (s.component === "bar") {
     out.push({ id: "otherBucket", label: "Top categories", type: "number", value: s.otherBucket?.maxCategories ?? 12, min: 2, max: 50 });
-    if (s.encode.series) out.push({ id: "stacked", label: "Bars", type: "select", value: s.encode.stacked ? "stacked" : "grouped", options: [{ value: "stacked", label: "Stacked" }, { value: "grouped", label: "Side by side" }] });
+    if (s.encode.series)
+      out.push({
+        id: "stacked",
+        label: "Bars",
+        type: "select",
+        value: s.encode.stacked ? "stacked" : "grouped",
+        options: [
+          { value: "stacked", label: "Stacked" },
+          { value: "grouped", label: "Side by side" },
+        ],
+      });
   }
   const cap = Math.min(m.resources[s.data.scan]?.cap ?? MAX_ROWS, MAX_ROWS);
   out.push({ id: "limit", label: "Rows at most", type: "number", value: s.data.limit, min: 1, max: cap });
-  if (s.data.orderBy?.length) out.push({ id: "order", label: "Order", type: "select", value: s.data.orderBy[0][1], options: [{ value: "desc", label: "Highest first" }, { value: "asc", label: "Lowest first" }] });
+  if (s.data.orderBy?.length)
+    out.push({
+      id: "order",
+      label: "Order",
+      type: "select",
+      value: s.data.orderBy[0][1],
+      options: [
+        { value: "desc", label: "Highest first" },
+        { value: "asc", label: "Lowest first" },
+      ],
+    });
   return out;
 }
 
@@ -51,15 +86,24 @@ export function adjustables(d: Draft, m: ContractManifest): Adjustable[] {
 export function applyAdjustment(d: Draft, id: string, value: string | number): Draft {
   const s = structuredClone(d.body) as Spec;
   switch (id) {
-    case "component": return { ...d, body: switchComponent(s, value as ComponentName) };
+    case "component":
+      return { ...d, body: switchComponent(s, value as ComponentName) };
     case "otherBucket":
       if (s.component === "sankey") s.otherBucket = { maxTargets: Number(value) };
       if (s.component === "bar") s.otherBucket = { maxCategories: Number(value) };
       break;
-    case "sankeyLabel": if (s.component === "sankey") s.encode.label = value as "value"; break;
-    case "stacked": if (s.component === "bar") s.encode.stacked = value === "stacked"; break;
-    case "limit": s.data.limit = Math.max(1, Math.floor(Number(value))); break;
-    case "order": if (s.data.orderBy?.length) s.data.orderBy[0] = [s.data.orderBy[0][0], value as "asc" | "desc"]; break;
+    case "sankeyLabel":
+      if (s.component === "sankey") s.encode.label = value as "value";
+      break;
+    case "stacked":
+      if (s.component === "bar") s.encode.stacked = value === "stacked";
+      break;
+    case "limit":
+      s.data.limit = Math.max(1, Math.floor(Number(value)));
+      break;
+    case "order":
+      if (s.data.orderBy?.length) s.data.orderBy[0] = [s.data.orderBy[0][0], value as "asc" | "desc"];
+      break;
   }
   return { ...d, body: s };
 }

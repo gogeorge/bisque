@@ -8,7 +8,15 @@ import { contract, createActions, createHostState, derivedResources, sankeyDraft
 import { BisqueProvider, memoryArtifactStore, RevisionConflict, useBisque, type ArtifactStore, type IntentOutcome } from "../src";
 
 const ana: Identity = { tenant: "stv-foods", user: "ana", role: "member", locale: "en" };
-const draftCall = (i: number) => ({ name: `Clearance ${i}`, type: "discount", productIds: [`p${i}`], keyAccountIds: [], dateFrom: "2026-11-02", dateTo: "2026-12-02", discountPct: 10 });
+const draftCall = (i: number) => ({
+  name: `Clearance ${i}`,
+  type: "discount",
+  productIds: [`p${i}`],
+  keyAccountIds: [],
+  dateFrom: "2026-11-02",
+  dateTo: "2026-12-02",
+  discountPct: 10,
+});
 
 afterEach(cleanup);
 
@@ -19,7 +27,17 @@ describe("host confirm", () => {
     function TwoAtOnce() {
       const b = useBisque();
       const run = (i: number) => b.runIntent({ artifactId: null, acts: ["campaign.draft"], intent: "campaign.draft", calls: [draftCall(i)] }).then((o) => void outcomes.push(o));
-      return <button type="button" onClick={() => { void run(1); void run(2); }}>Run both</button>;
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void run(1);
+            void run(2);
+          }}
+        >
+          Run both
+        </button>
+      );
     }
     render(
       <BisqueProvider config={contract} executor={memoryExecutor(host.get, derivedResources)} store={memoryArtifactStore()} intents={createActions(host) as never} identity={ana}>
@@ -95,7 +113,12 @@ describe("provider", () => {
 
   it("says plainly that a conflicting save was not kept", async () => {
     const store = memoryArtifactStore();
-    const b = mount({ ...store, saveRevision: async () => { throw new RevisionConflict(undefined); } });
+    const b = mount({
+      ...store,
+      saveRevision: async () => {
+        throw new RevisionConflict(undefined);
+      },
+    });
     await expect(b().apply(sankeyDraft as unknown as Draft, {})).rejects.toThrow(/your version was not saved/);
   });
 

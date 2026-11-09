@@ -71,9 +71,31 @@ export function renderDoc(slug: string, source: string): DocPage {
 }
 
 const SOURCES: { title: string; pages: [string, string][] }[] = [
-  { title: "Start", pages: [["", overview], ["quickstart", quickstart]] },
-  { title: "Build", pages: [["contract", contract], ["tokens", tokens], ["react", react], ["automations", automations], ["themes", themes], ["review", review]] },
-  { title: "Run", pages: [["security", security], ["operations", operations]] },
+  {
+    title: "Start",
+    pages: [
+      ["", overview],
+      ["quickstart", quickstart],
+    ],
+  },
+  {
+    title: "Build",
+    pages: [
+      ["contract", contract],
+      ["tokens", tokens],
+      ["react", react],
+      ["automations", automations],
+      ["themes", themes],
+      ["review", review],
+    ],
+  },
+  {
+    title: "Run",
+    pages: [
+      ["security", security],
+      ["operations", operations],
+    ],
+  },
 ];
 
 export const DOC_GROUPS = SOURCES.map((g) => ({ title: g.title, pages: g.pages.map(([slug, source]) => renderDoc(slug, source)) }));

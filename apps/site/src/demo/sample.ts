@@ -47,7 +47,7 @@ export function sampleStore() {
   for (const [m, month] of MONTHS.entries()) {
     for (const [a] of ACCOUNTS.entries()) {
       for (const [p] of PRODUCTS.entries()) {
-        const units = 20 + ((a + 2) * (p + 3) * (m + 5) * 7) % 180;
+        const units = 20 + (((a + 2) * (p + 3) * (m + 5) * 7) % 180);
         orders.push({ id: `o${m}${a}${p}`, account_id: `a${a}`, product_id: `p${p}`, month, units, revenue: units * PRICES[p] });
       }
     }
@@ -75,7 +75,15 @@ export const SAMPLE_PROMPTS = [
       body: {
         component: "bar",
         title: { en: "Revenue by account" },
-        data: { scan: "orders", join: [join.account], where: monthFilter, groupBy: ["accounts.name"], measures: [{ sum: "revenue", as: "revenue" }], orderBy: [["revenue", "desc"]], limit: 20 },
+        data: {
+          scan: "orders",
+          join: [join.account],
+          where: monthFilter,
+          groupBy: ["accounts.name"],
+          measures: [{ sum: "revenue", as: "revenue" }],
+          orderBy: [["revenue", "desc"]],
+          limit: 20,
+        },
         encode: { x: "accounts.name", y: "revenue" },
         params: monthParam,
       },
@@ -91,7 +99,15 @@ export const SAMPLE_PROMPTS = [
       body: {
         component: "sankey",
         title: { en: "Accounts → products" },
-        data: { scan: "orders", join: [join.account, join.product], where: monthFilter, groupBy: ["accounts.name", "products.name"], measures: [{ sum: "revenue", as: "revenue" }], orderBy: [["revenue", "desc"]], limit: 100 },
+        data: {
+          scan: "orders",
+          join: [join.account, join.product],
+          where: monthFilter,
+          groupBy: ["accounts.name", "products.name"],
+          measures: [{ sum: "revenue", as: "revenue" }],
+          orderBy: [["revenue", "desc"]],
+          limit: 100,
+        },
         encode: { source: "accounts.name", target: "products.name", value: "revenue", label: "share-of-source" },
         params: monthParam,
       },
@@ -107,8 +123,25 @@ export const SAMPLE_PROMPTS = [
       body: {
         component: "table",
         title: { en: "Top products by units" },
-        data: { scan: "orders", join: [join.product], where: monthFilter, groupBy: ["products.name"], measures: [{ sum: "units", as: "units" }, { sum: "revenue", as: "revenue" }], orderBy: [["units", "desc"]], limit: 3 },
-        encode: { columns: [{ field: "products.name", label: { en: "Product" } }, { field: "units", label: { en: "Units" }, format: "number" }, { field: "revenue", label: { en: "Revenue" }, format: "money" }] },
+        data: {
+          scan: "orders",
+          join: [join.product],
+          where: monthFilter,
+          groupBy: ["products.name"],
+          measures: [
+            { sum: "units", as: "units" },
+            { sum: "revenue", as: "revenue" },
+          ],
+          orderBy: [["units", "desc"]],
+          limit: 3,
+        },
+        encode: {
+          columns: [
+            { field: "products.name", label: { en: "Product" } },
+            { field: "units", label: { en: "Units" }, format: "number" },
+            { field: "revenue", label: { en: "Revenue" }, format: "money" },
+          ],
+        },
         params: monthParam,
       },
       manifest: { reads: ["orders", "products"], acts: [] },

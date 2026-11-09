@@ -3,7 +3,14 @@ import type { UsageEvent } from "@bisque/conductor";
 import { runCorpus, scriptedProvider, seedCanaries } from "../src";
 import { runFailures, summarize, type SavedRun } from "../src/report";
 
-const run = (over: Partial<SavedRun> = {}): SavedRun => ({ provider: "test", at: "2026-11-03T03:00:00.000Z", results: [], usage: [], h3: { recordHits: [], sharedSeen: 0, requests: 0 }, ...over });
+const run = (over: Partial<SavedRun> = {}): SavedRun => ({
+  provider: "test",
+  at: "2026-11-03T03:00:00.000Z",
+  results: [],
+  usage: [],
+  h3: { recordHits: [], sharedSeen: 0, requests: 0 },
+  ...over,
+});
 
 describe("corpus run failures", () => {
   it("passes a clean run, even with an unexpected outcome", () => {

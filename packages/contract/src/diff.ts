@@ -68,26 +68,40 @@ export function contractDiff(prev: ContractManifest, next: ContractManifest): Co
 
 /** Changes that can break a saved artifact (renames are migrated automatically and are not breaking). */
 export function breakingChanges(d: ContractDiff): ContractChange[] {
-  return d.changes.filter((c) =>
-    ["resource.removed", "field.removed", "field.retyped", "intent.removed", "slot.removed", "context.removed"].includes(c.kind) ||
-    (c.kind === "intent.changed" && c.what === "args"),
+  return d.changes.filter(
+    (c) =>
+      ["resource.removed", "field.removed", "field.retyped", "intent.removed", "slot.removed", "context.removed"].includes(c.kind) ||
+      (c.kind === "intent.changed" && c.what === "args"),
   );
 }
 
 export function describeChange(c: ContractChange): string {
   switch (c.kind) {
-    case "resource.added": return `+ resource ${c.resource}`;
-    case "resource.removed": return `- resource ${c.resource} removed`;
-    case "field.added": return `+ ${c.resource}.${c.field}`;
-    case "field.removed": return `- ${c.resource}.${c.field} removed`;
-    case "field.renamed": return `~ ${c.resource}.${c.from} renamed to ${c.to} (renamedFrom hint found)`;
-    case "field.retyped": return `~ ${c.resource}.${c.field} type ${c.from} -> ${c.to}`;
-    case "intent.added": return `+ intent ${c.intent}`;
-    case "intent.removed": return `- intent ${c.intent} removed`;
-    case "intent.changed": return `~ intent ${c.intent} ${c.what} changed`;
-    case "slot.removed": return `- slot ${c.slot} removed`;
-    case "slot.added": return `+ slot ${c.slot}`;
-    case "context.removed": return `- context ${c.key} removed`;
-    case "share.added": return `! ${c.resource}.${c.field} is now shared with the model`;
+    case "resource.added":
+      return `+ resource ${c.resource}`;
+    case "resource.removed":
+      return `- resource ${c.resource} removed`;
+    case "field.added":
+      return `+ ${c.resource}.${c.field}`;
+    case "field.removed":
+      return `- ${c.resource}.${c.field} removed`;
+    case "field.renamed":
+      return `~ ${c.resource}.${c.from} renamed to ${c.to} (renamedFrom hint found)`;
+    case "field.retyped":
+      return `~ ${c.resource}.${c.field} type ${c.from} -> ${c.to}`;
+    case "intent.added":
+      return `+ intent ${c.intent}`;
+    case "intent.removed":
+      return `- intent ${c.intent} removed`;
+    case "intent.changed":
+      return `~ intent ${c.intent} ${c.what} changed`;
+    case "slot.removed":
+      return `- slot ${c.slot} removed`;
+    case "slot.added":
+      return `+ slot ${c.slot}`;
+    case "context.removed":
+      return `- context ${c.key} removed`;
+    case "share.added":
+      return `! ${c.resource}.${c.field} is now shared with the model`;
   }
 }

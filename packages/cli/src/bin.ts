@@ -23,7 +23,10 @@ function parse(argv: string[]) {
     if (!a.startsWith("--")) continue;
     const k = a.slice(2);
     const v = rest[i + 1];
-    if (v !== undefined && !v.startsWith("--")) { flags[k] = v; i++; } else flags[k] = true;
+    if (v !== undefined && !v.startsWith("--")) {
+      flags[k] = v;
+      i++;
+    } else flags[k] = true;
   }
   return { cmd, flags };
 }
@@ -35,11 +38,21 @@ async function main(): Promise<number> {
   const config = s("config");
   let r: Result;
   switch (cmd) {
-    case "init": r = init(root, { agent: !!flags.agent, dryRun: !!flags["dry-run"] }); break;
-    case "introspect": r = introspect(root, { from: s("from") ?? "supabase", out: s("out"), dryRun: !!flags["dry-run"], force: !!flags.force }); break;
-    case "review": r = await review(root, { sign: s("sign") ?? (flags.sign === true ? "" : undefined), config, json: !!flags.json }); break;
-    case "check": r = await check(root, { config, artifacts: s("artifacts"), acceptBreaking: !!flags["accept-breaking"], writeLock: !!flags["write-lock"], role: s("role") }); break;
-    case "push": r = await push(root, { config, url: s("url"), dryRun: !!flags["dry-run"] }); break;
+    case "init":
+      r = init(root, { agent: !!flags.agent, dryRun: !!flags["dry-run"] });
+      break;
+    case "introspect":
+      r = introspect(root, { from: s("from") ?? "supabase", out: s("out"), dryRun: !!flags["dry-run"], force: !!flags.force });
+      break;
+    case "review":
+      r = await review(root, { sign: s("sign") ?? (flags.sign === true ? "" : undefined), config, json: !!flags.json });
+      break;
+    case "check":
+      r = await check(root, { config, artifacts: s("artifacts"), acceptBreaking: !!flags["accept-breaking"], writeLock: !!flags["write-lock"], role: s("role") });
+      break;
+    case "push":
+      r = await push(root, { config, url: s("url"), dryRun: !!flags["dry-run"] });
+      break;
     default:
       console.log(USAGE);
       return cmd && cmd !== "help" && cmd !== "--help" ? 1 : 0;
@@ -48,4 +61,10 @@ async function main(): Promise<number> {
   return r.code;
 }
 
-main().then((c) => process.exit(c), (e) => { console.error(`✗ ${e instanceof Error ? e.message : String(e)}`); process.exit(1); });
+main().then(
+  (c) => process.exit(c),
+  (e) => {
+    console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(1);
+  },
+);

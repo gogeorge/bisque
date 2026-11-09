@@ -32,8 +32,7 @@ export function ParamControls({ spec, values, onChange }: { spec: Spec; values: 
         if (p.control === "slider")
           return (
             <label key={name}>
-              {label}{" "}
-              <input type="range" min={p.min} max={p.max} step={p.step ?? 1} value={Number(values[name])} onChange={(e) => onChange(name, Number(e.target.value))} />{" "}
+              {label} <input type="range" min={p.min} max={p.max} step={p.step ?? 1} value={Number(values[name])} onChange={(e) => onChange(name, Number(e.target.value))} />{" "}
               <b>{String(values[name])}</b>
             </label>
           );
@@ -42,7 +41,11 @@ export function ParamControls({ spec, values, onChange }: { spec: Spec; values: 
             <label key={name}>
               {label}{" "}
               <select value={String(values[name])} onChange={(e) => onChange(name, p.options.find((o) => String(o.value) === e.target.value)?.value)}>
-                {p.options.map((o) => <option key={String(o.value)} value={String(o.value)}>{localize(o.label, locale, manifest.defaultLocale)}</option>)}
+                {p.options.map((o) => (
+                  <option key={String(o.value)} value={String(o.value)}>
+                    {localize(o.label, locale, manifest.defaultLocale)}
+                  </option>
+                ))}
               </select>
             </label>
           );
@@ -80,7 +83,12 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
 
   const spec = draft.body;
   const missing = missingContext(spec, context);
-  if (missing.length) return <p className="bq-muted bq-small">{t(locale, "waiting")}: {missing.map((k) => manifest.context[k]?.label ?? k).join(", ")}</p>;
+  if (missing.length)
+    return (
+      <p className="bq-muted bq-small">
+        {t(locale, "waiting")}: {missing.map((k) => manifest.context[k]?.label ?? k).join(", ")}
+      </p>
+    );
   if (!q.validation.ok) return null;
   if (q.error) return <p className="bq-error">{q.error}</p>;
   if (!q.result) return <p className="bq-muted bq-small">…</p>;
@@ -110,7 +118,13 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
       live && spec.component === "actionTable"
         ? async (selected) => {
             const a = spec.encode.action;
-            await runIntent({ artifactId, acts: draft.manifest.acts, intent: a.intent, calls: selected.map((s) => evalArgs(a.args, scope(s.row, s.inputs))), artifactTitle: title });
+            await runIntent({
+              artifactId,
+              acts: draft.manifest.acts,
+              intent: a.intent,
+              calls: selected.map((s) => evalArgs(a.args, scope(s.row, s.inputs))),
+              artifactTitle: title,
+            });
           }
         : undefined,
   };
@@ -125,7 +139,11 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
           <R {...props} />
         </RenderBoundary>
       )}
-      {q.result.truncated && <p className="bq-muted bq-small">Showing the first {q.result.rows.length} of {q.result.total} rows.</p>}
+      {q.result.truncated && (
+        <p className="bq-muted bq-small">
+          Showing the first {q.result.rows.length} of {q.result.total} rows.
+        </p>
+      )}
     </>
   );
 }
@@ -153,31 +171,63 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
   if (mine && canWorkspace(manifest, me.role))
-    items.push(artifact.visibility === "private" ? [t(locale, "shareTeam"), () => void b.setVisibility(artifact, "workspace")] : [t(locale, "makePrivate"), () => void b.setVisibility(artifact, "private")]);
+    items.push(
+      artifact.visibility === "private"
+        ? [t(locale, "shareTeam"), () => void b.setVisibility(artifact, "workspace")]
+        : [t(locale, "makePrivate"), () => void b.setVisibility(artifact, "private")],
+    );
   if (mine && artifact.rev > 1) items.push([t(locale, "undo"), () => void b.revert(artifact)]);
   if (!mine) items.push([t(locale, "hideForMe"), () => void b.hide(artifact)]);
   if (mine)
-    items.push([t(locale, "remove"), async () => {
-      await b.remove(artifact);
-      b.toast(`${t(locale, "remove")}: ${d.title}`, async () => {
-        const cur = await b.store.get(artifact.id);
-        if (cur) await b.store.saveRevision({ ...cur, status: "live" }, cur.rev);
-        b.refresh();
-      });
-    }]);
+    items.push([
+      t(locale, "remove"),
+      async () => {
+        await b.remove(artifact);
+        b.toast(`${t(locale, "remove")}: ${d.title}`, async () => {
+          const cur = await b.store.get(artifact.id);
+          if (cur) await b.store.saveRevision({ ...cur, status: "live" }, cur.rev);
+          b.refresh();
+        });
+      },
+    ]);
 
   return (
     <section className={`bq-card${broken ? " bq-warn" : ""}`} data-bisque-artifact={artifact.id}>
       <div className="bq-card-head">
-        <h3 className="bq-card-title" title={d.title}>{d.title}</h3>
+        <h3 className="bq-card-title" title={d.title}>
+          {d.title}
+        </h3>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
           {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}
           <div className="bq-menu">
-            <button type="button" className="bq-link" aria-label="Artifact menu" aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu((m) => !m); }}>⋯</button>
+            <button
+              type="button"
+              className="bq-link"
+              aria-label="Artifact menu"
+              aria-expanded={menu}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenu((m) => !m);
+              }}
+            >
+              ⋯
+            </button>
             {menu && (
               <div className="bq-menu-list" role="menu">
-                {items.map(([label, f]) => <button type="button" key={label} role="menuitem" onClick={() => { setMenu(false); f(); }}>{label}</button>)}
+                {items.map(([label, f]) => (
+                  <button
+                    type="button"
+                    key={label}
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(false);
+                      f();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             )}
           </div>
@@ -186,9 +236,17 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
       {broken ? (
         <div className="bq-small">
           <p>The app changed since this was made, so it no longer passes the app's checks:</p>
-          <ul>{validation.problems.slice(0, 4).map((p, i) => <li key={i}>{p.message}</li>)}</ul>
+          <ul>
+            {validation.problems.slice(0, 4).map((p, i) => (
+              <li key={i}>{p.message}</li>
+            ))}
+          </ul>
           {b.conductor && mine && (
-            <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: "Fix this so it works with the app again." })}>
+            <button
+              type="button"
+              className="bq-btn"
+              onClick={() => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: "Fix this so it works with the app again." })}
+            >
               {t(locale, "edit")}
             </button>
           )}
@@ -198,8 +256,14 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
       )}
       {explain && (
         <div className="bq-card-foot">
-          {d.lines.map((l, i) => <p key={i} style={{ margin: "2px 0" }}>{l}</p>)}
-          <p style={{ margin: "2px 0" }}>{t(locale, "reads")}: {d.reads.join(", ")} · {t(locale, "changes")}: {d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</p>
+          {d.lines.map((l, i) => (
+            <p key={i} style={{ margin: "2px 0" }}>
+              {l}
+            </p>
+          ))}
+          <p style={{ margin: "2px 0" }}>
+            {t(locale, "reads")}: {d.reads.join(", ")} · {t(locale, "changes")}: {d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}
+          </p>
           <p style={{ margin: "2px 0" }}>{t(locale, "runs")}</p>
         </div>
       )}

@@ -223,10 +223,12 @@ function checkContract(c: Contract): Problem[] {
     for (const ch of channels) if (!NAME.test(ch)) out.push(problem(`automations.channels.${ch}`, "schema", "channel names are lower_snake_case, e.g. email"));
     const automatable = Object.values(c.intents).some((i) => i.automate);
     if (!channels.length && !automatable) out.push(problem("automations.channels", "schema", "declare at least one channel, or an intent with automate: true"));
-    if (a.maxPerUser !== undefined && (!Number.isInteger(a.maxPerUser) || a.maxPerUser < 1)) out.push(problem("automations.maxPerUser", "limit", "maxPerUser must be a positive integer"));
+    if (a.maxPerUser !== undefined && (!Number.isInteger(a.maxPerUser) || a.maxPerUser < 1))
+      out.push(problem("automations.maxPerUser", "limit", "maxPerUser must be a positive integer"));
     if (a.timeZone !== undefined && !validTimeZone(a.timeZone)) out.push(problem("automations.timeZone", "schema", `"${a.timeZone}" is not an IANA time zone`));
   } else {
-    for (const [name, i] of Object.entries(c.intents)) if (i.automate) out.push(problem(`intents.${name}.automate`, "schema", "automate needs an automations block in the contract"));
+    for (const [name, i] of Object.entries(c.intents))
+      if (i.automate) out.push(problem(`intents.${name}.automate`, "schema", "automate needs an automations block in the contract"));
   }
   for (const [name, n] of Object.entries(c.navigation)) {
     if (!DOTTED.test(name)) out.push(problem(`navigation.${name}`, "schema", "navigation names look like open.product"));
@@ -275,10 +277,11 @@ function findMeta(js: unknown, key: string): unknown {
   if (key in o) return o[key];
   for (const k of ["anyOf", "oneOf", "allOf"]) {
     const arr = o[k];
-    if (Array.isArray(arr)) for (const x of arr) {
-      const v = findMeta(x, key);
-      if (v !== undefined) return v;
-    }
+    if (Array.isArray(arr))
+      for (const x of arr) {
+        const v = findMeta(x, key);
+        if (v !== undefined) return v;
+      }
   }
   return undefined;
 }

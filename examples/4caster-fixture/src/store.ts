@@ -54,11 +54,30 @@ export function mulberry32(seed: number) {
 }
 
 const PRODUCT_NAMES = [
-  "Ciocolata X 100g", "Biscuiti Y 200g", "Napolitane Z 150g", "Ciocolata neagra 80g", "Bomboane fondante 250g",
-  "Croissant cacao 60g", "Baton cereale 40g", "Ciocolata lapte 100g", "Biscuiti unt 120g", "Praline alune 180g",
-  "Rulada vanilie 300g", "Fursecuri ovaz 175g", "Turta dulce 220g", "Jeleuri fructe 100g", "Halva 250g",
-  "Ciocolata alba 90g", "Covrigei sare 150g", "Napolitane lamaie 130g", "Biscuiti integrali 160g", "Cozonac mini 400g",
-  "Baton proteic 50g", "Ciocolata menta 100g", "Drajeuri 75g", "Caramele 200g",
+  "Ciocolata X 100g",
+  "Biscuiti Y 200g",
+  "Napolitane Z 150g",
+  "Ciocolata neagra 80g",
+  "Bomboane fondante 250g",
+  "Croissant cacao 60g",
+  "Baton cereale 40g",
+  "Ciocolata lapte 100g",
+  "Biscuiti unt 120g",
+  "Praline alune 180g",
+  "Rulada vanilie 300g",
+  "Fursecuri ovaz 175g",
+  "Turta dulce 220g",
+  "Jeleuri fructe 100g",
+  "Halva 250g",
+  "Ciocolata alba 90g",
+  "Covrigei sare 150g",
+  "Napolitane lamaie 130g",
+  "Biscuiti integrali 160g",
+  "Cozonac mini 400g",
+  "Baton proteic 50g",
+  "Ciocolata menta 100g",
+  "Drajeuri 75g",
+  "Caramele 200g",
 ];
 const BRANDS = ["Dulcea", "Nordic", null, "Carpati"];
 
@@ -77,7 +96,7 @@ export const DEMO_TODAY = "2026-11-02";
 
 export function seedStore(opts: SeedOptions = {}): Store {
   const rnd = mulberry32(opts.seed ?? 42);
-  const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+  const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
   const key_accounts: KeyAccount[] = [
     { id: "ka_metro", code: "METRO", name: "Metro" },
     { id: "ka_tabac", code: "TABAC", name: "TABAC" },
@@ -104,7 +123,8 @@ export function seedStore(opts: SeedOptions = {}): Store {
     // A price change mid-period, so "the price in force on the delivery date" matters.
     if (rnd() < 0.4) prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: null, kind: "sell", valid_from: months[2], price: Math.round(base * 1.08 * 100) / 100 });
     // Metro has negotiated prices on some products.
-    if (rnd() < 0.3) prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: "ka_metro", kind: "sell", valid_from: months[1], price: Math.round(base * 0.94 * 100) / 100 });
+    if (rnd() < 0.3)
+      prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: "ka_metro", kind: "sell", valid_from: months[1], price: Math.round(base * 0.94 * 100) / 100 });
   }
   const order_lines: OrderLine[] = [];
   let oid = 0;
@@ -137,8 +157,15 @@ export function seedStore(opts: SeedOptions = {}): Store {
   });
   const campaigns: Campaign[] = [
     {
-      id: "c_1", name: "Back to school", type: "discount", key_account_ids: ["ka_kaufland"], product_ids: [products[6].id, products[8].id],
-      date_from: "2026-09-01", date_to: "2026-09-21", discount_pct: 12, status: "done",
+      id: "c_1",
+      name: "Back to school",
+      type: "discount",
+      key_account_ids: ["ka_kaufland"],
+      product_ids: [products[6].id, products[8].id],
+      date_from: "2026-09-01",
+      date_to: "2026-09-21",
+      discount_pct: 12,
+      status: "done",
     },
   ];
   return { version: 1, key_accounts, products, order_lines, prices, stock_lots, campaigns, notes: [], audit_log: [] };

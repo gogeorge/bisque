@@ -131,7 +131,10 @@ export function toManifest(c: Contract): ContractManifest {
     const fields = Object.fromEntries(Object.entries(r.fields).map(([f, s]) => [f, describeField(s)]));
     const key = r.key ?? ("id" in fields ? "id" : undefined);
     let share: string[] = [];
-    if (r.values === "share") share = Object.entries(fields).filter(([f, d]) => d.type === "string" && !d.ref && f !== key && f !== "id").map(([f]) => f);
+    if (r.values === "share")
+      share = Object.entries(fields)
+        .filter(([f, d]) => d.type === "string" && !d.ref && f !== key && f !== "id")
+        .map(([f]) => f);
     else if (r.values) share = Object.keys(r.values).filter((f) => r.values && (r.values as Record<string, string>)[f] === "share");
     resources[name] = {
       describe: r.describe,
@@ -164,7 +167,10 @@ export function toManifest(c: Contract): ContractManifest {
   );
   const navigation = Object.fromEntries(Object.entries(c.navigation).map(([n, v]) => [n, { describe: v.describe, label: v.label, args: jsonSchema(v.args) }]));
   const context = Object.fromEntries(
-    Object.entries(c.context).map(([n, v]) => [n, { type: describeField(v.type), pages: v.pages ?? [], when: v.when, describe: v.describe ?? describeField(v.type).describe, label: v.label }]),
+    Object.entries(c.context).map(([n, v]) => [
+      n,
+      { type: describeField(v.type), pages: v.pages ?? [], when: v.when, describe: v.describe ?? describeField(v.type).describe, label: v.label },
+    ]),
   );
   const slots = Object.fromEntries(
     Object.entries(c.slots).map(([id, s]) => [id, { accepts: s.accepts, size: s.size ?? "wide", context: s.context ?? [], label: s.label, starters: s.starters ?? [] }]),

@@ -10,7 +10,7 @@ export function themeVars(m: ContractManifest, values: Record<string, string> | 
   const out: Record<string, string> = {};
   for (const [name, v] of Object.entries(values ?? {})) {
     if (!themeValueOk(m, name, v)) continue;
-    out[`--bq-${name.replace(/[^a-z0-9-]/gi, "")}`] = name === "font" ? FONT_STACKS[v] ?? FONT_STACKS.sans : v;
+    out[`--bq-${name.replace(/[^a-z0-9-]/gi, "")}`] = name === "font" ? (FONT_STACKS[v] ?? FONT_STACKS.sans) : v;
   }
   return out;
 }

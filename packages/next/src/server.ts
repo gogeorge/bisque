@@ -53,7 +53,10 @@ export function bisqueCsp(opts: { conductorUrl?: string } = {}): Record<string, 
 /** Merges directives into an existing CSP header value. */
 export function mergeCsp(header: string, add: Record<string, string[]>): string {
   const map = new Map<string, string[]>();
-  for (const part of header.split(";").map((s) => s.trim()).filter(Boolean)) {
+  for (const part of header
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean)) {
     const [k, ...v] = part.split(/\s+/);
     map.set(k, v);
   }

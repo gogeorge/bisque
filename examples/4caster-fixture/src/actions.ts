@@ -53,11 +53,24 @@ export function createActions(h: HostState) {
   };
 
   const saveCampaignDraft: IntentHandler<{
-    name: string; type: Campaign["type"]; productIds: string[]; keyAccountIds: string[]; dateFrom: string; dateTo: string; discountPct?: number;
+    name: string;
+    type: Campaign["type"];
+    productIds: string[];
+    keyAccountIds: string[];
+    dateFrom: string;
+    dateTo: string;
+    discountPct?: number;
   }> = (a, ctx) => {
     const c: Campaign = {
-      id: nextId("c"), name: a.name, type: a.type, product_ids: a.productIds, key_account_ids: a.keyAccountIds,
-      date_from: a.dateFrom, date_to: a.dateTo, discount_pct: a.discountPct ?? null, status: "planned",
+      id: nextId("c"),
+      name: a.name,
+      type: a.type,
+      product_ids: a.productIds,
+      key_account_ids: a.keyAccountIds,
+      date_from: a.dateFrom,
+      date_to: a.dateTo,
+      discount_pct: a.discountPct ?? null,
+      status: "planned",
     };
     h.update((s) => ({ campaigns: [...s.campaigns, c] }));
     audit(h, "campaigns", c.id, "INSERT", ctx);

@@ -62,7 +62,10 @@ export function templateDisclosure(draft: Draft): TemplateDisclosure {
     for (const x of Array.isArray(raw) ? raw : [raw]) if (typeof x === "string") values.add(x);
   }
   const walkArgs = (e: ArgExpr) => {
-    if ("literal" in e) for (const x of Array.isArray(e.literal) ? e.literal : [e.literal]) { if (typeof x === "string") values.add(x); }
+    if ("literal" in e)
+      for (const x of Array.isArray(e.literal) ? e.literal : [e.literal]) {
+        if (typeof x === "string") values.add(x);
+      }
     else if ("template" in e) text.add(e.template);
     else if ("list" in e) e.list.forEach(walkArgs);
   };

@@ -2,7 +2,27 @@ import { useMemo, useState } from "react";
 import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
 import { describeAutomation } from "@bisque/spec";
-import { actions, allRecords, artifactStore, ARTIFACTS_KEY, AUTOMATIONS_KEY, bisqueIntents, clearInbox, conductor, deleteAutomation, executor, INBOX_KEY, MONTHS, readUser, runAutomationNow, saveAutomation, signInAs, useAutomations, useHost, USERS } from "./host";
+import {
+  actions,
+  allRecords,
+  artifactStore,
+  ARTIFACTS_KEY,
+  AUTOMATIONS_KEY,
+  bisqueIntents,
+  clearInbox,
+  conductor,
+  deleteAutomation,
+  executor,
+  INBOX_KEY,
+  MONTHS,
+  readUser,
+  runAutomationNow,
+  saveAutomation,
+  signInAs,
+  useAutomations,
+  useHost,
+  USERS,
+} from "./host";
 import { Inspector } from "./inspector/Inspector";
 
 type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "bisque"; id: string };
@@ -33,8 +53,14 @@ export function App() {
       conductor={conductor}
       intents={bisqueIntents as never}
       navigation={{
-        "open.product": ({ productId }) => { setRoute({ page: "month" }); setProductId(String(productId)); },
-        "open.month": ({ month }) => { setRoute({ page: "month" }); setMonth(String(month)); },
+        "open.product": ({ productId }) => {
+          setRoute({ page: "month" });
+          setProductId(String(productId));
+        },
+        "open.month": ({ month }) => {
+          setRoute({ page: "month" });
+          setMonth(String(month));
+        },
       }}
       identity={identity}
       today={DEMO_TODAY}
@@ -47,16 +73,26 @@ export function App() {
         <aside className="sidebar">
           <div className="brand">4caster</div>
           <nav aria-label="Main">
-            <button type="button" className={route.page === "month" ? "active" : ""} onClick={() => setRoute({ page: "month" })}>Month</button>
-            <button type="button" className={route.page === "campaigns" ? "active" : ""} onClick={() => setRoute({ page: "campaigns" })}>Campaigns</button>
-            <button type="button" className={route.page === "automations" ? "active" : ""} onClick={() => setRoute({ page: "automations" })}>Automations</button>
+            <button type="button" className={route.page === "month" ? "active" : ""} onClick={() => setRoute({ page: "month" })}>
+              Month
+            </button>
+            <button type="button" className={route.page === "campaigns" ? "active" : ""} onClick={() => setRoute({ page: "campaigns" })}>
+              Campaigns
+            </button>
+            <button type="button" className={route.page === "automations" ? "active" : ""} onClick={() => setRoute({ page: "automations" })}>
+              Automations
+            </button>
             <div className="nav-sep">Added</div>
             <BisqueNav
               slot="nav.primary"
               current={route.page === "bisque" ? route.id : null}
               onSelect={(id) => setRoute({ page: "bisque", id })}
               context={{ month }}
-              renderItem={(it) => <button type="button" className={it.active ? "active" : ""} onClick={it.select}>{it.label}</button>}
+              renderItem={(it) => (
+                <button type="button" className={it.active ? "active" : ""} onClick={it.select}>
+                  {it.label}
+                </button>
+              )}
             />
           </nav>
           <div className="sidebar-foot">
@@ -75,8 +111,19 @@ export function App() {
               </select>
             </label>
             <div className="muted">Model: {__MODEL_LABEL__}</div>
-            <button type="button" className="link" onClick={() => { for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY]) localStorage.removeItem(k); location.reload(); }}>Reset added views</button>
-            <a className="link" href="/playground.html">Open the playground →</a>
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY]) localStorage.removeItem(k);
+                location.reload();
+              }}
+            >
+              Reset added views
+            </button>
+            <a className="link" href="/playground.html">
+              Open the playground →
+            </a>
           </div>
         </aside>
         <main>
@@ -94,7 +141,11 @@ export function App() {
 
 function AddButton({ slot, context }: { slot: string; context: Record<string, unknown> }) {
   const b = useBisque();
-  return <button type="button" className="btn primary" onClick={() => b.openComposer({ slot, context })}>✦ Add with AI</button>;
+  return (
+    <button type="button" className="btn primary" onClick={() => b.openComposer({ slot, context })}>
+      ✦ Add with AI
+    </button>
+  );
 }
 
 function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: (m: string) => void; openProduct: (id: string) => void }) {
@@ -107,7 +158,11 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
       <header className="page-head">
         <h1>Month</h1>
         <div className="tabs" role="tablist">
-          {MONTHS.map((m) => <button type="button" key={m} role="tab" aria-selected={m === month} className={m === month ? "active" : ""} onClick={() => setMonth(m)}>{monthLabel(m, locale)}</button>)}
+          {MONTHS.map((m) => (
+            <button type="button" key={m} role="tab" aria-selected={m === month} className={m === month ? "active" : ""} onClick={() => setMonth(m)}>
+              {monthLabel(m, locale)}
+            </button>
+          ))}
         </div>
         <AddButton slot="month.below-table" context={{ month }} />
       </header>
@@ -116,7 +171,11 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
           <thead>
             <tr>
               <th>Product</th>
-              {s.key_accounts.map((k) => <th key={k.id} className="num">{k.name}</th>)}
+              {s.key_accounts.map((k) => (
+                <th key={k.id} className="num">
+                  {k.name}
+                </th>
+              ))}
               <th className="num">Pieces</th>
               <th className="num">Sales (RON)</th>
             </tr>
@@ -125,7 +184,11 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
             {rows.map((r) => (
               <tr key={r.id} onClick={() => openProduct(r.id)} className="clickable">
                 <td>{r.name}</td>
-                {s.key_accounts.map((k) => <td key={k.id} className="num">{r.byAccount[k.id] ? r.byAccount[k.id].toLocaleString(locale) : "·"}</td>)}
+                {s.key_accounts.map((k) => (
+                  <td key={k.id} className="num">
+                    {r.byAccount[k.id] ? r.byAccount[k.id].toLocaleString(locale) : "·"}
+                  </td>
+                ))}
                 <td className="num">{r.pieces.toLocaleString(locale)}</td>
                 <td className="num">{ron(r.value)}</td>
               </tr>
@@ -134,9 +197,13 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
           <tfoot>
             <tr>
               <td>Total</td>
-              {s.key_accounts.map((k) => <td key={k.id} />)}
+              {s.key_accounts.map((k) => (
+                <td key={k.id} />
+              ))}
               <td className="num">{rows.reduce((a, r) => a + r.pieces, 0).toLocaleString(locale)}</td>
-              <td className="num" data-testid="month-total">{ron(total)}</td>
+              <td className="num" data-testid="month-total">
+                {ron(total)}
+              </td>
             </tr>
           </tfoot>
         </table>
@@ -169,19 +236,43 @@ function DetailPanel({ productId, month, onClose }: { productId: string; month: 
     <aside className="detail" aria-label={`Product ${p.name}`}>
       <div className="detail-head">
         <h2>{p.name}</h2>
-        <button type="button" className="link" onClick={onClose} aria-label="Close">×</button>
+        <button type="button" className="link" onClick={onClose} aria-label="Close">
+          ×
+        </button>
       </div>
       <dl className="facts">
-        <dt>Brand</dt><dd>{p.brand ?? "—"}</dd>
-        <dt>Pieces per box</dt><dd>{p.pieces_per_box}</dd>
-        <dt>Lead time</dt><dd>{p.lead_time_days} days</dd>
-        <dt>Lots</dt><dd>{lots.map((l) => `${l.qty_pieces} pcs → ${l.expiry_date}`).join(", ") || "—"}</dd>
+        <dt>Brand</dt>
+        <dd>{p.brand ?? "—"}</dd>
+        <dt>Pieces per box</dt>
+        <dd>{p.pieces_per_box}</dd>
+        <dt>Lead time</dt>
+        <dd>{p.lead_time_days} days</dd>
+        <dt>Lots</dt>
+        <dd>{lots.map((l) => `${l.qty_pieces} pcs → ${l.expiry_date}`).join(", ") || "—"}</dd>
       </dl>
       <h3>Notes</h3>
-      {notes.length ? <ul>{notes.map((n) => <li key={n.id}>{n.body}</li>)}</ul> : <p className="muted">No notes.</p>}
-      <form onSubmit={(e) => { e.preventDefault(); if (note.trim()) { void actions["note.add"]({ productId, body: note, kind: "general" }, null as never); setNote(""); } }}>
+      {notes.length ? (
+        <ul>
+          {notes.map((n) => (
+            <li key={n.id}>{n.body}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No notes.</p>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (note.trim()) {
+            void actions["note.add"]({ productId, body: note, kind: "general" }, null as never);
+            setNote("");
+          }
+        }}
+      >
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note" />
-        <button type="submit" className="btn">Add</button>
+        <button type="submit" className="btn">
+          Add
+        </button>
       </form>
       <BisqueSlot id="product.detail" context={{ month, productId }} />
     </aside>
@@ -202,13 +293,29 @@ function Campaigns() {
       <div className="two-col">
         <div className="card">
           <table className="grid">
-            <thead><tr><th>Name</th><th>Type</th><th>Products</th><th>From</th><th>To</th><th className="num">Discount</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Products</th>
+                <th>From</th>
+                <th>To</th>
+                <th className="num">Discount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
             <tbody>
               {[...s.campaigns].reverse().map((c) => (
                 <tr key={c.id}>
-                  <td>{c.name}</td><td>{c.type}</td><td>{c.product_ids.map(name).join(", ")}</td>
-                  <td>{new Date(c.date_from).toLocaleDateString(locale)}</td><td>{new Date(c.date_to).toLocaleDateString(locale)}</td>
-                  <td className="num">{c.discount_pct != null ? `${c.discount_pct}%` : "—"}</td><td><span className={`pill ${c.status}`}>{c.status}</span></td>
+                  <td>{c.name}</td>
+                  <td>{c.type}</td>
+                  <td>{c.product_ids.map(name).join(", ")}</td>
+                  <td>{new Date(c.date_from).toLocaleDateString(locale)}</td>
+                  <td>{new Date(c.date_to).toLocaleDateString(locale)}</td>
+                  <td className="num">{c.discount_pct != null ? `${c.discount_pct}%` : "—"}</td>
+                  <td>
+                    <span className={`pill ${c.status}`}>{c.status}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -225,7 +332,7 @@ function Campaigns() {
  * saved rules, run by the host, and where their messages land. Run now plays
  * the scheduler's part, on the demo's data as of its fixed today.
  */
-function Automations({ user }: { user: typeof USERS[string] }) {
+function Automations({ user }: { user: (typeof USERS)[string] }) {
   const { manifest, locale, openComposer } = useBisque();
   const { automations, inbox } = useAutomations();
   const mine = automations.filter((a) => a.owner === user.user);
@@ -235,7 +342,9 @@ function Automations({ user }: { user: typeof USERS[string] }) {
     <section className="automations">
       <header className="page-head">
         <h1>Automations</h1>
-        <button type="button" className="btn primary" onClick={() => openComposer({ context: {}, prompt: "Email me expiring lots every Monday" })}>✦ New automation</button>
+        <button type="button" className="btn primary" onClick={() => openComposer({ context: {}, prompt: "Email me expiring lots every Monday" })}>
+          ✦ New automation
+        </button>
       </header>
       {mine.length === 0 && <p className="muted">None yet. Ask the composer for one, such as “email me expiring lots every Monday”.</p>}
       {mine.map((a) => {
@@ -243,15 +352,40 @@ function Automations({ user }: { user: typeof USERS[string] }) {
         return (
           <article key={a.id} className="card automation" data-automation={a.id}>
             <h3>{d.title}</h3>
-            {d.lines.map((l, i) => <p key={i} className="muted">{l}</p>)}
+            {d.lines.map((l, i) => (
+              <p key={i} className="muted">
+                {l}
+              </p>
+            ))}
             <p className="muted">
-              Last run: {a.state.lastRunAt ? `${new Date(a.state.lastRunAt).toLocaleString(locale)} · ${a.state.lastStatus}${a.state.lastCount !== undefined ? ` (${a.state.lastCount})` : ""}` : "never"}
+              Last run:{" "}
+              {a.state.lastRunAt
+                ? `${new Date(a.state.lastRunAt).toLocaleString(locale)} · ${a.state.lastStatus}${a.state.lastCount !== undefined ? ` (${a.state.lastCount})` : ""}`
+                : "never"}
               {a.state.lastMessage && ` · ${a.state.lastMessage}`}
             </p>
             <div className="automation-actions">
-              <button type="button" className="btn" disabled={busy === a.id} onClick={async () => { setBusy(a.id); try { await runAutomationNow(a.id, user); } finally { setBusy(null); } }}>Run now</button>
-              <button type="button" className="btn" onClick={() => openComposer({ context: {}, automation: { id: a.id, automation: a.automation } })}>Revise</button>
-              <button type="button" className="btn" onClick={() => deleteAutomation(a.id)}>Delete</button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy === a.id}
+                onClick={async () => {
+                  setBusy(a.id);
+                  try {
+                    await runAutomationNow(a.id, user);
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                Run now
+              </button>
+              <button type="button" className="btn" onClick={() => openComposer({ context: {}, automation: { id: a.id, automation: a.automation } })}>
+                Revise
+              </button>
+              <button type="button" className="btn" onClick={() => deleteAutomation(a.id)}>
+                Delete
+              </button>
             </div>
           </article>
         );
@@ -264,17 +398,45 @@ function Automations({ user }: { user: typeof USERS[string] }) {
           {m.message && (
             <>
               <h3>{m.message.title}</h3>
-              <p className="muted">{m.message.rows.length} {m.message.rows.length === 1 ? "row" : "rows"}{m.message.more ? `, ${m.message.more} more next time` : ""} · {new Date(m.at).toLocaleString(locale)}</p>
+              <p className="muted">
+                {m.message.rows.length} {m.message.rows.length === 1 ? "row" : "rows"}
+                {m.message.more ? `, ${m.message.more} more next time` : ""} · {new Date(m.at).toLocaleString(locale)}
+              </p>
               <table className="grid">
-                <thead><tr>{m.message.columns.map((c) => <th key={c.field}>{c.label}</th>)}</tr></thead>
-                <tbody>{m.message.rows.map((r, i) => <tr key={i}>{m.message?.columns.map((c) => <td key={c.field}>{String(r[c.field] ?? "")}</td>)}</tr>)}</tbody>
+                <thead>
+                  <tr>
+                    {m.message.columns.map((c) => (
+                      <th key={c.field}>{c.label}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.message.rows.map((r, i) => (
+                    <tr key={i}>
+                      {m.message?.columns.map((c) => (
+                        <td key={c.field}>{String(r[c.field] ?? "")}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </>
           )}
-          {m.alert && <><h3>{m.alert.kind === "broken" ? "An automation stopped" : "An automation keeps failing"}: {m.alert.title}</h3><p className="muted">{m.alert.message}</p></>}
+          {m.alert && (
+            <>
+              <h3>
+                {m.alert.kind === "broken" ? "An automation stopped" : "An automation keeps failing"}: {m.alert.title}
+              </h3>
+              <p className="muted">{m.alert.message}</p>
+            </>
+          )}
         </article>
       ))}
-      {myInbox.length > 0 && <button type="button" className="link" onClick={clearInbox}>Clear inbox</button>}
+      {myInbox.length > 0 && (
+        <button type="button" className="link" onClick={clearInbox}>
+          Clear inbox
+        </button>
+      )}
     </section>
   );
 }

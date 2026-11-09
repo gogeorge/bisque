@@ -24,7 +24,10 @@ export const ProposeRequestSchema = z
       .strict(),
     contract: z.object({ app: z.string().max(80), version: z.string().max(40), hash: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
     /** Prior turns as text the user typed and short assistant replies; no data. */
-    history: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(4000) }).strict()).max(20).default([]),
+    history: z
+      .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(4000) }).strict())
+      .max(20)
+      .default([]),
     /** The draft being refined, when the user is revising a proposal or a saved artifact. */
     current: DraftSchema.optional(),
     /** Values of fields the host marks `values: "share"` (P1 exception a), keyed `resource.field`. */

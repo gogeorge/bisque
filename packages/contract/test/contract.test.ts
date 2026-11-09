@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contract } from "../../../examples/4caster-fixture/src";
-import {
-  buildReference, canAct, canRead, canWorkspace, contractDiff, contractHash, breakingChanges, defineBisque, ref, sharedFieldKeys, toManifest, z,
-} from "../src";
+import { buildReference, canAct, canRead, canWorkspace, contractDiff, contractHash, breakingChanges, defineBisque, ref, sharedFieldKeys, toManifest, z } from "../src";
 
 const m = toManifest(contract);
 
@@ -19,7 +17,7 @@ describe("manifest", () => {
 
   it("shares only the fields the host marks", () => {
     expect(sharedFieldKeys(m)).toEqual(["key_accounts.name"]);
-    const all = toManifest(defineBisque({ app: "x", resources: { a: { fields: { id: z.string(), code: z.string(), name: z.string(), b_id: ref("a") } , values: "share" } } }));
+    const all = toManifest(defineBisque({ app: "x", resources: { a: { fields: { id: z.string(), code: z.string(), name: z.string(), b_id: ref("a") }, values: "share" } } }));
     expect(all.resources.a.share).toEqual(["code", "name"]);
   });
 
@@ -30,9 +28,7 @@ describe("manifest", () => {
 
   it("rejects refs to undeclared resources and reserved automation fields", () => {
     expect(() => defineBisque({ app: "x", resources: { a: { fields: { b_id: ref("nope") } } } })).toThrow(/undeclared resource/);
-    expect(() =>
-      defineBisque({ app: "x", resources: {}, intents: { "a.b": { args: z.object({}), policy: "silent", schedule: "daily" as never } } }),
-    ).toThrow(/automations/);
+    expect(() => defineBisque({ app: "x", resources: {}, intents: { "a.b": { args: z.object({}), policy: "silent", schedule: "daily" as never } } })).toThrow(/automations/);
   });
 });
 

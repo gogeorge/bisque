@@ -7,15 +7,18 @@ import { RevisionConflict, supabaseArtifactStore } from "../src";
 function fakeSupabase(rpcResult: { data?: unknown; error?: { code: string } | null }) {
   const calls: { op: string; args: unknown[] }[] = [];
   const query = (): any =>
-    new Proxy({}, {
-      get: (_, op: string) => {
-        if (op === "then") return (ok: (v: unknown) => void) => ok({ data: [], error: null });
-        return (...args: unknown[]) => {
-          calls.push({ op, args });
-          return op === "maybeSingle" ? Promise.resolve({ data: null, error: null }) : query();
-        };
+    new Proxy(
+      {},
+      {
+        get: (_, op: string) => {
+          if (op === "then") return (ok: (v: unknown) => void) => ok({ data: [], error: null });
+          return (...args: unknown[]) => {
+            calls.push({ op, args });
+            return op === "maybeSingle" ? Promise.resolve({ data: null, error: null }) : query();
+          };
+        },
       },
-    });
+    );
   return {
     calls,
     from: (table: string) => {
@@ -29,7 +32,20 @@ function fakeSupabase(rpcResult: { data?: unknown; error?: { code: string } | nu
   };
 }
 
-const artifact = { id: "a1", rev: 2, tenant: "stv-foods", owner: "ana", visibility: "private", status: "live", draft: sankeyDraft, contractVersion: "1.3.0", format: 1, createdAt: "2026-11-01", updatedAt: "2026-11-02", updatedBy: "ana" } as unknown as Artifact;
+const artifact = {
+  id: "a1",
+  rev: 2,
+  tenant: "stv-foods",
+  owner: "ana",
+  visibility: "private",
+  status: "live",
+  draft: sankeyDraft,
+  contractVersion: "1.3.0",
+  format: 1,
+  createdAt: "2026-11-01",
+  updatedAt: "2026-11-02",
+  updatedBy: "ana",
+} as unknown as Artifact;
 
 describe("supabaseArtifactStore", () => {
   it("saves through the database function, which assigns the revision", async () => {

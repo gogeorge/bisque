@@ -20,8 +20,9 @@ describe("@bisque/next", () => {
   });
 
   it("adds the conductor to an existing CSP", () => {
-    expect(mergeCsp("default-src 'self'; connect-src 'self' https://x.supabase.co", { "connect-src": ["https://api.bisque.example"] }))
-      .toBe("default-src 'self'; connect-src 'self' https://x.supabase.co https://api.bisque.example");
+    expect(mergeCsp("default-src 'self'; connect-src 'self' https://x.supabase.co", { "connect-src": ["https://api.bisque.example"] })).toBe(
+      "default-src 'self'; connect-src 'self' https://x.supabase.co https://api.bisque.example",
+    );
   });
 
   it("re-exports the contract API for bisque.config.ts", () => {
