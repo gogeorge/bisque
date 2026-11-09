@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { canonicalJson, sha256Hex, type LocalizedText, type Role } from "@bisque/core";
-import { findMeta, REF_META, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
+import { findMeta, REF_META, themeTokenType, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
 
 /**
  * The declarative part of H: what `bisque push` publishes and the conductor
@@ -21,7 +21,19 @@ export type ContractManifest = {
   components: Record<string, { describe?: string; props: JsonSchema }>;
   extensionPoints: Record<string, { row: string; returns: string }>;
   theme: Record<string, ThemeTokenType>;
+  /** Labels and descriptions for theme tokens, when the host gave any. Absent otherwise, so older hashes hold. */
+  themeMeta?: Record<string, { label?: string; describe?: string }>;
   roles?: Record<Role, RoleInput>;
+  /** Present only when the host declares automations, so older hashes hold. */
+  automations?: AutomationsManifest;
+};
+
+export type AutomationsManifest = {
+  cadence: "hour" | "day";
+  channels: Record<string, { label?: string; describe?: string }>;
+  roles: "*" | Role[];
+  maxPerUser: number;
+  timeZone: string;
 };
 
 export type JsonSchema = Record<string, unknown>;
@@ -63,6 +75,8 @@ export type IntentManifest = {
   money: boolean;
   args: JsonSchema;
   fields?: Record<string, ArgFieldDisplay>;
+  /** May run unattended from an automation. Absent when false, so older hashes hold. */
+  automate?: true;
 };
 
 export type NavigationManifest = { describe?: string; label?: string; args: JsonSchema };
@@ -144,6 +158,7 @@ export function toManifest(c: Contract): ContractManifest {
         money: !!i.money,
         args: jsonSchema(i.args),
         fields: i.fields,
+        ...(i.automate ? { automate: true as const } : {}),
       } satisfies IntentManifest,
     ]),
   );
@@ -155,6 +170,12 @@ export function toManifest(c: Contract): ContractManifest {
     Object.entries(c.slots).map(([id, s]) => [id, { accepts: s.accepts, size: s.size ?? "wide", context: s.context ?? [], label: s.label, starters: s.starters ?? [] }]),
   );
   const components = Object.fromEntries(Object.entries(c.components).map(([n, v]) => [n, { describe: v.describe, props: jsonSchema(v.props) }]));
+  const theme = Object.fromEntries(Object.entries(c.theme).map(([n, t]) => [n, themeTokenType(t)]));
+  const themeMeta = Object.fromEntries(
+    Object.entries(c.theme)
+      .filter(([, t]) => typeof t === "object" && !Array.isArray(t) && ((t as { label?: string }).label || (t as { describe?: string }).describe))
+      .map(([n, t]) => [n, { label: (t as { label?: string }).label, describe: (t as { describe?: string }).describe }]),
+  );
   return strip({
     format: 1,
     app: c.app,
@@ -169,8 +190,20 @@ export function toManifest(c: Contract): ContractManifest {
     slots,
     components,
     extensionPoints: c.extensionPoints ?? {},
-    theme: c.theme,
+    theme,
+    ...(Object.keys(themeMeta).length ? { themeMeta } : {}),
     roles: c.roles,
+    ...(c.automations
+      ? {
+          automations: {
+            cadence: c.automations.cadence,
+            channels: Object.fromEntries(Object.entries(c.automations.channels ?? {}).map(([n, ch]) => [n, { label: ch.label, describe: ch.describe }])),
+            roles: c.automations.roles ?? "*",
+            maxPerUser: c.automations.maxPerUser ?? 20,
+            timeZone: c.automations.timeZone ?? "UTC",
+          } satisfies AutomationsManifest,
+        }
+      : {}),
   });
 }
 
@@ -207,6 +240,22 @@ export function canAct(m: ContractManifest, role: Role, intent: string): boolean
   return true;
 }
 
+/** Whether a role may create automations at all. */
+export function canAutomate(m: ContractManifest, role: Role): boolean {
+  const a = m.automations;
+  return !!a && (a.roles === "*" || a.roles.includes(role));
+}
+
+/** Whether an automation may run this intent unattended for this role. */
+export function canAutomateIntent(m: ContractManifest, role: Role, intent: string): boolean {
+  const i = m.intents[intent];
+  return !!i?.automate && i.policy !== "confirm" && !i.destructive && !i.money && canAct(m, role, intent);
+}
+
+export function channelLabel(m: ContractManifest, channel: string): string {
+  return m.automations?.channels[channel]?.label ?? channel.replace(/_/g, " ");
+}
+
 /** Whether a role may make workspace-wide changes (share artifacts with edit rights, theme, labels). */
 export function canWorkspace(m: ContractManifest, role: Role): boolean {
   return m.roles?.[role]?.workspace ?? DEFAULT_ADMINS.includes(role);
@@ -219,6 +268,10 @@ export function readableResources(m: ContractManifest, role: Role): string[] {
 export function fieldLabel(m: ContractManifest, resource: string, field: string): string {
   const d = m.resources[resource]?.fields[field];
   return d?.label ?? field.replace(/_/g, " ");
+}
+
+export function themeLabel(m: ContractManifest, token: string): string {
+  return m.themeMeta?.[token]?.label ?? token.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 }
 
 export function resourceLabel(m: ContractManifest, resource: string): string {

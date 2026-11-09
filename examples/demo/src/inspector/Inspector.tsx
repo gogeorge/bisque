@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Role } from "@bisque/core";
-import { describeDraft, validateDraft, type ProposeRequest, type ProposeResponse } from "@bisque/spec";
+import { describeAutomation, describeDraft, validateAutomation, validateDraft, type ProposeRequest, type ProposeResponse } from "@bisque/spec";
 import { useBisque } from "@bisque/react";
 import { inspector, useInspectorEvents, type ConductorEvent, type InspectorEvent } from "./bus";
 import { scanCustody, type CustodyReport } from "./custody";
@@ -260,6 +260,24 @@ function ProposalCheck({ res, req, role, manifest, locale }: { res: ProposeRespo
   if (res.type === "answer") return <><h4>Answer: text</h4><p>{res.text}</p></>;
   if (res.type === "limit") return <><h4>Answer: outside what v1 can do</h4><p>{res.message}</p><Facts><Fact k="Capability">{res.capability}</Fact>{res.nearest && <Fact k="Nearest">{res.nearest}</Fact>}</Facts></>;
   if (res.type === "error") return <><h4>Answer: error</h4><p className="insp-err">{res.message}</p><Problems list={res.problems ?? []} /></>;
+  if (res.type === "theme") return <><h4>Answer: a theme {res.repaired && <span className="insp-pill">repaired once</span>}</h4><Facts>{Object.entries(res.tokens).map(([k, val]) => <Fact key={k} k={k}>{val}</Fact>)}{res.note && <Fact k="Model note">{res.note}</Fact>}</Facts></>;
+  if (res.type === "automation") {
+    const av = validateAutomation(res.automation, manifest, { role: (role ?? "member") as Role });
+    const ad = describeAutomation(res.automation, manifest, { locale });
+    return (
+      <>
+        <h4>Answer: an automation {res.repaired && <span className="insp-pill">repaired once</span>}</h4>
+        <Facts>
+          <Fact k="Proposal">{res.proposalId}</Fact>
+          <Fact k="Host check">{av.ok ? <span className="insp-ok">passes the host's validator ({role ?? "member"})</span> : <span className="insp-err">rejected by the host</span>}</Fact>
+          {res.note && <Fact k="Model note">{res.note}</Fact>}
+        </Facts>
+        <Problems list={av.problems} />
+        <h4>What the user is shown (from code, not the model)</h4>
+        <div className="insp-describe"><strong>{ad.title}</strong>{ad.lines.map((l, i) => <p key={i}>{l}</p>)}</div>
+      </>
+    );
+  }
   const v = validateDraft(res.draft, manifest, { role: (role ?? "member") as Role });
   const d = v.ok && v.draft ? describeDraft(v.draft, manifest, { locale, context: req.context.values }) : null;
   return (

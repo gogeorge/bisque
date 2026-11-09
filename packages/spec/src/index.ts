@@ -8,3 +8,6 @@ export * from "./migrate";
 export * from "./catalog";
 export * from "./artifact";
 export * from "./protocol";
+export * from "./theme";
+export * from "./template";
+export * from "./automation";

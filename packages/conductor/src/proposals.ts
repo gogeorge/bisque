@@ -1,19 +1,24 @@
 import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TokenClaims } from "@bisque/core";
-import type { ContractManifest } from "@bisque/contract";
 import type { Draft } from "@bisque/spec";
 import type { ModelMessage, ModelRequest } from "./model";
 
-/** A proposal waiting for its diagnostics round: the conversation so far, so a repair turn can continue it. */
+/**
+ * A proposal waiting for its diagnostics round: the conversation so far, so a
+ * repair turn can continue it. Plain JSON, so a host running the conductor on
+ * serverless functions can keep it in its own database.
+ */
 export type OpenProposal = {
   claims: TokenClaims;
-  manifest: ContractManifest;
+  /** The contract the proposal was made against; the manifest is read back from the registry. */
+  contract: { app: string; hash: string };
   system: ModelRequest["system"];
   messages: ModelMessage[];
   toolUseId: string;
   draft: Draft;
   repairsLeft: number;
+  /** Epoch milliseconds. */
   expires: number;
 };
 
@@ -46,6 +51,9 @@ export function memoryProposals(max = 10_000): ProposalStore {
     delete: async (id) => void open.delete(id),
   };
 }
+
+/** The name hosts built against the canon-integration branch used. */
+export const memoryProposalStore = memoryProposals;
 
 /** Ids reach this store from a URL, so anything else is refused before it can name a path. */
 const SAFE_ID = /^p_[0-9a-f-]{36}$/;

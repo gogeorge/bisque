@@ -56,7 +56,7 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
     if (!exists) steps.push({ id: "artifacts-table", action: "write", path: `${dir}/${stamp()}_${PRODUCT.artifactsTable}.sql`, content: artifactsMigration(), note: "artifact store in your own database (decision D1)" });
   }
   steps.push({ id: "csp", action: "manual", content: cspSnippet(d.name), note: `Add to your CSP: ${cspSnippet(d.name)}` });
-  steps.push({ id: "next", action: "manual", command: `npx ${PRODUCT.cli} introspect --from supabase`, note: "draft the contract from your schema" });
+  steps.push({ id: "next", action: "manual", command: `npx --no ${PRODUCT.cli} introspect --from supabase`, note: "draft the contract from your schema" });
   return { detected: d, steps };
 }
 

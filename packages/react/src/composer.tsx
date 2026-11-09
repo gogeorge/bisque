@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchResolution } from "@bisque/ir";
 import { pickMatch } from "@bisque/ir";
 import {
-  adjustables, applyAdjustment, describeDraft, diffDrafts, localize, renderDiagnostics, validateDraft,
+  adjustables, applyAdjustment, describeDraft, describeTheme, diffDrafts, localize, mergeTheme, renderDiagnostics, validateAutomation, validateDraft, validateThemeTokens,
   type Draft, type ProposeRequest, type ProposeResponse,
 } from "@bisque/spec";
+import { ThemeControls, ThemeSwatches } from "./theme-controls";
+import { AutomationCard, type AutomationTurn } from "./automation-view";
 import { ArtifactBody } from "./artifact-view";
 import type { ComposerTarget } from "./provider";
 import { useBisque } from "./provider";
@@ -17,7 +19,11 @@ type Turn =
   | { kind: "error"; text: string; problems?: { path: string; message: string }[] }
   | { kind: "ask"; question: string; options: string[] }
   | { kind: "limit"; message: string; nearest?: string }
-  | { kind: "proposal"; key: number; proposalId: string; draft: Draft; base?: Draft; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean; diagnosed: boolean };
+  | { kind: "proposal"; key: number; proposalId: string; draft: Draft; base?: Draft; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean; diagnosed: boolean }
+  | { kind: "theme"; key: number; tokens: Record<string, string>; base: Record<string, string>; status: "open" | "applied" | "discarded"; repaired: boolean; note?: string; adjusted: boolean }
+  | AutomationTurn;
+
+type ThemeTurn = Extract<Turn, { kind: "theme" }>;
 
 let keySeq = 0;
 
@@ -55,6 +61,15 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const update = (key: number, f: (p: Extract<Turn, { kind: "proposal" }>) => Extract<Turn, { kind: "proposal" }>) =>
     setTurns((ts) => ts.map((x) => (x.kind === "proposal" && x.key === key ? f(x) : x)));
+  const updateTheme = (key: number, f: (p: ThemeTurn) => ThemeTurn) =>
+    setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.key === key ? f(x) : x)));
+  const updateAutomation = (key: number, f: (p: AutomationTurn) => AutomationTurn) =>
+    setTurns((ts) => ts.map((x) => (x.kind === "automation" && x.key === key ? f(x) : x)));
+  const openAutomation = () => [...turns].reverse().find((x): x is AutomationTurn => x.kind === "automation" && x.status === "open");
+
+  // A theme preview never outlives the composer.
+  const preview = b.previewTheme;
+  useEffect(() => () => preview(null), [preview]);
 
   /** Host-side checks every proposal passes before the user sees it (P2). */
   const accept = useCallback((r: ProposeResponse, base: Draft | undefined): Turn => {
@@ -63,6 +78,20 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       if (!v.ok || !v.draft) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
       history.current.push({ role: "assistant", text: `Proposed: ${localize(v.draft.body.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
       return { kind: "proposal", key: ++keySeq, proposalId: r.proposalId, draft: v.draft, base, status: "open", repaired: r.repaired, note: r.note, adjusted: false, diagnosed: false };
+    }
+    if (r.type === "theme") {
+      // Host validation again (P2): the conductor's check is not the authority.
+      const v = validateThemeTokens(r.tokens, manifest, { role: b.identity().role });
+      if (!v.ok || !b.canTheme) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+      history.current.push({ role: "assistant", text: `Proposed theme: ${Object.entries(v.tokens).map(([k, x]) => `${k}=${x}`).join(", ")}${r.note ? `. ${r.note}` : ""}` });
+      return { kind: "theme", key: ++keySeq, tokens: v.tokens, base: { ...b.theme }, status: "open", repaired: r.repaired, note: r.note, adjusted: false };
+    }
+    if (r.type === "automation") {
+      // Host validation again (P2), with the user's own role.
+      const v = validateAutomation(r.automation, manifest, { role: b.identity().role });
+      if (!v.ok || !v.automation || !b.canAutomate) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+      history.current.push({ role: "assistant", text: `Proposed automation: ${localize(v.automation.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
+      return { kind: "automation", key: ++keySeq, automation: v.automation, replaces: target.automation?.id, status: "open", repaired: r.repaired, note: r.note };
     }
     if (r.type === "ask") {
       history.current.push({ role: "assistant", text: r.question });
@@ -77,7 +106,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       return { kind: "bot", text: r.text };
     }
     return { kind: "error", text: r.message, problems: r.problems };
-  }, [manifest, locale, b]);
+  }, [manifest, locale, b, target.automation]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: openProposal reads turns, listed below; update only calls setTurns.
   const send = useCallback(async (prompt: string) => {
@@ -88,7 +117,9 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     setBusy(true);
     setTurns((ts) => [...ts, { kind: "user", text: p }]);
     const open = openProposal();
-    const current = open?.draft ?? target.artifact?.draft;
+    const openAuto = openAutomation();
+    const currentAutomation = openAuto?.automation ?? target.automation?.automation;
+    const current = currentAutomation && !open ? undefined : (open?.draft ?? target.artifact?.draft);
     // Only declared context keys leave the page (Table 1b); the conductor rejects others.
     const values = Object.fromEntries(
       Object.entries(target.context).filter(([k, v]) => manifest.context[k] && (v == null || ["string", "number", "boolean"].includes(typeof v))),
@@ -101,11 +132,16 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       history: history.current.slice(-20),
       current,
       sharedValues: Object.keys(shared).length ? shared : undefined,
+      theme: b.canTheme ? b.theme : undefined,
+      automations: b.canAutomate || undefined,
+      currentAutomation: current ? undefined : currentAutomation,
     };
     history.current.push({ role: "user", text: p });
     try {
       const r = await b.conductor.propose(req);
-      if (r.type === "proposal" && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
+      if ((r.type === "proposal" || r.type === "theme" || r.type === "automation") && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
+      if ((r.type === "proposal" || r.type === "automation") && openAuto) updateAutomation(openAuto.key, (x) => ({ ...x, status: "discarded" }));
+      if (r.type === "theme") setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.status === "open" ? { ...x, status: "discarded" } : x)));
       setTurns((ts) => [...ts, accept(r, current)]);
     } catch (e) {
       setTurns((ts) => [...ts, { kind: "error", text: e instanceof Error ? e.message : String(e) }]);
@@ -154,7 +190,33 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     }
   };
 
-  const heading = target.artifact
+  const applyTheme = async (p: ThemeTurn) => {
+    const next = mergeTheme(p.base, p.tokens, manifest);
+    const r = await b.applyTheme(next);
+    if (r && "ok" in r && !r.ok) {
+      setTurns((ts) => [...ts, { kind: "error", text: r.message }]);
+      return;
+    }
+    updateTheme(p.key, (x) => ({ ...x, status: "applied" }));
+    b.previewTheme(null);
+    const before = p.base;
+    b.toast(t(locale, "themeApplied"), async () => void (await b.applyTheme(before)));
+  };
+
+  const applyAutomation = async (p: AutomationTurn) => {
+    const r = await b.applyAutomation(p.automation, { replaces: p.replaces });
+    if (r && "ok" in r && !r.ok) {
+      setTurns((ts) => [...ts, { kind: "error", text: r.message }]);
+      return;
+    }
+    updateAutomation(p.key, (x) => ({ ...x, status: "applied" }));
+    b.toast(`${t(locale, "automationSaved")}: ${localize(p.automation.title, locale, manifest.defaultLocale)}`);
+    onClose();
+  };
+
+  const heading = target.automation
+    ? localize(target.automation.automation.title, locale, manifest.defaultLocale)
+    : target.artifact
     ? localize(target.artifact.draft.body.title, locale, manifest.defaultLocale)
     : slot?.label ? `${t(locale, "composerTitle")} · ${slot.label}` : t(locale, "composerTitle");
 
@@ -195,6 +257,21 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
                   <p style={{ margin: "0 0 6px" }}><b>{t(locale, "notAvailable")}.</b> {x.message}</p>
                   {x.nearest && <button type="button" className="bq-chip" onClick={() => send(x.nearest!)}>{t(locale, "nearest")}: {x.nearest}</button>}
                 </div>
+              );
+            case "theme":
+              return (
+                <ThemeCard key={`th${x.key}`} p={x}
+                  onApply={() => applyTheme(x)}
+                  onDiscard={() => { updateTheme(x.key, (y) => ({ ...y, status: "discarded" })); b.previewTheme(null); }}
+                  onChange={(tokens) => updateTheme(x.key, (y) => ({ ...y, tokens, adjusted: true }))}
+                />
+              );
+            case "automation":
+              return (
+                <AutomationCard key={`au${x.key}`} p={x}
+                  onApply={() => applyAutomation(x)}
+                  onDiscard={() => updateAutomation(x.key, (y) => ({ ...y, status: "discarded" }))}
+                />
               );
             case "proposal":
               return (
@@ -262,21 +339,19 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
           </div>
         ))}
         {resolution.filter((r) => r.status === "unmatched").map((r) => <p key={`${r.field}|${r.literal}`} className="bq-error">{t(locale, "noMatch")} “{r.literal}”.</p>)}
-        {open && (
-          <div className="bq-preview">
-            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>{t(locale, "livePreview")}</div>
-            <ArtifactBody
-              draft={p.draft} artifactId={null} context={slotContext}
-              onRenderError={() => (renderError.current = true)}
-              onQuery={(q) => { setResolution(q.result?.resolution ?? []); onQuery(q, renderError.current); }}
-            />
-          </div>
-        )}
+        {/* Actions before the preview: a 50-row table must not push Apply out of sight. */}
         <dl className="bq-meta">
           <dt>{t(locale, "reads")}</dt><dd>{d.reads.join(", ")}</dd>
           <dt>{t(locale, "changes")}</dt><dd>{d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</dd>
           <dt>{t(locale, "placed")}</dt><dd>{d.placed} · {t(locale, "forYou")}</dd>
         </dl>
+        {open && (
+          <div className="bq-actions" style={{ marginTop: 4 }}>
+            <button type="button" className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
+            <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
+            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>{t(locale, "apply")}</button>
+          </div>
+        )}
         {open && adjusting && (
           <div className="bq-adjust">
             {controls.map((c) => (
@@ -295,6 +370,48 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
           </div>
         )}
         {open && (
+          <div className="bq-preview">
+            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>{t(locale, "livePreview")}</div>
+            <ArtifactBody
+              draft={p.draft} artifactId={null} context={slotContext}
+              onRenderError={() => (renderError.current = true)}
+              onQuery={(q) => { setResolution(q.result?.resolution ?? []); onQuery(q, renderError.current); }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+function ThemeCard({ p, onApply, onDiscard, onChange }: { p: ThemeTurn; onApply: () => void; onDiscard: () => void; onChange: (tokens: Record<string, string>) => void }) {
+  const b = useBisque();
+  const { manifest, locale } = b;
+  const [adjusting, setAdjusting] = useState(false);
+  const open = p.status === "open";
+  const merged = useMemo(() => mergeTheme(p.base, p.tokens, manifest), [p.base, p.tokens, manifest]);
+  const lines = useMemo(() => describeTheme(p.base, merged, manifest), [p.base, merged, manifest]);
+  const valid = validateThemeTokens(p.tokens, manifest, { role: b.identity().role }).ok;
+  const preview = b.previewTheme;
+  useEffect(() => {
+    if (open) preview(merged);
+  }, [open, merged, preview]);
+  return (
+    <div className={`bq-proposal${open ? "" : " bq-discarded"}`} data-bisque-theme-proposal="">
+      <div className="bq-proposal-head">
+        <b>{t(locale, "themeTitle")}</b>
+        <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired || p.adjusted ? t(locale, "adjusted") : open ? t(locale, "previewing") : ""}</span>
+      </div>
+      <div className="bq-proposal-body">
+        <ul className="bq-diff">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+        <ThemeSwatches tokens={merged} />
+        {p.note && <p className="bq-muted">{p.note}</p>}
+        <dl className="bq-meta">
+          <dt>{t(locale, "changes")}</dt><dd>{t(locale, "themeScope")}</dd>
+        </dl>
+        {open && adjusting && <ThemeControls values={merged} onChange={(k, v) => onChange({ ...p.tokens, [k]: v })} />}
+        {open && (
           <div className="bq-actions" style={{ marginTop: 4 }}>
             <button type="button" className="bq-btn" onClick={onDiscard}>{t(locale, "discard")}</button>
             <button type="button" className="bq-btn" onClick={() => setAdjusting((a) => !a)} aria-expanded={adjusting}>{t(locale, "adjust")}</button>
@@ -305,4 +422,3 @@ function ProposalCard({ p, slotContext, onApply, onDiscard, onChange, onQuery }:
     </div>
   );
 }
-

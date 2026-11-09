@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { buildReference, defineBisque, ref, toManifest, z } from "@bisque/contract";
+import { describeAutomation, isDue, lastSlot, runAutomation, validateAutomation, validateDraft, type Automation, type AutomationMessage } from "../src";
+
+const id = z.string();
+const base = {
+  app: "tracker",
+  resources: {
+    cards: {
+      fields: {
+        id,
+        title: z.string().meta({ label: "card" }),
+        priority: z.enum(["normal", "high"]),
+        status: z.enum(["open", "completed"]),
+        created_at: z.iso.datetime().meta({ label: "created" }),
+        owner_id: ref("people").nullable(),
+      },
+      cap: 500,
+    },
+    people: { fields: { id, name: z.string() } },
+  },
+  intents: {
+    "task.add": { policy: "toast-undo" as const, batch: 10, automate: true, args: z.object({ card_id: id }) },
+    "card.complete": { policy: "confirm" as const, args: z.object({ card_id: id }) },
+  },
+  glossary: { critical: 'priority "high"' },
+};
+const contract = defineBisque({ ...base, automations: { cadence: "day", channels: { email: { label: "email" } }, timeZone: "Europe/Bucharest" } });
+const m = toManifest(contract);
+
+const stale: Automation = {
+  kind: "automation",
+  title: { en: "Critical cards open over a week" },
+  schedule: { every: "day" },
+  data: { scan: "cards", where: [["priority", "=", "high"], ["status", "!=", "completed"], ["created_at", "<", { today: -7 }]], select: ["id", "title", "created_at"], orderBy: [["created_at", "asc"]], limit: 200 },
+  when: "rows",
+  repeat: "new",
+  key: "id",
+  columns: [{ field: "title" }, { field: "created_at", format: "date" }],
+  then: { notify: "email" },
+  manifest: { reads: ["cards"], acts: [], channels: ["email"] },
+};
+
+const rows = [
+  { id: "c1", title: "Ship invoice export", priority: "high", status: "open", created_at: "2026-10-20T08:00:00Z", owner_id: null },
+  { id: "c2", title: "New and critical", priority: "high", status: "open", created_at: "2026-11-08T08:00:00Z", owner_id: null },
+  { id: "c3", title: "Done already", priority: "high", status: "completed", created_at: "2026-10-01T08:00:00Z", owner_id: null },
+  { id: "c4", title: "Not critical", priority: "normal", status: "open", created_at: "2026-10-01T08:00:00Z", owner_id: null },
+];
+
+describe("contract: automations", () => {
+  it("publishes automations only when declared, so existing hashes hold", () => {
+    expect(toManifest(defineBisque({ ...base, intents: {} })).automations).toBeUndefined();
+    expect(m.automations).toEqual({ cadence: "day", channels: { email: { label: "email" } }, roles: "*", maxPerUser: 20, timeZone: "Europe/Bucharest" });
+    expect(m.intents["task.add"].automate).toBe(true);
+    expect("automate" in m.intents["card.complete"]).toBe(false);
+  });
+
+  it("refuses automate on confirm intents and without an automations block", () => {
+    expect(() => defineBisque({ ...base, intents: { x: { policy: "confirm", automate: true, args: z.object({}) } }, automations: { cadence: "day", channels: { email: {} } } })).toThrow(/cannot run unattended/);
+    expect(() => defineBisque(base)).toThrow(/automate needs an automations block/);
+    expect(() => defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, timeZone: "Mars/Olympus" } })).toThrow(/IANA/);
+  });
+
+  it("tells the model about channels and automatable intents", () => {
+    const text = buildReference(m);
+    expect(text).toContain("automations: checked once a day, in the morning (Europe/Bucharest)");
+    expect(text).toContain("channel email: email (delivers to the automation's owner only)");
+    expect(text).toContain("intent task.add [toast-undo, batch ≤ 10, automatable]");
+  });
+});
+
+describe("validateAutomation", () => {
+  it("accepts the critical-cards alert", () => {
+    const v = validateAutomation(stale, m, { role: "member" });
+    expect(v.problems).toEqual([]);
+    expect(v.ok).toBe(true);
+  });
+
+  it("is off when the contract declares no automations", () => {
+    const bare = toManifest(defineBisque({ ...base, intents: {} }));
+    expect(validateAutomation(stale, bare, { role: "owner" }).problems[0].code).toBe("deferred");
+  });
+
+  it("returns structured problems the model can repair", () => {
+    const bad = {
+      ...stale,
+      schedule: { every: "day", at: 9 },
+      key: "nope",
+      columns: [{ field: "owner_name" }],
+      then: { notify: "sms" },
+      manifest: { reads: ["cards", "people"], acts: [], channels: ["sms"] },
+    };
+    const paths = validateAutomation(bad, m, { role: "member" }).problems.map((p) => p.path);
+    expect(paths).toEqual(expect.arrayContaining(["schedule.at", "key", "columns.0.field", "then.notify", "manifest.reads"]));
+  });
+
+  it("only lets marked intents run unattended", () => {
+    const act = (intent: string) => ({ ...stale, then: { intent, args: { card_id: { field: "id" } } }, manifest: { reads: ["cards"], acts: [intent], channels: [] } });
+    expect(validateAutomation(act("task.add"), m, { role: "member" }).ok).toBe(true);
+    expect(validateAutomation(act("card.complete"), m, { role: "member" }).problems).toContainEqual(expect.objectContaining({ path: "then.intent", code: "role_denied" }));
+  });
+
+  it("refuses addresses, HTML and params", () => {
+    const v = validateAutomation({ ...stale, title: { en: "mail to <b>boss</b>" }, data: { ...stale.data, where: [["priority", "=", { param: "p" }]] } }, m, { role: "member" });
+    expect(v.problems.map((p) => p.code)).toEqual(expect.arrayContaining(["unsafe_text", "unknown_param"]));
+  });
+
+  it("respects automations.roles", () => {
+    const only = toManifest(defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, roles: ["admin"] } }));
+    expect(validateAutomation(stale, only, { role: "member" }).problems).toContainEqual(expect.objectContaining({ code: "role_denied" }));
+  });
+
+  it("points views that ask for schedules at automations", () => {
+    const v = validateDraft({ kind: "spec", schedule: "daily" }, m, { role: "member" });
+    expect(v.problems.find((p) => p.code === "deferred")?.message).toMatch(/automations/);
+  });
+});
+
+describe("describeAutomation", () => {
+  it("writes the card text from code", () => {
+    const d = describeAutomation(stale, m);
+    expect(d.title).toBe("Critical cards open over a week");
+    expect(d.lines[0]).toBe("Every morning, checks: cards where priority is high where status is not completed where created is more than 7 days ago, listing card, created.");
+    expect(d.lines[1]).toBe("If any row is new since last time, sends them to you by email.");
+    expect(d.changes).toEqual(["Sends email to you only"]);
+  });
+});
+
+describe("schedule", () => {
+  const at = (iso: string) => new Date(iso);
+  it("finds the last slot in the host's time zone", () => {
+    // 2026-11-09 is a Monday; 05:30Z is 07:30 in Bucharest.
+    expect(lastSlot({ every: "week", on: "fri" }, at("2026-11-09T05:30:00Z"), "Europe/Bucharest")).toBe("2026-11-06T00");
+    expect(lastSlot({ every: "day", at: 9 }, at("2026-11-09T05:30:00Z"), "Europe/Bucharest")).toBe("2026-11-08T09");
+    expect(lastSlot({ every: "weekday" }, at("2026-11-08T12:00:00Z"))).toBe("2026-11-06T00");
+    expect(lastSlot({ every: "month", day: 1 }, at("2026-11-09T05:30:00Z"))).toBe("2026-11-01T00");
+  });
+
+  it("is due once per slot and waits for the first slot after creation", () => {
+    const s = { every: "day" } as const;
+    expect(isDue(s, { now: at("2026-11-09T06:00:00Z"), createdAt: "2026-11-08T10:00:00Z" })).toBe(true);
+    expect(isDue(s, { now: at("2026-11-09T06:00:00Z"), createdAt: "2026-11-09T05:00:00Z" })).toBe(false);
+    expect(isDue(s, { now: at("2026-11-09T18:00:00Z"), createdAt: "2026-11-01T00:00:00Z", lastRunAt: "2026-11-09T06:00:00Z" })).toBe(false);
+    // A missed day catches up once.
+    expect(isDue(s, { now: at("2026-11-12T06:00:00Z"), createdAt: "2026-11-01T00:00:00Z", lastRunAt: "2026-11-09T06:00:00Z" })).toBe(true);
+  });
+});
+
+describe("runAutomation", () => {
+  const now = new Date("2026-11-09T06:00:00Z");
+  const load = async (r: string) => (r === "cards" ? rows : []);
+
+  it("emails new matching rows once, then stays quiet", async () => {
+    const sent: AutomationMessage[] = [];
+    const notify = async (msg: AutomationMessage) => void sent.push(msg);
+    const first = await runAutomation({ id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify });
+    expect(first.ran).toBe(true);
+    expect(first.state).toMatchObject({ lastStatus: "sent", lastCount: 1, seen: ["c1"] });
+    expect(sent[0]).toMatchObject({ channel: "email", automationId: "a1", title: "Critical cards open over a week", matched: 1, more: 0 });
+    expect(sent[0].rows.map((r) => r.id)).toEqual(["c1"]);
+    expect(sent[0].columns.map((c) => c.label)).toEqual(["card", "created"]);
+
+    const later = new Date("2026-11-10T06:00:00Z");
+    const second = await runAutomation({ id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: first.state }, { manifest: m, now: later, load, notify });
+    expect(second.state.lastStatus).toBe("quiet");
+    expect(sent.length).toBe(1);
+
+    const notDue = await runAutomation({ id: "a1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", state: second.state }, { manifest: m, now: later, load, notify });
+    expect(notDue.ran).toBe(false);
+  });
+
+  it("runs an automatable intent per new row and retries failures", async () => {
+    const auto = { ...stale, then: { intent: "task.add", args: { card_id: { field: "id" } } }, manifest: { reads: ["cards"], acts: ["task.add"], channels: [] } };
+    const calls: unknown[] = [];
+    const out = await runAutomation({ id: "a2", role: "member", automation: auto, createdAt: "2026-11-01T00:00:00Z" }, {
+      manifest: m, now, load, act: async (intent, args) => {
+        calls.push({ intent, args });
+        return { ok: false, message: "db down" };
+      },
+    });
+    expect(calls).toEqual([{ intent: "task.add", args: { card_id: "c1" } }]);
+    expect(out.state).toMatchObject({ lastStatus: "error", lastCount: 0, seen: [] });
+  });
+
+  it("marks a rule broken when the contract no longer allows it", async () => {
+    const only = toManifest(defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, roles: ["admin"] } }));
+    const out = await runAutomation({ id: "a3", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: only, now, load, notify: async () => {} });
+    expect(out.ran).toBe(false);
+    expect(out.state.lastStatus).toBe("broken");
+  });
+});

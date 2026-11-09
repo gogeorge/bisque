@@ -33,9 +33,15 @@ a step says STOP, stop and report to the developer.
 
 ## S1: scaffold
 
+Install the CLI first, as a dev dependency of the app (from wherever the
+SDK comes from: the registry, or vendored tarballs), and only ever run it
+with `npx --no bisque` or a package script. A different, unrelated package
+named `bisque` exists on the public npm registry: plain `npx --no bisque`
+without a local install downloads and runs *that*.
+
 ```bash
-npx bisque init --agent   # prints the plan as JSON; read it first
-npx bisque init
+npx --no bisque init --agent   # prints the plan as JSON; read it first
+npx --no bisque init
 ```
 
 Install the packages the plan lists. Fill nothing in `.env.local`: the
@@ -44,7 +50,7 @@ developer copies the keys from the dashboard.
 ## S2: draft the contract
 
 ```bash
-npx bisque introspect --from supabase
+npx --no bisque introspect --from supabase
 ```
 
 Open the generated `bisque.config.ts`. For every line marked
@@ -62,6 +68,13 @@ Open the generated `bisque.config.ts`. For every line marked
 Bind an executor in the provider. If the app holds its working set in the
 browser, use `memoryExecutor(() => store, derived, { subscribe })`. Each
 `derived` binding must call the app's own calculation functions.
+
+If the data lives on the server (no client store, or no row-level security
+to lean on), use `remoteExecutor` in the browser and `serveQuery` on the
+server. The browser sends only the query. The server reads tenant, user and
+role from its own session, never from the request, and passes a `load(resource)`
+that returns that tenant's rows with an explicit column list. Write one
+loader per contract resource, and add a test that the two lists match.
 
 ## S4: intents
 
@@ -86,6 +99,12 @@ Fill `app/api/bisque/token/route.ts` with the real session lookup, tenant
 and role mapping. The secret key is read from `process.env` on the server
 only.
 
+If the conductor runs inside the app (`conductorRoute` from
+`@bisque/next/conductor`), serve the contract with `staticRegistry` and
+`requireSignature: true` in production. Keep open proposals in the app's
+database (`ProposalStore`), because serverless instances share no memory.
+Use `admit` for plan checks and daily caps.
+
 ## S6: provider, slots, context
 
 Wrap the app shell in `<BisqueProvider>`. Put `<BisqueSlot id="..." context={{...}} />`
@@ -95,20 +114,33 @@ the contract. Add `<BisqueNav slot="nav.primary">` if the app has a sidebar.
 
 ## S7: theme
 
-Map the app's accent, surface, ink, radius and font to the contract's
-`theme` tokens, and pass `theme={...}` to the provider. Use values only,
-never CSS text.
+Bisque's own chrome reads `--bq-accent`, `--bq-surface`, `--bq-ink`,
+`--bq-radius` and `--bq-font`. Either pass `chrome={...}` with values, or
+pass `chrome={{}}` and set those variables in the app's stylesheet from its
+own tokens, so the chrome follows the app's theme.
+
+The contract's `theme` tokens are the settings users may change by asking.
+Declare the app's real theme settings there (with labels), pass their
+current values as `theme`, and implement `onThemeApply` with the app's own
+validation and persistence. Use values only, never CSS text.
+
+## S8: packaging (hosts outside the monorepo)
+
+Run `pnpm run pack` in the Bisque repository and vendor the tarballs. If
+you re-pack the same version, delete the `@bisque/*` entries from the
+lockfile first. npm otherwise keeps the old integrity hash and the old
+code.
 
 ## S10: CI
 
-Add `npx bisque check --artifacts <export>` to CI, and `npx bisque push`
+Add `npx --no bisque check --artifacts <export>` to CI, and `npx --no bisque push`
 on deploy.
 
 ## STOP: review
 
 ```bash
-npx bisque review
-npx bisque check
+npx --no bisque review
+npx --no bisque check
 ```
 
 Report to the developer:
@@ -117,4 +149,4 @@ Report to the developer:
 - every derived resource and its fixture result;
 - every inline write you extracted, with file and line.
 
-Then ask them to read the sheet and run `npx bisque review --sign "<their name>"`.
+Then ask them to read the sheet and run `npx --no bisque review --sign "<their name>"`.

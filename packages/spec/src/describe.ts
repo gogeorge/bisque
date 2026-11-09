@@ -67,11 +67,12 @@ function measurePhrase(c: Ctx, agg: string, field: string, short = false): strin
 }
 
 const MONTH = /^\d{4}-\d{2}(-01)?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A date, or an ISO date-time whose date part is shown (2026-06-10T09:00:00Z). */
+const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function formatValue(v: unknown, locale: string): string {
   if (typeof v === "string" && MONTH.test(v)) return new Date(`${v.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
-  if (typeof v === "string" && DATE.test(v)) return new Date(`${v}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  if (typeof v === "string" && DATE.test(v)) return new Date(`${v.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   if (Array.isArray(v)) return v.map((x) => formatValue(x, locale)).join(", ");
   return String(v);
 }
@@ -113,7 +114,11 @@ function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
     case "in": return `where ${label} is ${vals.join(", ")}`;
     case "notIn": return `excluding ${label} ${vals.join(", ")}`;
     case "match": return `for ${vals.join(", ")}`;
-    case "<": return `where ${label} is before ${vals[0]}`.replace(/before (\d+(\.\d+)?)$/, "below $1");
+    case "<": {
+      const today = Array.isArray(raw) ? undefined : raw;
+      if (today && typeof today === "object" && "today" in today && today.today < 0) return `where ${label} is more than ${-today.today} days ago`;
+      return `where ${label} is before ${vals[0]}`.replace(/before (\d+(\.\d+)?)$/, "below $1");
+    }
     case "<=": {
       const today = Array.isArray(raw) ? undefined : raw;
       if (today && typeof today === "object" && "today" in today && today.today >= 0) return `with ${label} within the next ${today.today} days`;

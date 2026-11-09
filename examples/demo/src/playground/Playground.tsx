@@ -394,6 +394,9 @@ function TurnView({ t, onOption, busy }: { t: Turn; onOption: (o: string) => voi
     );
   if (r.type === "limit") return <div className="pg-turn"><span className="pg-tag limit">limit</span> {r.message}{ms}{r.nearest && <p className="pg-muted">Nearest: {r.nearest}</p>}</div>;
   if (r.type === "answer") return <div className="pg-turn"><span className="pg-tag">answer</span> {r.text}{ms}</div>;
+  if (r.type === "theme") return <div className="pg-turn"><span className="pg-tag model">theme</span> {Object.entries(r.tokens).map(([k, v]) => `${k}: ${v}`).join(", ")}{ms}{r.note && <p className="pg-muted">{r.note}</p>}</div>;
+  if (r.type === "automation")
+    return <div className="pg-turn"><span className="pg-tag model">automation</span> {localize(r.automation.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}{ms}{r.note && <p className="pg-muted">{r.note}</p>}</div>;
   return (
     <div className="pg-turn bad">
       <span className="pg-tag bad">error</span> {r.message}{ms}

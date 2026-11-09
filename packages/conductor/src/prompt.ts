@@ -1,5 +1,5 @@
 import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisque/contract";
-import { CATALOG_LINE, SPEC_GUIDE } from "@bisque/spec";
+import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE } from "@bisque/spec";
 import type { ModelTool } from "./model";
 
 /**
@@ -12,8 +12,10 @@ What you can see: the host's contract (resources, fields, references, glossary, 
 
 Answer every turn with exactly one tool call, except plain how-to questions, which you answer in one or two sentences of text:
 - propose_spec when you can build what was asked. Give the complete draft, including manifest and placement.
+- propose_theme when the user asks to change how the app looks (colours, corners, font, spacing) and the reference lists theme tokens. Give only the tokens that change, with values of the listed types. The theme is workspace-wide: if the context role cannot change it, use explain_limit instead.
+- propose_automation when the user wants something checked or done on a schedule or in the background ("email me when…", "every Monday…", "remind me if…", "whenever X, do Y") and the reference lists automations and the context says automations: on. Give the complete automation. Delivery is always to the user who asks; never ask for an address.
 - ask when one genuine ambiguity blocks you and the glossary does not settle it. Offer 2–4 short options.
-- explain_limit when the request needs something the contract does not offer: sending email or messages, schedules or background jobs, network access or outside data, resources or fields that are not listed, writes for which no intent exists, changing the host's own calculations, or permission changes. Say plainly what the host does not allow and name the nearest thing you can build inside it.
+- explain_limit when the request needs something the contract does not offer: sending email or messages, schedules or background jobs (unless propose_automation applies), messages to anyone other than the user, network access or outside data, resources or fields that are not listed, writes for which no intent exists, changing the host's own calculations, or permission changes. Say plainly what the host does not allow and name the nearest thing you can build inside it.
 
 Rules for drafts:
 1. Use only resources, fields, references, intents, navigations, slots and context listed in the reference. Never invent names.
@@ -40,6 +42,30 @@ export const TOOLS: ModelTool[] = [
         note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the chart; the host does that." },
       },
       required: ["draft"],
+    },
+  },
+  {
+    name: "propose_theme",
+    description: "Propose new values for the host's theme tokens. The host validates them, previews them on its own interface and applies them only when the user clicks Apply.",
+    input_schema: {
+      type: "object",
+      properties: {
+        tokens: { type: "object", description: "Token name to value, only for tokens that change. Colours are hex like #0f5c8a; options are exactly as listed.", additionalProperties: { type: "string" } },
+        note: { type: "string", description: "Optional, at most one short sentence to the user. Do not list the changes; the host does that." },
+      },
+      required: ["tokens"],
+    },
+  },
+  {
+    name: "propose_automation",
+    description: "Propose an automation: a query the host checks on a schedule, and one action (notify the user on a declared channel, or run an automatable intent). The host validates it, shows what matches today and saves it only when the user clicks Apply.",
+    input_schema: {
+      type: "object",
+      properties: {
+        automation: { type: "object", description: "The complete automation as described in the automation format." },
+        note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the rule; the host does that." },
+      },
+      required: ["automation"],
     },
   },
   {
@@ -71,7 +97,8 @@ export const TOOLS: ModelTool[] = [
 
 export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues): { text: string; cache?: boolean }[] {
   const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
-  const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${SPEC_GUIDE}\n\n${reference}`, cache: true }];
+  const guides = m.automations ? `${SPEC_GUIDE}\n\n${AUTOMATION_GUIDE}` : SPEC_GUIDE;
+  const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${guides}\n\n${reference}`, cache: true }];
   const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
   // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.
   if (shared) blocks.push({ text: `# Shared lookup values\n\n${shared}`, cache: true });

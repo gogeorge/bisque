@@ -14,7 +14,8 @@
     "format": "biome format --write .",
     "demo": "npx -y pnpm@10.34.9 --filter @bisque/demo dev",
     "bisque": "tsx packages/cli/src/bin.ts",
-    "site": "npx -y pnpm@10.34.9 --filter @bisque/site dev"
+    "site": "npx -y pnpm@10.34.9 --filter @bisque/site dev",
+    "pack": "tsx scripts/build-packages.ts && tsx scripts/pack.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",

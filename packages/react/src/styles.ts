@@ -68,7 +68,7 @@ export const STYLES = `
 .bq-proposal-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:10px 12px;border-bottom:1px solid var(--bq-soft)}
 .bq-proposal-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
 .bq-proposal-body p{margin:0}
-.bq-preview{border:1px dashed var(--bq-border);border-radius:var(--bq-radius-d);padding:8px;background:color-mix(in srgb,var(--bq-surface-d) 96%,var(--bq-ink-d))}
+.bq-preview{border:1px dashed var(--bq-border);border-radius:var(--bq-radius-d);padding:8px;background:color-mix(in srgb,var(--bq-surface-d) 96%,var(--bq-ink-d));max-height:min(420px,55vh);overflow:auto}
 .bq-meta{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12px}
 .bq-meta dt{color:var(--bq-muted)}
 .bq-meta dd{margin:0}

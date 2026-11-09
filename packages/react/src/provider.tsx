@@ -1,18 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Identity, IntentHandler, NavigationHandler } from "@bisque/core";
-import { contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisque/contract";
+import { canAutomate, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisque/contract";
 import type { Executor } from "@bisque/ir";
-import type { Artifact, Draft } from "@bisque/spec";
+import { mergeTheme, type Artifact, type Automation, type Draft } from "@bisque/spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
-import { safePalette, themeVars } from "./theme";
+import { chromeVars, safePalette, themeVars, type ChromeTheme } from "./theme";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
 import { Composer } from "./composer";
 import { STYLES } from "./styles";
 import { t } from "./i18n";
 
-export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; prompt?: string };
+// biome-ignore lint/suspicious/noConfusingVoidType: hosts may pass a callback that returns nothing.
+export type ThemeApplyResult = void | { ok: true } | { ok: false; message: string };
+// biome-ignore lint/suspicious/noConfusingVoidType: hosts may pass a callback that returns nothing.
+export type AutomationApplyResult = void | { ok: true; id?: string } | { ok: false; message: string };
+
+/** A saved automation the composer is revising. */
+export type AutomationRef = { id: string; automation: Automation };
+
+export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; automation?: AutomationRef; prompt?: string };
 
 export type BisqueProviderProps = {
   config: Contract;
@@ -23,8 +31,32 @@ export type BisqueProviderProps = {
   intents?: Record<string, IntentHandler>;
   navigation?: Record<string, NavigationHandler>;
   identity: Identity | (() => Identity);
-  /** Values for the contract's theme tokens. */
+  /** Current values of the contract's theme tokens. */
   theme?: Record<string, string>;
+  /**
+   * Colours for Bisque's own chrome. When given, `theme` is used only as the
+   * current token values and never becomes CSS; pass `{}` to let the chrome
+   * inherit `--bq-*` variables from the host's stylesheet. When absent,
+   * `theme` values are applied as `--bq-<token>` (the v1 behaviour).
+   */
+  chrome?: ChromeTheme;
+  /**
+   * Turns on theme proposals ("use our company colours"): the host persists
+   * the full token set and returns, or returns `{ ok: false, message }` when
+   * its own checks (contrast, say) refuse it. Absent: theme requests get the
+   * model's explain_limit answer.
+   */
+  onThemeApply?: (tokens: Record<string, string>) => Promise<ThemeApplyResult> | ThemeApplyResult;
+  /** Live preview while a theme proposal is open; called with null when it closes. */
+  onThemePreview?: (tokens: Record<string, string> | null) => void;
+  /**
+   * Turns on automation proposals ("email me when…") for contracts that
+   * declare `automations`. The host saves the automation for the signed-in
+   * user (replacing `replaces` when the user revised one) and runs it from
+   * its own scheduler with `runAutomation`. Absent: such requests get the
+   * model's explain_limit answer.
+   */
+  onAutomationApply?: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult> | AutomationApplyResult;
   palette?: string[];
   /** Today's date for `{today: n}`; defaults to the real date. */
   today?: string;
@@ -60,6 +92,15 @@ type Ctx = {
   remove: (a: Artifact) => Promise<void>;
   hide: (a: Artifact) => Promise<void>;
   refresh: () => void;
+  /** Current theme token values (only declared, well-typed ones). */
+  theme: Record<string, string>;
+  /** Whether the host accepts theme proposals and this role may make them. */
+  canTheme: boolean;
+  applyTheme: (tokens: Record<string, string>) => Promise<ThemeApplyResult>;
+  previewTheme: (tokens: Record<string, string> | null) => void;
+  /** Whether the host accepts automation proposals and this role may make them. */
+  canAutomate: boolean;
+  applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -191,6 +232,34 @@ export function BisqueProvider(p: BisqueProviderProps) {
     refresh();
   }, [p.store, identity, refresh]);
 
+  const themeRef = useRef({ apply: p.onThemeApply, preview: p.onThemePreview });
+  themeRef.current = { apply: p.onThemeApply, preview: p.onThemePreview };
+  const theme = useMemo(() => mergeTheme(undefined, p.theme ?? {}, manifest), [p.theme, manifest]);
+  const canTheme = !!p.onThemeApply && Object.keys(manifest.theme ?? {}).length > 0 && canWorkspace(manifest, identity().role);
+  const applyTheme = useCallback(async (tokens: Record<string, string>): Promise<ThemeApplyResult> => {
+    const f = themeRef.current.apply;
+    if (!f) return { ok: false, message: "This app does not let its theme be changed here." };
+    try {
+      return (await f(mergeTheme(undefined, tokens, manifest))) ?? { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+  }, [manifest]);
+  const previewTheme = useCallback((tokens: Record<string, string> | null) => themeRef.current.preview?.(tokens && mergeTheme(undefined, tokens, manifest)), [manifest]);
+
+  const automationRef = useRef(p.onAutomationApply);
+  automationRef.current = p.onAutomationApply;
+  const canAuto = !!p.onAutomationApply && canAutomate(manifest, identity().role);
+  const applyAutomation = useCallback(async (automation: Automation, opts: { replaces?: string }): Promise<AutomationApplyResult> => {
+    const f = automationRef.current;
+    if (!f) return { ok: false, message: "This app does not take automations here." };
+    try {
+      return (await f(automation, opts)) ?? { ok: true };
+    } catch (e) {
+      return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    }
+  }, []);
+
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: paletteKey is the palette's value.
@@ -201,12 +270,13 @@ export function BisqueProvider(p: BisqueProviderProps) {
     config: p.config, manifest, hash, identity, locale, executor: p.executor, store: p.store, conductor: p.conductor,
     palette, today: p.today, page: p.page, dataVersion, artifactsVersion, runIntent, navigate,
     openComposer: setComposer, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh,
-  }), [p.config, manifest, hash, identity, locale, p.executor, p.store, p.conductor, palette, p.today, p.page, dataVersion, artifactsVersion, runIntent, navigate, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh]);
+    theme, canTheme, applyTheme, previewTheme, canAutomate: canAuto, applyAutomation,
+  }), [p.config, manifest, hash, identity, locale, p.executor, p.store, p.conductor, palette, p.today, p.page, dataVersion, artifactsVersion, runIntent, navigate, toast, sharedValues, apply, revert, setVisibility, remove, hide, refresh, theme, canTheme, applyTheme, previewTheme, canAuto, applyAutomation]);
 
   return (
     <BisqueContext.Provider value={ctx}>
       <style>{STYLES}</style>
-      <div className="bq-root" style={themeVars(manifest, p.theme)}>
+      <div className="bq-root" style={p.chrome ? chromeVars(p.chrome) : themeVars(manifest, p.theme)}>
         {p.children}
         {composer && <Composer target={composer} onClose={() => setComposer(null)} />}
         {confirms[0] && (

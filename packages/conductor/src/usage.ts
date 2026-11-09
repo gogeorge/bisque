@@ -17,8 +17,10 @@ export type UsageEvent =
       tenant: string;
       callType: CallType;
       model: string;
+      /** Set when a fallback chain answered: which provider it was. */
+      provider?: string;
       latencyMs: number;
-      outcome: "proposal" | "ask" | "answer" | "limit" | "invalid" | "error";
+      outcome: "proposal" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
     } & ModelUsage
   | { kind: "ceiling"; at: string; app: string; tenant: string; capability: string }
   | { kind: "limited"; at: string; app: string; tenant: string; reason: LimitReason }

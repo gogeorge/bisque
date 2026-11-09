@@ -256,6 +256,9 @@ importers:
 
   packages/next:
     dependencies:
+      '@bisque/conductor':
+        specifier: workspace:*
+        version: link:../conductor
       '@bisque/contract':
         specifier: workspace:*
         version: link:../contract

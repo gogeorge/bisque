@@ -18,6 +18,8 @@ export function ref(target: string, opts: { describe?: string; label?: string } 
 export type Policy = "silent" | "toast-undo" | "confirm";
 export type SlotKind = "spec" | "code" | "page";
 export type ThemeTokenType = "color" | "length" | readonly string[];
+/** A theme token with words for the proposal card and the model ("Brand colour"). */
+export type ThemeTokenInput = ThemeTokenType | { type: ThemeTokenType; label?: string; describe?: string };
 
 export type ResourceInput = {
   describe?: string;
@@ -65,9 +67,41 @@ export type IntentInput = {
   money?: boolean;
   /** Display-only labels and formats for the host confirm (approval-card UX). */
   fields?: Record<string, ArgFieldDisplay>;
-  /** Reserved for automations (decision D3). Rejected in v1. */
+  /**
+   * Lets an automation run this intent on its own, without a person
+   * clicking (see `automations`). Off by default. Refused for `confirm`,
+   * `destructive` and `money` intents: those always need a person.
+   */
+  automate?: boolean;
+  /** Not intent options: schedules and channels belong to `automations`. */
   schedule?: never;
   channel?: never;
+};
+
+/** Where an automation can deliver. The host delivers only to the automation's owner. */
+export type ChannelInput = { label?: string; describe?: string };
+
+/**
+ * Automations: saved rules that run on the host's server on a schedule
+ * ("every morning, email me critical cards open for more than a week").
+ * Off unless declared. The host runs them (`runAutomation`), loads rows
+ * itself and delivers through its own channels, so records still never
+ * reach the model.
+ */
+export type AutomationsInput = {
+  /**
+   * How often the host's scheduler runs automations. With `"day"`, users
+   * can pick days but not hours; with `"hour"`, they can pick both.
+   */
+  cadence: "hour" | "day";
+  /** Delivery channels, such as `email`. Always to the automation's owner, never to an address the user or model types. */
+  channels: Record<string, ChannelInput>;
+  /** Roles allowed to create automations. Omit for every role. */
+  roles?: Role[];
+  /** Most automations one user may keep. Defaults to 20. */
+  maxPerUser?: number;
+  /** IANA time zone the schedule is read in, e.g. Europe/Bucharest. Defaults to UTC. */
+  timeZone?: string;
 };
 
 export type NavigationInput = { args: z.ZodObject; describe?: string; label?: string };
@@ -110,9 +144,15 @@ export type ContractInput = {
   components?: Record<string, ComponentInput>;
   /** Deferred after v1 (Appendix C); accepted, published, and ignored by the validator. */
   extensionPoints?: Record<string, ExtensionPointInput>;
-  theme?: Record<string, ThemeTokenType>;
+  /**
+   * Typed tokens users may change by asking ("use our company colours").
+   * Values only, never CSS text; the host turns them into styles (P6).
+   */
+  theme?: Record<string, ThemeTokenInput>;
   /** Per-role permissions. Omit to give every role every read and intent. */
   roles?: Record<Role, RoleInput>;
+  /** Scheduled rules users can create by asking. Absent: automations are off. */
+  automations?: AutomationsInput;
 };
 
 /** The whole contract H as the host's bundle holds it: schemas included, no functions. */
@@ -123,7 +163,7 @@ export type Contract = Required<Pick<ContractInput, "app" | "version" | "locales
     context: Record<string, ContextInput>;
     slots: Record<string, SlotInput>;
     components: Record<string, ComponentInput>;
-    theme: Record<string, ThemeTokenType>;
+    theme: Record<string, ThemeTokenInput>;
   };
 
 const SEMVER = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
@@ -172,7 +212,21 @@ function checkContract(c: Contract): Problem[] {
     if (!(i.args instanceof z.ZodObject)) out.push(problem(`intents.${name}.args`, "schema", "args must be a z.object"));
     if (!["silent", "toast-undo", "confirm"].includes(i.policy)) out.push(problem(`intents.${name}.policy`, "schema", "policy is silent, toast-undo or confirm"));
     if ((i as { schedule?: unknown }).schedule !== undefined || (i as { channel?: unknown }).channel !== undefined)
-      out.push(problem(`intents.${name}`, "deferred", "schedule and channel are reserved for automations, which v1 does not support"));
+      out.push(problem(`intents.${name}`, "deferred", "schedules and channels are declared once, under automations, not per intent"));
+    if (i.automate && (i.policy === "confirm" || i.destructive || i.money))
+      out.push(problem(`intents.${name}.automate`, "schema", "an intent that needs confirm, or is destructive or writes money, cannot run unattended"));
+  }
+  if (c.automations) {
+    const a = c.automations;
+    if (a.cadence !== "hour" && a.cadence !== "day") out.push(problem("automations.cadence", "schema", 'cadence is "hour" or "day"'));
+    const channels = Object.keys(a.channels ?? {});
+    for (const ch of channels) if (!NAME.test(ch)) out.push(problem(`automations.channels.${ch}`, "schema", "channel names are lower_snake_case, e.g. email"));
+    const automatable = Object.values(c.intents).some((i) => i.automate);
+    if (!channels.length && !automatable) out.push(problem("automations.channels", "schema", "declare at least one channel, or an intent with automate: true"));
+    if (a.maxPerUser !== undefined && (!Number.isInteger(a.maxPerUser) || a.maxPerUser < 1)) out.push(problem("automations.maxPerUser", "limit", "maxPerUser must be a positive integer"));
+    if (a.timeZone !== undefined && !validTimeZone(a.timeZone)) out.push(problem("automations.timeZone", "schema", `"${a.timeZone}" is not an IANA time zone`));
+  } else {
+    for (const [name, i] of Object.entries(c.intents)) if (i.automate) out.push(problem(`intents.${name}.automate`, "schema", "automate needs an automations block in the contract"));
   }
   for (const [name, n] of Object.entries(c.navigation)) {
     if (!DOTTED.test(name)) out.push(problem(`navigation.${name}`, "schema", "navigation names look like open.product"));
@@ -183,11 +237,31 @@ function checkContract(c: Contract): Problem[] {
     for (const k of s.context ?? []) if (!c.context[k]) out.push(problem(`slots.${id}.context`, "context", `context "${k}" is not declared`));
     if (!s.accepts?.length) out.push(problem(`slots.${id}.accepts`, "schema", "a slot accepts at least one kind"));
   }
+  for (const [name, t] of Object.entries(c.theme)) {
+    if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) out.push(problem(`theme.${name}`, "schema", "theme token names are camelCase words, e.g. brand"));
+    const type = themeTokenType(t);
+    const ok = type === "color" || type === "length" || (Array.isArray(type) && type.length > 0 && type.every((v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v)));
+    if (!ok) out.push(problem(`theme.${name}`, "schema", 'a theme token is "color", "length" or a list of lower-case options'));
+  }
   for (const [role, r] of Object.entries(c.roles ?? {})) {
     if (Array.isArray(r.reads)) for (const res of r.reads) if (!c.resources[res]) out.push(problem(`roles.${role}.reads`, "unknown_resource", `"${res}" is not a resource`));
     if (Array.isArray(r.intents)) for (const it of r.intents) if (!c.intents[it]) out.push(problem(`roles.${role}.intents`, "unknown_intent", `"${it}" is not an intent`));
   }
   return out;
+}
+
+function validTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The value type of a theme token, whichever way it was declared. */
+export function themeTokenType(t: ThemeTokenInput): ThemeTokenType {
+  return typeof t === "object" && !Array.isArray(t) ? (t as { type: ThemeTokenType }).type : (t as ThemeTokenType);
 }
 
 /** The resource a field references, if it was declared with ref(). */

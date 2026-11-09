@@ -2,11 +2,12 @@
   "name": "@bisque/next",
   "version": "0.1.0",
   "private": true,
-  "description": "Token route helper and CSP helper for Next.js hosts",
+  "description": "Token route, CSP helpers and an in-process conductor route for Next.js hosts",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./conductor": "./src/conductor.ts"
   },
   "files": [
     "dist"
@@ -20,6 +21,10 @@
       "./server": {
         "types": "./dist/types/server.d.ts",
         "default": "./dist/server.js"
+      },
+      "./conductor": {
+        "types": "./dist/types/conductor.d.ts",
+        "default": "./dist/conductor.js"
       }
     }
   },
@@ -28,6 +33,7 @@
   },
   "dependencies": {
     "@bisque/core": "workspace:*",
-    "@bisque/contract": "workspace:*"
+    "@bisque/contract": "workspace:*",
+    "@bisque/conductor": "workspace:*"
   }
 }

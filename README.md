@@ -22,7 +22,23 @@ To try it:
 - **Flow B.** In the sidebar, open **+ Add a page**, then ask *"Draft a 10% campaign for every product with lots expiring in 30 days"*.
   - Apply it, then open **Expiring → drafts** and run **Create drafts**.
   - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
-- **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative.
+- **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative, because the demo contract declares no automations (see [Automations](#automations)).
+
+## Using it from another repository
+
+The packages export TypeScript source inside this monorepo. For a host
+outside it:
+
+```bash
+npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in out/
+```
+
+`publishConfig` points each package's exports at `dist/` and `pnpm pack`
+rewrites `workspace:*` to real versions, so the tarballs install with plain
+npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.1.0.tgz"`). Add
+`overrides` for the `@bisque/*` names so npm never asks a registry for that
+scope. Canon does exactly this; see `docs/bisque-integration.md` in that
+repository for the whole account.
 
 The website runs with `npx -y pnpm@10.34.9 site`, on http://localhost:5180. Its accounts, apps and keys are simulated and stay in the browser's localStorage. To connect a real service, replace `apps/site/src/account.ts`.
 
@@ -80,11 +96,11 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 |---|---|
 | `packages/core` | constants (D5), errors, HS256 session tokens, hashing, count buckets |
 | `packages/contract` | `defineBisque`, `ref`, `derived`, manifest + hash, semver diff with `renamedFrom`, the model's reference text |
-| `packages/ir` | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution |
-| `packages/spec` | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol |
-| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2), `Limiter` and `ProposalStore` seams |
-| `packages/react` | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer and proposal card, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1) |
-| `packages/next` | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers |
+| `packages/ir` | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution, `serveQuery`/`serveDistinct` for hosts whose data lives on their server |
+| `packages/spec` | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol, automation schema and runner, theme-token validation and describer, templates (specs shared across tenants) |
+| `packages/conductor` | Hono service: propose-only tools (`propose_spec`, `propose_theme`, `propose_automation`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; `Limiter` and `ProposalStore` seams; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
+| `packages/react` | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer with spec, theme and automation proposal cards, `ThemeControls`, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1), `remoteExecutor` |
+| `packages/next` | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers; `@bisque/next/conductor`: `conductorRoute()` mounts the conductor as route handlers |
 | `packages/cli` | `bisque init [--agent]`, `introspect --from supabase`, `review [--sign]`, `check`, `push` |
 | `packages/agent-kit` | `agents.md` + `SKILL.md`: the coding-agent playbook that stops at the review sheet |
 | `eval` | canary seeding, traffic recorder, headless corpus runner, H3 CI test, latency/token report |
@@ -93,7 +109,7 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `apps/site` | the website for teams adding Bisque: homepage, simulated sign-up and login, dashboard, documentation |
 | `scripts` | the package build and the tarball smoke test |
 
-The real 4caster integration belongs on a branch of the 4caster repository (C.4). Nothing in `../4caster` or `../curia` was modified.
+The real 4caster integration belongs on a branch of the 4caster repository (C.4). Canon (`../curia`) is integrated on its `bisque-integration` branch: its plugin sandbox, marketplace and conductor were replaced by Bisque views, a template gallery and theme proposals.
 
 ## CLI
 
@@ -138,6 +154,30 @@ npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 unt
 | M5 | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisque/eval corpus` runs the same corpus against the real model when a key is set, nightly once the secret is added |
 | M6, M7 | not started (stretch / after v1) |
 
+## Automations
+
+A host can let users ask for rules that run on their own: *"email me when a critical card has been open for more than a week"*, *"every Monday, add overdue invoices to my tasks"*. They are off unless the contract declares them:
+
+```ts
+defineBisque({
+  // …
+  intents: {
+    "task.add": { policy: "toast-undo", args: z.object({ card_id: id }), automate: true }, // may run unattended
+  },
+  automations: {
+    cadence: "day",                      // how often the host's scheduler ticks: "day" or "hour"
+    channels: { email: { label: "email" } },
+    timeZone: "Europe/Bucharest",        // schedules are read in this zone (default UTC)
+    maxPerUser: 20,
+  },
+});
+```
+
+- **What an automation is.** Data, like a spec: a `schedule` (`day`, `weekday`, `week` on a day, `month` on a date, `hour`; an `at` hour only when `cadence` is `"hour"`), a query, `when` (`rows`, or `always` for a digest), `repeat` (`new` reports each row once by its `key`; `all` every time), the `columns` a message shows, and one action: `notify` on a declared channel, or an `intent` marked `automate`.
+- **Proposing.** The conductor has a propose-only tool for this, `propose_automation`, and sends the automation format only to hosts that declare automations. The composer turns it on per request (`automations: true`) when the host passes `onAutomationApply` and the role may automate. The card text comes from `describeAutomation`, and the preview shows what matches today, on the user's data, in the browser.
+- **Saving and running.** On Apply the provider calls `onAutomationApply(automation, { replaces })`; the host stores it for the user. The host's scheduler calls `runAutomation` from `@bisque/spec` for each one, as its owner: it re-validates against today's contract and role (a rule that no longer fits is marked `broken`), decides whether it is due (`isDue`, catching up once after a missed tick), loads only the touched resources through the host's loader, runs the query, and calls the host's `notify` or `act`. It returns the state to store: last run, status, and the keys already reported.
+- **Custody and safety.** Rows never reach the model. A channel always delivers to the automation's owner; the model can name a channel but never an address. An intent can run unattended only with `automate: true`, and `defineBisque` refuses that for `confirm`, `destructive` and `money` intents. One run reports or acts on at most 50 rows, and an intent action at most the intent's `batch`.
+
 ## Not in v1 (C.2)
 
 Not yet built:
@@ -146,14 +186,13 @@ Not yet built:
 - extension points;
 - `disclose: "aggregate"`;
 - server executor / SQL adapters, which are the first item after v1;
-- scheduled artifacts;
 - billing.
 
-The validator rejects `schedule`, `channel`, `cron` and `notify` (D3). No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.
+Views still run only while open: the spec validator rejects `schedule`, `channel`, `cron` and `notify` in a view and points at automations instead. No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.
 
 ## Open questions for George (C.8)
 
 1. Access to the 4caster repository and a non-production Supabase project for the integration branch.
-2. Whether Canon (`curia`) code can be extracted for the L3 bridge and manifest gate.
+2. Whether Canon (`curia`) code can be extracted for the L3 bridge and manifest gate. (Canon now runs on Bisque L1; its old sandbox code is in its git history if L3 wants it.)
 3. Model and provider for the conductor. The default is `claude-opus-5-5` with server-side fallbacks, behind the `ModelProvider` seam. `BISQUE_MODEL` overrides it.
 4. Who signs the 4caster review sheet.

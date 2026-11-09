@@ -20,7 +20,9 @@
         // `cache.set(k, (v = make()))` and `(live = false)` in effect cleanups.
         "noAssignInExpressions": "off",
         // `list.forEach((x) => problems.push(...))`, and early `return problems.push(...)`.
-        "useIterableCallbackReturn": "off"
+        "useIterableCallbackReturn": "off",
+        // An automation's `then` is a plain object in the wire format ({notify} or {intent, args}), never callable, so no value is a thenable.
+        "noThenProperty": "off"
       }
     }
   },

@@ -64,6 +64,7 @@ export class AnthropicProvider implements ModelProvider {
         cacheWrite: response.usage.cache_creation_input_tokens ?? 0,
       },
       model: response.model,
+      provider: this.name,
     };
   }
 }
