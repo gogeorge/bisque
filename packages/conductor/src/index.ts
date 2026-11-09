@@ -8,6 +8,5 @@ export * from "./proposals";
 export * from "./registry";
 export * from "./usage";
 export * from "./limits";
-export * from "./proposals";
 export * from "./conductor";
 export * from "./app";

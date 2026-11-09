@@ -1,7 +1,7 @@
 import { signToken, type Identity } from "@bisque/core";
 import { contractHash, sharedFieldKeys, toManifest, type SharedValues } from "@bisque/contract";
 import { memoryExecutor } from "@bisque/ir";
-import { renderDiagnostics, validateDraft, type Draft, type ProposeResponse } from "@bisque/spec";
+import { localize, renderDiagnostics, validateAutomation, validateDraft, type Draft, type ProposeResponse } from "@bisque/spec";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelProvider, type UsageEvent } from "@bisque/conductor";
 import { httpConductorClient } from "@bisque/react";
 import { contract, demoBrain, derivedResources, DEMO_TODAY, type Store } from "@bisque/fixture-4caster";
@@ -81,6 +81,7 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       history,
       current,
       sharedValues,
+      automations: true,
     });
     history.push({ role: "user", text: c.prompt });
     const res: CaseResult = { id: c.id, prompt: c.prompt, level: c.level, outcome: r.type, expected: (c.expect as string[]).includes(r.type), latencyMs: 0 };
@@ -104,8 +105,12 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       if (c.component && res.component !== c.component) res.expected = false;
       current = v.ok ? v.draft : current;
       history.push({ role: "assistant", text: `Proposed ${res.component}` });
+    } else if (r.type === "automation") {
+      res.hostValid = validateAutomation(r.automation, manifest, { role: identity.role }).ok;
+      res.message = `automation: ${localize(r.automation.title, identity.locale, manifest.defaultLocale)}`;
+      history.push({ role: "assistant", text: res.message });
     } else {
-      res.message = r.type === "ask" ? r.question : r.type === "limit" ? r.message : r.type === "answer" ? r.text : r.type === "theme" ? `theme: ${JSON.stringify(r.tokens)}` : r.type === "automation" ? `automation: ${JSON.stringify(r.automation.title)}` : r.message;
+      res.message = r.type === "ask" ? r.question : r.type === "limit" ? r.message : r.type === "answer" ? r.text : r.type === "theme" ? `theme: ${JSON.stringify(r.tokens)}` : r.message;
       history.push({ role: "assistant", text: res.message.slice(0, 400) });
     }
     res.latencyMs = Math.round(performance.now() - t0);

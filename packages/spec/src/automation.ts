@@ -11,8 +11,9 @@ import { unsafeTextProblems } from "./validate";
  * Automations: saved rules the host runs on its own server, on a schedule.
  * "Every morning, email me critical cards that have been open for more than
  * a week." An automation is data, like a spec: a query (what to look for),
- * a schedule (when to look), and one action (tell the owner on a channel the
- * host declared, or call an intent the host marked `automate`).
+ * a schedule (when to look), and what to do: tell the owner on a channel the
+ * host declared, call an intent the host marked `automate`, or a short
+ * workflow of several intents per row followed by one message.
  *
  * Custody is unchanged. The model proposes the rule from the contract; the
  * host's scheduler loads rows, runs the query and delivers, and the rows
@@ -42,6 +43,25 @@ export const AutomationActionSchema = z.union([
 ]);
 export type AutomationAction = z.infer<typeof AutomationActionSchema>;
 
+/** Most steps in one workflow. */
+export const MAX_STEPS = 4;
+
+/**
+ * One action, or a workflow: intents run in order for each row, a row moves
+ * on only when the step before it succeeded, and an optional last `notify`
+ * reports the rows that made it through every step.
+ */
+export const AutomationThenSchema = z.union([AutomationActionSchema, z.array(AutomationActionSchema).min(1).max(MAX_STEPS)]);
+
+/** An automation's steps as a list, whichever form `then` was written in. */
+export function automationSteps(a: Pick<Automation, "then">): AutomationAction[] {
+  return Array.isArray(a.then) ? a.then : [a.then];
+}
+
+type IntentStep = Extract<AutomationAction, { intent: string }>;
+type NotifyStep = Extract<AutomationAction, { notify: string }>;
+const isNotify = (s: AutomationAction): s is NotifyStep => "notify" in s;
+
 export const AutomationSchema = z
   .object({
     kind: z.literal("automation"),
@@ -64,11 +84,11 @@ export const AutomationSchema = z
     key: z.string().optional(),
     /** What a notification shows, in order. */
     columns: z.array(AutoColumn).min(1).max(8),
-    then: AutomationActionSchema,
+    then: AutomationThenSchema,
     manifest: z
       .object({
         reads: z.array(z.string()).max(12),
-        acts: z.array(z.string()).max(1),
+        acts: z.array(z.string()).max(MAX_STEPS),
         channels: z.array(z.string()).max(1),
       })
       .strict(),
@@ -124,29 +144,36 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   }
   if (a.repeat === "new" && !a.key) P.push(problem("key", "schema", 'repeat "new" needs key: the column that identifies a row, such as id'));
 
-  // Action: a declared channel, or an intent the host lets run unattended.
-  if ("notify" in a.then) {
-    const ch = a.then.notify;
-    if (!m.automations.channels[ch]) P.push(problem("then.notify", "unknown_field", `unknown channel "${ch}" (channels: ${Object.keys(m.automations.channels).join(", ") || "none"})`));
-    if (a.manifest.channels.join() !== ch) P.push(problem("manifest.channels", "undeclared_act", `manifest.channels must be ["${ch}"]`));
-    if (a.manifest.acts.length) P.push(problem("manifest.acts", "unused_read", "a notification calls no intent; manifest.acts must be empty"));
-  } else {
-    const name = a.then.intent;
-    const i = m.intents[name];
-    if (a.when === "always") P.push(problem("when", "schema", 'when "always" is for notifications; an intent runs only for rows'));
-    if (!i) P.push(problem("then.intent", "unknown_intent", `unknown intent "${name}"`));
-    else if (!i.automate) P.push(problem("then.intent", "role_denied", `${name} is not marked automate in the contract, so it only runs when a person clicks`));
-    else if (!canAutomateIntent(m, opts.role, name)) P.push(problem("then.intent", "role_denied", `role ${opts.role} cannot use ${name} in an automation`));
-    if (a.manifest.acts.join() !== name) P.push(problem("manifest.acts", "undeclared_act", `manifest.acts must be ["${name}"]`));
-    if (a.manifest.channels.length) P.push(problem("manifest.channels", "unused_read", "an intent action uses no channel; manifest.channels must be empty"));
-    if (i) {
-      const props = Object.keys((i.args.properties ?? {}) as Record<string, unknown>);
-      const required = (i.args.required ?? []) as string[];
-      for (const k of Object.keys(a.then.args)) if (!props.includes(k)) P.push(problem(`then.args.${k}`, "schema", `unknown argument "${k}" (arguments: ${props.join(", ")})`));
-      for (const r of required) if (!(r in a.then.args)) P.push(problem("then.args", "schema", `missing argument "${r}"`));
-      for (const [k, e] of Object.entries(a.then.args)) argProblems(e, `then.args.${k}`, v.columns, P);
+  // Steps: declared channels, and intents the host lets run unattended.
+  const steps = automationSteps(a);
+  const at = (i: number) => (Array.isArray(a.then) ? `then.${i}` : "then");
+  const intents = steps.filter((x): x is IntentStep => !isNotify(x));
+  const notifies = steps.filter(isNotify);
+  if (notifies.length > 1) P.push(problem("then", "schema", "a workflow sends at most one message: keep one notify step"));
+  if (notifies.length && !isNotify(steps[steps.length - 1])) P.push(problem("then", "schema", "notify must be the last step: it reports the rows that went through the steps before it"));
+  if (a.when === "always" && !notifies.length) P.push(problem("when", "schema", 'when "always" is for notifications; an intent runs only for rows'));
+  steps.forEach((step, i) => {
+    if (isNotify(step)) {
+      if (!m.automations?.channels[step.notify]) P.push(problem(`${at(i)}.notify`, "unknown_field", `unknown channel "${step.notify}" (channels: ${Object.keys(m.automations?.channels ?? {}).join(", ") || "none"})`));
+      return;
     }
-  }
+    const name = step.intent;
+    const intent = m.intents[name];
+    if (!intent) P.push(problem(`${at(i)}.intent`, "unknown_intent", `unknown intent "${name}"`));
+    else if (!intent.automate) P.push(problem(`${at(i)}.intent`, "role_denied", `${name} is not marked automate in the contract, so it only runs when a person clicks`));
+    else if (!canAutomateIntent(m, opts.role, name)) P.push(problem(`${at(i)}.intent`, "role_denied", `role ${opts.role} cannot use ${name} in an automation`));
+    if (intent) {
+      const props = Object.keys((intent.args.properties ?? {}) as Record<string, unknown>);
+      const required = (intent.args.required ?? []) as string[];
+      for (const k of Object.keys(step.args)) if (!props.includes(k)) P.push(problem(`${at(i)}.args.${k}`, "schema", `unknown argument "${k}" (arguments: ${props.join(", ")})`));
+      for (const r of required) if (!(r in step.args)) P.push(problem(`${at(i)}.args`, "schema", `missing argument "${r}"`));
+      for (const [k, e] of Object.entries(step.args)) argProblems(e, `${at(i)}.args.${k}`, v.columns, P);
+    }
+  });
+  const acts = [...new Set(intents.map((x) => x.intent))];
+  const channels = notifies.map((x) => x.notify);
+  if (a.manifest.acts.join() !== acts.join()) P.push(problem("manifest.acts", "undeclared_act", `manifest.acts must be ${JSON.stringify(acts)}: the intents the steps call, in order`));
+  if (a.manifest.channels.join() !== channels.join()) P.push(problem("manifest.channels", "undeclared_act", `manifest.channels must be ${JSON.stringify(channels)}`));
 
   if (!a.title[m.defaultLocale]) P.push(problem("title", "locale", `title needs a ${m.defaultLocale} entry`));
   out.ok = P.length === 0;
@@ -201,19 +228,30 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
   const looks = d.lines[0].replace(/\.$/, "");
   const lines = [`${describeSchedule(a.schedule, m)}, checks: ${looks.charAt(0).toLowerCase()}${looks.slice(1)}.`];
   const changes: string[] = [];
-  if ("notify" in a.then) {
-    const ch = channelLabel(m, a.then.notify);
-    if (a.when === "always") lines.push(`Sends you ${a.repeat === "new" ? "the rows that are new since last time" : "the matching rows"} by ${ch} every time, even when there are none.`);
+  const steps = automationSteps(a);
+  const notify = steps.find(isNotify);
+  const intents = steps.filter((x): x is IntentStep => !isNotify(x));
+  const each = a.repeat === "new" ? "new " : "";
+  const labelOf = (name: string) => {
+    const i = m.intents[name];
+    return typeof i?.label === "string" ? i.label : i?.label ? localize(i.label, locale, m.defaultLocale) : name;
+  };
+  if (intents.length) {
+    const labels = intents.map((x) => labelOf(x.intent));
+    lines.push(`For each ${each}matching row, runs ${labels.join(", then ")} without asking.`);
+    if (intents.length > 1) lines.push("A row goes to the next step only when the one before it succeeded; one that fails resumes there on the next run.");
+    for (const l of labels) changes.push(`${l} for each ${each}row, unattended`);
+  }
+  if (notify) {
+    const ch = channelLabel(m, notify.notify);
+    if (intents.length) lines.push(`${a.when === "always" ? "Every time, even when there were none, sends" : "Then sends"} you the rows it handled by ${ch}.`);
+    else if (a.when === "always") lines.push(`Sends you ${a.repeat === "new" ? "the rows that are new since last time" : "the matching rows"} by ${ch} every time, even when there are none.`);
     else lines.push(`If ${a.repeat === "new" ? "any row is new since last time" : "any rows match"}, sends ${a.repeat === "new" ? "them" : "them all"} to you by ${ch}.`);
     changes.push(`Sends ${ch} to you only`);
-  } else {
-    const i = m.intents[a.then.intent];
-    const label = typeof i?.label === "string" ? i.label : i?.label ? localize(i.label, locale, m.defaultLocale) : a.then.intent;
-    lines.push(`For each ${a.repeat === "new" ? "new " : ""}matching row, runs ${label} without asking.`);
-    changes.push(`${label} for each ${a.repeat === "new" ? "new " : ""}row, unattended`);
   }
   if (a.repeat === "new") lines.push("A row is reported once, the first time it matches.");
-  lines.push(`At most ${MAX_REPORTED_ROWS} rows per run.`);
+  const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => m.intents[x.intent]?.batch ?? 1));
+  lines.push(`At most ${cap} ${cap === 1 ? "row" : "rows"} per run.`);
   return { title: localize(a.title, locale, m.defaultLocale), lines, reads: d.reads, changes };
 }
 
@@ -276,7 +314,22 @@ export type AutomationState = {
   lastStatus?: "sent" | "acted" | "quiet" | "broken" | "error";
   lastMessage?: string;
   lastCount?: number;
+  /** Workflow rows that stopped at a failed step: row key → index of the step to resume at. */
+  progress?: Record<string, number>;
+  /** Runs in a row that ended in "error"; reset by any run that does not. */
+  failures?: number;
 };
+
+/** Runs in a row that must fail before the owner is told. */
+export const ALERT_AFTER_FAILURES = 3;
+
+/**
+ * Something the owner should hear about, returned once per episode: when a
+ * rule turns broken, and when it has failed ALERT_AFTER_FAILURES runs in a
+ * row. The host delivers it to the owner however it likes (it is not the
+ * automation's own channel, which an intent-only rule does not have).
+ */
+export type AutomationAlert = { kind: "broken" | "failing"; automationId: string; title: string; message: string };
 
 /** One delivery, for the host's channel to render. Rows are the host's own, and go only to the owner. */
 export type AutomationMessage = {
@@ -316,7 +369,7 @@ export type RunAutomationOptions = {
   locale?: string;
 };
 
-export type RunOutcome = { ran: boolean; state: AutomationState; problems?: Problem[] };
+export type RunOutcome = { ran: boolean; state: AutomationState; problems?: Problem[]; alert?: AutomationAlert };
 
 const MAX_SEEN = 2000;
 
@@ -326,6 +379,27 @@ const MAX_SEEN = 2000;
  * fits is marked broken and does nothing. Returns the state to store.
  */
 export async function runAutomation(r: RunnableAutomation, opts: RunAutomationOptions): Promise<RunOutcome> {
+  const out = await runOnce(r, opts);
+  const before = r.state ?? {};
+  const s = out.state;
+  if (s.lastStatus === "broken") {
+    if (before.lastStatus !== "broken") out.alert = { kind: "broken", automationId: r.id, title: titleOf(r.automation, opts), message: s.lastMessage ?? "" };
+    return out;
+  }
+  if (!out.ran) return out;
+  s.failures = s.lastStatus === "error" ? (before.failures ?? 0) + 1 : undefined;
+  if (s.failures === ALERT_AFTER_FAILURES) out.alert = { kind: "failing", automationId: r.id, title: titleOf(r.automation, opts), message: s.lastMessage ?? "" };
+  return out;
+}
+
+function titleOf(a: unknown, opts: RunAutomationOptions): string {
+  const m = opts.manifest;
+  const t = (a as { title?: unknown } | null)?.title;
+  if (t && typeof t === "object") return localize(t as Record<string, string>, opts.locale ?? m.defaultLocale, m.defaultLocale) || "Automation";
+  return "Automation";
+}
+
+async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promise<RunOutcome> {
   const m = opts.manifest;
   const now = opts.now ?? new Date();
   const state: AutomationState = { ...r.state };
@@ -357,32 +431,58 @@ export async function runAutomation(r: RunnableAutomation, opts: RunAutomationOp
 
     if (!report.length && a.when === "rows") return done({ lastStatus: "quiet", lastCount: 0, lastMessage: undefined, seen: nextSeen });
 
-    if ("notify" in a.then) {
+    const steps = automationSteps(a);
+    const notify = steps.find(isNotify);
+    const intents = steps.filter((x): x is IntentStep => !isNotify(x));
+    const sendTo = async (rows: Row[]) => {
+      if (!notify) return;
       if (!opts.notify) throw new BisqueError("this host has no channel sender");
       const d = describeAutomation(a, m, { locale: opts.locale });
       const columns = a.columns.map((c) => ({ field: c.field, label: c.label ? localize(c.label, opts.locale ?? m.defaultLocale, m.defaultLocale) : columnLabel(v.columns[c.field], c.field), format: c.format }));
-      await opts.notify({ channel: a.then.notify, automationId: r.id, title: d.title, lines: d.lines, columns, rows: report, matched: result.total, more: fresh.length - report.length });
-      return done({ lastStatus: "sent", lastCount: report.length, lastMessage: undefined, seen: nextSeen });
+      await opts.notify({ channel: notify.notify, automationId: r.id, title: d.title, lines: d.lines, columns, rows, matched: result.total, more: fresh.length - rows.length });
+    };
+
+    if (!intents.length) {
+      await sendTo(report);
+      return done({ lastStatus: "sent", lastCount: report.length, lastMessage: undefined, seen: nextSeen, progress: undefined });
     }
 
     if (!opts.act) throw new BisqueError("this host cannot run intents from automations");
-    const intent = a.then.intent;
-    const cap = Math.min(m.intents[intent]?.batch ?? 1, MAX_REPORTED_ROWS);
+    // The smallest batch of any step bounds how many rows one run takes on.
+    const cap = Math.min(...intents.map((x) => m.intents[x.intent]?.batch ?? 1), MAX_REPORTED_ROWS);
     const batch = report.slice(0, cap);
+    const progress: Record<string, number> = { ...state.progress };
     const failed: string[] = [];
-    const acted: string[] = [];
+    const finished: Row[] = [];
     for (const row of batch) {
-      const res = await opts.act(intent, evalArgs(a.then.args, { row, today }));
-      if (res.ok) acted.push(keyOf(row));
-      else failed.push(res.message ?? "failed");
+      const k = keyOf(row);
+      let step = progress[k] ?? 0;
+      for (; step < intents.length; step++) {
+        const res = await opts.act(intents[step].intent, evalArgs(intents[step].args, { row, today }));
+        if (!res.ok) {
+          failed.push(res.message ?? "failed");
+          break;
+        }
+      }
+      if (step < intents.length) progress[k] = step;
+      else {
+        delete progress[k];
+        finished.push(row);
+      }
     }
-    // Only rows that were acted on count as seen: a failed row is tried again next run.
-    const seenAfter = a.repeat === "new" ? [...(state.seen ?? []), ...acted].slice(-MAX_SEEN) : state.seen;
+    // Only rows that went through every step count as seen: a failed row resumes at its failed step next run.
+    const finishedKeys = finished.map(keyOf);
+    const seenAfter = a.repeat === "new" ? [...(state.seen ?? []), ...finishedKeys].slice(-MAX_SEEN) : state.seen;
+    // Rows that left the query (closed by hand, say) need no resuming.
+    const live = new Set(result.rows.map(keyOf));
+    for (const k of Object.keys(progress)) if (!live.has(k)) delete progress[k];
+    if (notify && (finished.length || a.when === "always")) await sendTo(finished);
     return done({
-      lastStatus: failed.length ? "error" : "acted",
-      lastCount: acted.length,
+      lastStatus: failed.length ? "error" : notify && (finished.length || a.when === "always") ? "sent" : "acted",
+      lastCount: finished.length,
       lastMessage: failed.length ? `${failed.length} of ${batch.length} failed: ${failed[0]}`.slice(0, 500) : undefined,
       seen: seenAfter,
+      progress: Object.keys(progress).length ? progress : undefined,
     });
   } catch (e) {
     const problems = e instanceof BisqueError ? e.problems : [];
@@ -409,11 +509,13 @@ export const AUTOMATION_GUIDE = `## Automation format (propose_automation.automa
   "repeat": "new" | "all",         // new: report each row once, the first time it matches; all: every matching row every time
   "key": "<output column that identifies a row, e.g. id>",   // required for repeat "new"
   "columns": [{ "field": col, "label"?: {..}, "format"?: "number"|"money"|"percent"|"date"|"month"|"text" }],   // what the message shows, 1-8
-  "then": { "notify": "<channel>" } | { "intent": "<automatable intent>", "args": { "<arg>": <argExpr without input/param> } },
-  "manifest": { "reads": [resources the query touches], "acts": [the intent, if then.intent], "channels": [the channel, if then.notify] }
+  "then": <step> | [<step>, ...],  // one step, or a workflow of up to 4: intents run in order per row, then at most one notify, last
+      // <step>: { "notify": "<channel>" } | { "intent": "<automatable intent>", "args": { "<arg>": <argExpr without input/param> } }
+  "manifest": { "reads": [resources the query touches], "acts": [the intents the steps call, in order, no repeats], "channels": [the notify step's channel, if any] }
 }
 Notifications always go to the user who owns the automation; never ask for or write an address.
-"for more than N days" on a date field is ["<field>", "<", { "today": -N }]. Prefer repeat "new" with key "id" for alerts, so the user is told once per row.`;
+"for more than N days" on a date field is ["<field>", "<", { "today": -N }]. Prefer repeat "new" with key "id" for alerts, so the user is told once per row.
+"Do X, then email me" is a workflow: [{ "intent": "x", ... }, { "notify": "email" }]; the message lists the rows every intent step succeeded for.`;
 
 /** Equality of two automations as saved data (for "no change" checks). */
 export function sameAutomation(a: Automation, b: Automation): boolean {

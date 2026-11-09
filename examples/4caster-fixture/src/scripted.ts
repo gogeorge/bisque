@@ -8,6 +8,7 @@ import { expiringDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
  */
 export type BrainTurn =
   | { tool: "propose_spec"; input: { draft: unknown; note?: string } }
+  | { tool: "propose_automation"; input: { automation: unknown; note?: string } }
   | { tool: "ask"; input: { question: string; options: string[] } }
   | { tool: "explain_limit"; input: { message: string; capability: string; nearest?: string } }
   | { text: string };
@@ -63,25 +64,57 @@ const lotsThisMonth = (slot: string) => ({
   placement: { slot },
 });
 
+/** "Every Monday, send me lots expiring within 30 days", optionally noting each lot on its product first. */
+const expiringAlert = (withNote: boolean) => ({
+  kind: "automation",
+  title: { en: withNote ? "Note and report lots expiring within 30 days" : "Lots expiring within 30 days", ro: "Loturi care expiră în 30 de zile" },
+  schedule: { every: "week", on: "mon" },
+  data: {
+    scan: "stock_lots",
+    join: [{ on: "product_id", to: "products" }],
+    where: [["expiry_date", "<=", { today: 30 }]],
+    select: ["id", "product_id", "products.name", "qty_pieces", "expiry_date"],
+    orderBy: [["expiry_date", "asc"]],
+    limit: 200,
+  },
+  when: "rows",
+  repeat: "new",
+  key: "id",
+  columns: [{ field: "products.name" }, { field: "qty_pieces", format: "number" }, { field: "expiry_date", format: "date" }],
+  then: withNote
+    ? [
+        { intent: "note.add", args: { productId: { field: "product_id" }, body: { template: "Lot expiring {expiry_date}: {qty_pieces} pieces" }, kind: { literal: "general" } } },
+        { notify: "inbox" },
+      ]
+    : { notify: "inbox" },
+  manifest: { reads: ["stock_lots", "products"], acts: withNote ? ["note.add"] : [], channels: ["inbox"] },
+});
+
 export function demoBrain(messages: Msg[]): BrainTurn {
   const last = messages[messages.length - 1];
   const result = last?.content.find((b) => b.type === "tool_result");
   if (result?.is_error) return { text: "I could not fix that automatically. Could you describe what you want differently?" };
   const text = last?.content.map((b) => b.text ?? "").join("\n") ?? "";
-  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null };
+  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off" };
   const current = /Current draft \(revise this\):\n(.*)$/m.exec(text)?.[1];
   const prompt = (/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase();
   const slot = ctx.slot && ctx.slot !== "nav.primary" ? ctx.slot : "month.below-table";
 
-  if (/e-?mail|every (monday|week|day)|schedule|remind me/.test(prompt))
+  const scheduled = /e-?mail|every (monday|week|day)|schedule|remind me/.test(prompt);
+  // Like the model, only offer automations when the request says this host takes them.
+  if (scheduled && ctx.automations !== "on")
     return {
       tool: "explain_limit",
       input: {
-        message: "4caster does not let added features send email or run on a schedule; they work while you have them open.",
+        message: "Here, added features can't send email or run on a schedule; they work while you have them open.",
         capability: "scheduled email",
         nearest: "Lots expiring within 30 days, as a table below the month table",
       },
     };
+  if (scheduled && /expir|lots/.test(prompt))
+    return { tool: "propose_automation", input: { automation: expiringAlert(/note/.test(prompt)), note: "The demo delivers to its inbox, on the Automations page, instead of email." } };
+  if (scheduled)
+    return { tool: "ask", input: { question: "What should the automation look for? (This demo runs a scripted stand-in for the model.)", options: ["Email me expiring lots every Monday"] } };
   if (/hide|rename|reorder|colou?r|theme|sidebar order/.test(prompt))
     return {
       tool: "explain_limit",

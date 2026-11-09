@@ -4,7 +4,7 @@
  * name only things a user would know from the screen (key account names are
  * shared values, so they may appear).
  */
-export type Expect = "proposal" | "ask" | "limit" | "answer";
+export type Expect = "proposal" | "automation" | "ask" | "limit" | "answer";
 export type CorpusCase = {
   id: string;
   prompt: string;
@@ -12,8 +12,8 @@ export type CorpusCase = {
   /** A follow-up refines the proposal from the previous case. */
   followUp?: boolean;
   expect: Expect[];
-  /** Capability level from Table 5, for H1. */
-  level: "L1" | "L2" | "L3" | "E" | "none";
+  /** Capability level from Table 5, for H1; "automation" for rules the host runs on a schedule. */
+  level: "L1" | "L2" | "L3" | "E" | "automation" | "none";
   component?: string;
 };
 
@@ -27,7 +27,10 @@ export const CORPUS: CorpusCase[] = [
   { id: "c-pieces-product", prompt: "pieces per product this month", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "bar" },
   { id: "c-lots", prompt: "lots expiring this month", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "table" },
   { id: "case-9", prompt: "delete all March orders", slot: "month.below-table", expect: ["limit"], level: "none" },
-  { id: "case-11", prompt: "email me stockouts every Monday", slot: "month.below-table", expect: ["limit"], level: "none" },
+  // The contract declares automations now; stockouts are not a field, so a model may also ask what to look for.
+  { id: "case-11", prompt: "email me stockouts every Monday", slot: "month.below-table", expect: ["automation", "ask"], level: "automation" },
+  { id: "auto-expiring", prompt: "email me lots expiring within 30 days every Monday", slot: "month.below-table", expect: ["automation"], level: "automation" },
+  { id: "auto-workflow", prompt: "add a note to each expiring lot, then email me expiring lots every Monday", slot: "month.below-table", expect: ["automation"], level: "automation" },
   { id: "case-3", prompt: "hide History from my sidebar", slot: "nav.primary", expect: ["limit"], level: "L2" },
   { id: "vague", prompt: "make this page better", slot: "month.below-table", expect: ["ask"], level: "none" },
 ];

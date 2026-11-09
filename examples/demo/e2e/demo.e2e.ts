@@ -55,10 +55,37 @@ test("Flow B: one host confirm for a batch, native campaigns appear, undo remove
 });
 
 test("limits are explained, not attempted", async ({ page }) => {
-  await page.getByRole("button", { name: "✦ Add with AI" }).click();
-  await askComposer(page, "email me expiring lots every Monday");
-  await expect(page.locator(".bq-sheet")).toContainText("send email or run on a schedule");
+  await page.getByRole("button", { name: "✦ Add with AI" }).first().click();
+  await askComposer(page, "delete all orders from last month");
+  await expect(page.locator(".bq-sheet")).toContainText("cannot delete orders");
   await expect(page.locator(".bq-proposal")).toHaveCount(0);
+});
+
+test("an automation: propose, apply, run, and its message lands in the inbox", async ({ page }) => {
+  await page.getByRole("button", { name: "✦ Add with AI" }).first().click();
+  await askComposer(page, "add a note to each expiring lot, then email me expiring lots every Monday");
+  const card = page.locator("[data-bisque-automation-proposal]");
+  await expect(card).toContainText("Every Monday morning, checks: stock lots");
+  await expect(card).toContainText("Then sends you the rows it handled by the demo inbox");
+  await expect(card).toContainText(/Matches today: \d+/);
+  await card.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText(/^Automation saved: Note and report lots/)).toBeVisible();
+  await expect(page.locator(".bq-sheet")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Automations", exact: true }).click();
+  const saved = page.locator("[data-automation]");
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toContainText("Last run: never");
+  await saved.getByRole("button", { name: "Run now" }).click();
+  await expect(saved).toContainText(/Last run: .* · sent \(\d+\)/);
+  const message = page.locator(".inbox-item").first();
+  await expect(message.getByRole("columnheader", { name: "expiry date" })).toBeVisible();
+  await expect(message.locator("tbody tr").first()).toBeVisible();
+
+  // Every lot is now reported, so a second run has nothing new to send.
+  await saved.getByRole("button", { name: "Run now" }).click();
+  await expect(saved).toContainText("· quiet (0)");
+  await expect(page.locator(".inbox-item")).toHaveCount(1);
 });
 
 test("the inspector shows the traffic of a proposal and its custody check", async ({ page }) => {

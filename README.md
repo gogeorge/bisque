@@ -22,7 +22,8 @@ To try it:
 - **Flow B.** In the sidebar, open **+ Add a page**, then ask *"Draft a 10% campaign for every product with lots expiring in 30 days"*.
   - Apply it, then open **Expiring → drafts** and run **Create drafts**.
   - One host-rendered confirm lists every draft. The new campaigns appear on the native Campaigns page, and **Undo** removes them.
-- **Limits.** *"email me expiring lots every Monday"* is explained and offers the nearest alternative, because the demo contract declares no automations (see [Automations](#automations)).
+- **Automations.** Ask *"email me expiring lots every Monday"* (or *"add a note to each expiring lot, then email me…"* for a two-step workflow) and apply it. Then, on **Automations**, press **Run now** to play the host's scheduler: the message lands in the demo's inbox, and a second run has nothing new to send. See [Automations](#automations).
+- **Limits.** *"delete all orders from last month"* is explained instead of attempted.
 
 ## Using it from another repository
 
@@ -35,10 +36,12 @@ npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in o
 
 `publishConfig` points each package's exports at `dist/` and `pnpm pack`
 rewrites `workspace:*` to real versions, so the tarballs install with plain
-npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.1.0.tgz"`). Add
+npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.2.0.tgz"`). Add
 `overrides` for the `@bisque/*` names so npm never asks a registry for that
 scope. Canon does exactly this; see `docs/bisque-integration.md` in that
 repository for the whole account.
+
+All packages share one version. Bump it before a host re-vendors, since npm keeps an installed tarball whose version hasn't changed; see [CHANGELOG.md](CHANGELOG.md).
 
 The website runs with `npx -y pnpm@10.34.9 site`, on http://localhost:5180. Its accounts, apps and keys are simulated and stay in the browser's localStorage. To connect a real service, replace `apps/site/src/account.ts`.
 
@@ -109,7 +112,7 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `apps/site` | the website for teams adding Bisque: homepage, simulated sign-up and login, dashboard, documentation |
 | `scripts` | the package build and the tarball smoke test |
 
-The real 4caster integration belongs on a branch of the 4caster repository (C.4). Canon (`../curia`) is integrated on its `bisque-integration` branch: its plugin sandbox, marketplace and conductor were replaced by Bisque views, a template gallery and theme proposals.
+The real 4caster integration belongs on a branch of the 4caster repository (C.4). Canon (`../curia`) vendors main's tarballs on its `bisque-automations` branch (built on `bisque-integration`): its plugin sandbox, marketplace and conductor were replaced by Bisque views, a template gallery, theme proposals and automations delivered by email from its daily cron.
 
 ## CLI
 
@@ -173,7 +176,8 @@ defineBisque({
 });
 ```
 
-- **What an automation is.** Data, like a spec: a `schedule` (`day`, `weekday`, `week` on a day, `month` on a date, `hour`; an `at` hour only when `cadence` is `"hour"`), a query, `when` (`rows`, or `always` for a digest), `repeat` (`new` reports each row once by its `key`; `all` every time), the `columns` a message shows, and one action: `notify` on a declared channel, or an `intent` marked `automate`.
+- **What an automation is.** Data, like a spec: a `schedule` (`day`, `weekday`, `week` on a day, `month` on a date, `hour`; an `at` hour only when `cadence` is `"hour"`), a query, `when` (`rows`, or `always` for a digest), `repeat` (`new` reports each row once by its `key`; `all` every time), the `columns` a message shows, and `then`: one action (`notify` on a declared channel, or an `intent` marked `automate`) or a workflow.
+- **Workflows.** `then` can be a list of up to four steps: intents run in order for each row, then at most one `notify`, last, which reports the rows every step succeeded for (*"add each overdue invoice to my tasks, flag it, then email me the list"*). A row moves on only when the step before it succeeded. One that fails stays in `state.progress` and resumes at the failed step on the next run, so earlier steps are not repeated, and it counts as reported only once every step has run.
 - **Proposing.** The conductor has a propose-only tool for this, `propose_automation`, and sends the automation format only to hosts that declare automations. The composer turns it on per request (`automations: true`) when the host passes `onAutomationApply` and the role may automate. The card text comes from `describeAutomation`, and the preview shows what matches today, on the user's data, in the browser.
 - **Saving and running.** On Apply the provider calls `onAutomationApply(automation, { replaces })`; the host stores it for the user. The host's scheduler calls `runAutomation` from `@bisque/spec` for each one, as its owner: it re-validates against today's contract and role (a rule that no longer fits is marked `broken`), decides whether it is due (`isDue`, catching up once after a missed tick), loads only the touched resources through the host's loader, runs the query, and calls the host's `notify` or `act`. It returns the state to store: last run, status, and the keys already reported.
 - **Custody and safety.** Rows never reach the model. A channel always delivers to the automation's owner; the model can name a channel but never an address. An intent can run unattended only with `automate: true`, and `defineBisque` refuses that for `confirm`, `destructive` and `money` intents. One run reports or acts on at most 50 rows, and an intent action at most the intent's `batch`.

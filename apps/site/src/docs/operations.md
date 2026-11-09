@@ -51,6 +51,29 @@ npx {{cli}}-conductor
 
 `GET /health` answers with `{ ok: true, model }`.
 
+## Inside a Next.js app
+
+The conductor can also run in your own deployment, as route handlers. The wire protocol is the same, so the custody boundary doesn't move:
+
+```ts
+// app/api/bisque/[...path]/route.ts
+import { conductorRoute } from "{{scope}}/next/conductor";
+import { staticRegistry } from "{{scope}}/conductor";
+
+export const { GET, POST, OPTIONS } = conductorRoute(async () => ({
+  basePath: "/api/bisque",
+  registry: staticRegistry([{ app, secretKey, allowedOrigins }], [{ manifest, review }], { requireSignature: true }),
+  model,
+  proposals: databaseProposalStore,
+  admit: (claims) => planAllows(claims.tenant), // a message refuses the turn
+}));
+```
+
+- **Options are built on the first request**, so `next build` never needs provider keys.
+- **`staticRegistry`** serves the contract you ship with the app. With `requireSignature`, it serves it only when the review sheet is signed for that exact contract.
+- **`admit`** runs before every model call, for your plan checks and daily caps.
+- **On serverless hosts**, pass a `ProposalStore` over your database (`get`, `put`, `delete`) and a `Limiter` over a shared store. Instances share nothing else.
+
 ## Several instances
 
 Open proposals only serve the one repair turn after a preview, so losing one costs that turn and nothing else. To share them, point `{{env}}PROPOSALS_DIR` at a shared volume, or implement `ProposalStore`.

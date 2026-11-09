@@ -26,7 +26,7 @@ export function summarize(run: SavedRun): string[] {
   const r = run.results;
   const lines = [`run ${run.at} · provider ${run.provider} · ${r.length} cases`];
   const fit = r.filter((x) => x.level === "L1" || x.level === "L2").length;
-  lines.push(`H1  satisfiable at L1+L2: ${pct(fit, r.length)}   expected outcome: ${pct(r.filter((x) => x.expected).length, r.length)}   host-valid proposals: ${pct(r.filter((x) => x.hostValid).length, r.filter((x) => x.outcome === "proposal").length)}`);
+  lines.push(`H1  satisfiable at L1+L2: ${pct(fit, r.length)}   expected outcome: ${pct(r.filter((x) => x.expected).length, r.length)}   host-valid proposals: ${pct(r.filter((x) => x.hostValid).length, r.filter((x) => x.outcome === "proposal" || x.outcome === "automation").length)}`);
   lines.push(`H3  record canaries in Bisque-bound traffic: ${run.h3.recordHits.length} (across ${run.h3.requests} requests)   shared values seen: ${run.h3.sharedSeen}`);
   for (const h of run.h3.recordHits.slice(0, 5)) lines.push(`    ✗ ${h.canary} in ${h.channel}`);
   const lat = r.map((x) => x.latencyMs);

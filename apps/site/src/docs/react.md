@@ -28,6 +28,8 @@
 | `palette` | No | Chart colors |
 | `today` | No | Today's date for relative filters. Defaults to the real date |
 | `page` | No | The page path sent with prompts. Defaults to `location.pathname` |
+| `onThemeApply`, `onThemePreview` | No | Turn on theme proposals. See [Themes and templates](/docs/themes) |
+| `onAutomationApply` | No | Turns on automation proposals, for contracts that declare `automations`. See [Automations](/docs/automations) |
 
 Saved views keep working if the conductor is down, because only creating them depends on it.
 
@@ -59,6 +61,25 @@ const executor = memoryExecutor(() => store, derived, { subscribe });
 - **`() => store`** returns your working set, keyed by resource name.
 - **`derived`** binds each derived resource to your app's own calculation.
 - **`subscribe`** tells {{name}} when data changes, so open views re-run their queries.
+
+If your data lives on your server instead, use `remoteExecutor`. The browser sends the query, and your route runs it with `serveQuery`, using the role from your own session:
+
+```ts
+// browser
+import { remoteExecutor } from "{{scope}}/react";
+
+const executor = remoteExecutor({
+  query: (req) => fetch("/api/views/query", { method: "POST", body: JSON.stringify(req) }).then((r) => r.json()),
+  distinct: (resource, field) => fetch(`/api/views/distinct?resource=${resource}&field=${field}`).then((r) => r.json()),
+});
+
+// server
+import { serveQuery } from "{{scope}}/ir";
+
+const result = await serveQuery(await req.json(), { manifest, role: session.role, load: (resource) => rowsFor(session, resource) });
+```
+
+`serveQuery` validates the query against the contract and the role, then loads only the resources it touches. Results are cached per query until you call `executor.invalidate()`, for example after a write. The rows go only to your page, never to the conductor.
 
 ## Artifact stores
 

@@ -13,7 +13,7 @@ import { defineBisque, derived, ref, z } from "@bisque/contract";
  */
 export const contract = defineBisque({
   app: "4caster",
-  version: "1.3.0",
+  version: "1.4.0",
   locales: ["en", "ro"],
   defaultLocale: "en",
   glossary: {
@@ -90,6 +90,8 @@ export const contract = defineBisque({
       label: "Add note",
       args: z.object({ productId: z.string(), body: z.string().max(500), kind: z.enum(["general", "supplier_delay"]) }),
       policy: "toast-undo",
+      batch: 20,
+      automate: true,
     },
     "campaign.draft": {
       describe: "Create a campaign in status planned. Empty keyAccountIds means all key accounts.",
@@ -116,6 +118,12 @@ export const contract = defineBisque({
       money: true,
       fields: { price: { format: "money" }, validFrom: { label: "valid from", format: "date" } },
     },
+  },
+  automations: {
+    cadence: "day",
+    timeZone: "Europe/Bucharest",
+    maxPerUser: 10,
+    channels: { inbox: { label: "the demo inbox", describe: "the demo's in-app inbox, standing in for email" } },
   },
   navigation: {
     "open.product": { describe: "Open the product's detail panel", args: z.object({ productId: z.string() }) },

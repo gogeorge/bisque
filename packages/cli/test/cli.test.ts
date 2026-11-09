@@ -149,7 +149,7 @@ describe("review, check, push (S2b, S10)", () => {
     const app = createConductorApp({ registry: memoryRegistry([{ app: "4caster", secretKey: "sk_test", allowedOrigins: [] }]), model: new ScriptedProvider(() => []), usage: memoryUsage() });
     const sent: string[] = [];
     const r = await push(root, { url: "http://conductor.test", secret: "sk_test", fetch: (async (u: string, init: RequestInit) => { sent.push(String(init.body)); return app.request(u, init); }) as never });
-    expect(r.out.join("\n")).toContain("✓ Pushed 4caster@1.3.0 (signed by dev@4caster)");
+    expect(r.out.join("\n")).toContain("✓ Pushed 4caster@1.4.0 (signed by dev@4caster)");
     expect(r.code).toBe(0);
     // Names and schemas only: no fixture row reached the wire.
     expect(sent[0]).not.toMatch(/Clearance|value_ron":\s*\d/);
@@ -183,7 +183,7 @@ export const fixtures = { derived: f.derived.map((d) => ({ ...d, expected: () =>
     await review(root, { sign: "dev@4caster" });
     expect((await check(root, { writeLock: true })).code).toBe(0);
 
-    const art = (id: string, draft: unknown) => ({ id, rev: 1, tenant: "stv", owner: "ana", ownerName: "ana@", visibility: "workspace", status: "live", draft, contractVersion: "1.3.0", format: 1, createdAt: "", updatedAt: "", updatedBy: "ana" });
+    const art = (id: string, draft: unknown) => ({ id, rev: 1, tenant: "stv", owner: "ana", ownerName: "ana@", visibility: "workspace", status: "live", draft, contractVersion: "1.4.0", format: 1, createdAt: "", updatedAt: "", updatedBy: "ana" });
     const byBrand = {
       kind: "spec",
       body: { component: "table", title: { en: "Sales by brand" }, data: { scan: "products", select: ["brand"], limit: 50 }, encode: { columns: [{ field: "brand" }] } },
@@ -212,7 +212,7 @@ export const fixtures = f;
 `);
     const c = await check(root, { artifacts: "artifacts.json" });
     const text = c.out.join("\n");
-    expect(text).toContain("contract 1.3.0 -> 2.0.0");
+    expect(text).toContain("contract 1.4.0 -> 2.0.0");
     expect(text).toContain("stock_lots.qty_pieces renamed to quantity (renamedFrom hint found)");
     expect(text).toContain("- products.brand removed");
     expect(text).toContain("artifacts 3 checked, 1 auto-migrated (renamedFrom), 1 will break");

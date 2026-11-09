@@ -1,6 +1,6 @@
 {
   "name": "@bisque/ir",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Query IR, validator and in-memory executor",
   "type": "module",

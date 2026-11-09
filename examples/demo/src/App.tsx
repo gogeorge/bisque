@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
-import { actions, allRecords, artifactStore, ARTIFACTS_KEY, bisqueIntents, conductor, executor, MONTHS, readUser, signInAs, useHost, USERS } from "./host";
+import { describeAutomation } from "@bisque/spec";
+import { actions, allRecords, artifactStore, ARTIFACTS_KEY, AUTOMATIONS_KEY, bisqueIntents, clearInbox, conductor, deleteAutomation, executor, INBOX_KEY, MONTHS, readUser, runAutomationNow, saveAutomation, signInAs, useAutomations, useHost, USERS } from "./host";
 import { Inspector } from "./inspector/Inspector";
 
-type Route = { page: "month" } | { page: "campaigns" } | { page: "bisque"; id: string };
+type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "bisque"; id: string };
 
 const ron = (n: number) => n.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
 const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
@@ -39,6 +40,7 @@ export function App() {
       today={DEMO_TODAY}
       page={route.page === "month" ? "/" : route.page === "campaigns" ? "/campaigns" : "/x"}
       theme={{ accent: "#2f7d4f", surface: "#ffffff", ink: "#1d2420", radius: "8px", font: "sans" }}
+      onAutomationApply={(automation, { replaces }) => saveAutomation(identity, automation, replaces)}
       palette={["#2f7d4f", "#d08a2e", "#3d6fb6", "#b5476b", "#7b5cc4", "#8a8f2a", "#2d97a6", "#9c5a3c"]}
     >
       <div className="app">
@@ -47,6 +49,7 @@ export function App() {
           <nav aria-label="Main">
             <button type="button" className={route.page === "month" ? "active" : ""} onClick={() => setRoute({ page: "month" })}>Month</button>
             <button type="button" className={route.page === "campaigns" ? "active" : ""} onClick={() => setRoute({ page: "campaigns" })}>Campaigns</button>
+            <button type="button" className={route.page === "automations" ? "active" : ""} onClick={() => setRoute({ page: "automations" })}>Automations</button>
             <div className="nav-sep">Added</div>
             <BisqueNav
               slot="nav.primary"
@@ -72,13 +75,14 @@ export function App() {
               </select>
             </label>
             <div className="muted">Model: {__MODEL_LABEL__}</div>
-            <button type="button" className="link" onClick={() => { localStorage.removeItem(ARTIFACTS_KEY); location.reload(); }}>Reset added views</button>
+            <button type="button" className="link" onClick={() => { for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY]) localStorage.removeItem(k); location.reload(); }}>Reset added views</button>
             <a className="link" href="/playground.html">Open the playground →</a>
           </div>
         </aside>
         <main>
           {route.page === "month" && <MonthView month={month} setMonth={setMonth} openProduct={setProductId} />}
           {route.page === "campaigns" && <Campaigns />}
+          {route.page === "automations" && <Automations user={identity} />}
           {route.page === "bisque" && <BisquePage slot="nav.primary" id={route.id} context={{ month }} />}
         </main>
         {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
@@ -213,5 +217,64 @@ function Campaigns() {
         <BisqueSlot id="campaigns.side" />
       </div>
     </>
+  );
+}
+
+/**
+ * What 4caster's own settings page for automations would be: the user's
+ * saved rules, run by the host, and where their messages land. Run now plays
+ * the scheduler's part, on the demo's data as of its fixed today.
+ */
+function Automations({ user }: { user: typeof USERS[string] }) {
+  const { manifest, locale, openComposer } = useBisque();
+  const { automations, inbox } = useAutomations();
+  const mine = automations.filter((a) => a.owner === user.user);
+  const myInbox = inbox.filter((m) => m.to === user.user);
+  const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <section className="automations">
+      <header className="page-head">
+        <h1>Automations</h1>
+        <button type="button" className="btn primary" onClick={() => openComposer({ context: {}, prompt: "Email me expiring lots every Monday" })}>✦ New automation</button>
+      </header>
+      {mine.length === 0 && <p className="muted">None yet. Ask the composer for one, such as “email me expiring lots every Monday”.</p>}
+      {mine.map((a) => {
+        const d = describeAutomation(a.automation, manifest, { locale });
+        return (
+          <article key={a.id} className="card automation" data-automation={a.id}>
+            <h3>{d.title}</h3>
+            {d.lines.map((l, i) => <p key={i} className="muted">{l}</p>)}
+            <p className="muted">
+              Last run: {a.state.lastRunAt ? `${new Date(a.state.lastRunAt).toLocaleString(locale)} · ${a.state.lastStatus}${a.state.lastCount !== undefined ? ` (${a.state.lastCount})` : ""}` : "never"}
+              {a.state.lastMessage && ` · ${a.state.lastMessage}`}
+            </p>
+            <div className="automation-actions">
+              <button type="button" className="btn" disabled={busy === a.id} onClick={async () => { setBusy(a.id); try { await runAutomationNow(a.id, user); } finally { setBusy(null); } }}>Run now</button>
+              <button type="button" className="btn" onClick={() => openComposer({ context: {}, automation: { id: a.id, automation: a.automation } })}>Revise</button>
+              <button type="button" className="btn" onClick={() => deleteAutomation(a.id)}>Delete</button>
+            </div>
+          </article>
+        );
+      })}
+      <h2>Inbox</h2>
+      <p className="muted">Stands in for email: what the automations sent you.</p>
+      {myInbox.length === 0 && <p className="muted">Empty.</p>}
+      {myInbox.map((m) => (
+        <article key={m.id} className="card inbox-item" aria-label={m.message?.title ?? m.alert?.title}>
+          {m.message && (
+            <>
+              <h3>{m.message.title}</h3>
+              <p className="muted">{m.message.rows.length} {m.message.rows.length === 1 ? "row" : "rows"}{m.message.more ? `, ${m.message.more} more next time` : ""} · {new Date(m.at).toLocaleString(locale)}</p>
+              <table className="grid">
+                <thead><tr>{m.message.columns.map((c) => <th key={c.field}>{c.label}</th>)}</tr></thead>
+                <tbody>{m.message.rows.map((r, i) => <tr key={i}>{m.message?.columns.map((c) => <td key={c.field}>{String(r[c.field] ?? "")}</td>)}</tr>)}</tbody>
+              </table>
+            </>
+          )}
+          {m.alert && <><h3>{m.alert.kind === "broken" ? "An automation stopped" : "An automation keeps failing"}: {m.alert.title}</h3><p className="muted">{m.alert.message}</p></>}
+        </article>
+      ))}
+      {myInbox.length > 0 && <button type="button" className="link" onClick={clearInbox}>Clear inbox</button>}
+    </section>
   );
 }

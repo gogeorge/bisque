@@ -16,7 +16,8 @@ describe("H3 custody on the 4caster corpus", async () => {
     expect(run.results).toHaveLength(CORPUS.length);
     const wrong = run.results.filter((r) => !r.expected).map((r) => `${r.id}: ${r.outcome} ${r.component ?? ""}`);
     expect(wrong).toEqual([]);
-    expect(run.results.filter((r) => r.outcome === "proposal").every((r) => r.hostValid)).toBe(true);
+    expect(run.results.filter((r) => r.outcome === "proposal" || r.outcome === "automation").every((r) => r.hostValid)).toBe(true);
+    expect(run.results.filter((r) => r.outcome === "automation").map((r) => r.id)).toEqual(expect.arrayContaining(["auto-expiring", "auto-workflow"]));
   });
 
   it("H3 = 0: no record canary reaches the conductor or the model", () => {

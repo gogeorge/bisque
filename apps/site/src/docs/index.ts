@@ -1,5 +1,6 @@
 import { Marked } from "marked";
 import { ENV, PRODUCT } from "@bisque/core";
+import automations from "./automations.md?raw";
 import contract from "./contract.md?raw";
 import operations from "./operations.md?raw";
 import overview from "./overview.md?raw";
@@ -7,6 +8,7 @@ import quickstart from "./quickstart.md?raw";
 import react from "./react.md?raw";
 import review from "./review.md?raw";
 import security from "./security.md?raw";
+import themes from "./themes.md?raw";
 import tokens from "./tokens.md?raw";
 
 /** Every use of the product's names goes through these, so a rename stays mechanical (D5). */
@@ -70,7 +72,7 @@ export function renderDoc(slug: string, source: string): DocPage {
 
 const SOURCES: { title: string; pages: [string, string][] }[] = [
   { title: "Start", pages: [["", overview], ["quickstart", quickstart]] },
-  { title: "Build", pages: [["contract", contract], ["tokens", tokens], ["react", react], ["review", review]] },
+  { title: "Build", pages: [["contract", contract], ["tokens", tokens], ["react", react], ["automations", automations], ["themes", themes], ["review", review]] },
   { title: "Run", pages: [["security", security], ["operations", operations]] },
 ];
 
