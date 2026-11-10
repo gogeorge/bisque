@@ -1,3 +1,4 @@
+import { useAccount } from "../account";
 import { lazy, Suspense } from "react";
 import { PRODUCT } from "@bisque/core";
 import { Link } from "../router";
@@ -61,8 +62,16 @@ INTENTS            price.set  confirm  ok
 Sign:  ${PRODUCT.cli} review --sign "you@fernhill"
        (blocks ${PRODUCT.cli} push until signed)`;
 
+const DASH_FEATURES = [
+  { title: "Permissions per role", body: "What each of your users' roles may read and do, and who may share views or change the theme. Written as the contract's roles." },
+  { title: "Features you switch on", body: "Actions, themes and automations, with their channels, schedules and which actions may run unattended." },
+  { title: "Limits and models", body: "Requests a minute, tokens a day, and the model providers to try in order. Written to your environment and conductor route." },
+  { title: "A team with roles", body: "Owners, admins, developers and viewers. Only some can see secret keys, and only a person can sign a review." },
+];
+
 export function Home() {
   usePageTitle();
+  const account = useAccount();
   return (
     <>
       <section className="hero wrap">
@@ -131,6 +140,22 @@ export function Home() {
       </section>
 
       <section className="wrap section">
+        <h2>Every setting is code you can read</h2>
+        <p className="section-lede">
+          The dashboard keeps your apps, keys and team. Each switch shows the line of config it writes, so nothing lives only in a console.{" "}
+          <Link to="/docs/dashboard">How the dashboard works</Link>
+        </p>
+        <ul className="feature-grid">
+          {DASH_FEATURES.map((f) => (
+            <li key={f.title}>
+              <h3>{f.title}</h3>
+              <p>{f.body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="wrap section">
         <h2>What holds, every time</h2>
         <p className="section-lede">
           Each of these has tests in the codebase. <Link to="/docs/security">See where they're enforced.</Link>
@@ -166,9 +191,15 @@ export function Home() {
           <Link to="/playground" className="btn">
             Write a contract in the playground
           </Link>
-          <Link to="/signup" className="btn btn-quiet">
-            Create an account
-          </Link>
+          {account ? (
+            <Link to="/dashboard" className="btn btn-quiet">
+              Open your dashboard
+            </Link>
+          ) : (
+            <Link to="/signup" className="btn btn-quiet">
+              Create an account
+            </Link>
+          )}
         </div>
       </section>
     </>

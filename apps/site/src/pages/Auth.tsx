@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { currentAccount, logIn, safeNext, signUp } from "../account";
+import { currentAccount, logIn, passwordStrength, safeNext, signUp } from "../account";
 import { Link, navigate, useLocation } from "../router";
 import { usePageTitle } from "../usePageTitle";
 
@@ -54,7 +54,9 @@ export function SignUp() {
   useRedirectIfSignedIn(next);
   const [form, setForm] = useState({ name: "", email: "", company: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [showPassword, setShowPassword] = useState(false);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const strength = passwordStrength(form.password);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -77,13 +79,29 @@ export function SignUp() {
         <Field
           label="Password"
           name="password"
-          type="password"
+          type={showPassword ? "text" : "password"}
           autoComplete="new-password"
           value={form.password}
           onChange={set("password")}
           error={errors.password}
           hint={PASSWORD_NOTE}
         />
+        <div className="pw-extra">
+          <label className="cf-check">
+            <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+            Show password
+          </label>
+          {form.password && (
+            <p className="pw-meter" data-score={strength.score} aria-live="polite">
+              <span className="pw-bar" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+              {strength.label}
+            </p>
+          )}
+        </div>
         <button type="submit" className="btn btn-wide">
           Create account
         </button>

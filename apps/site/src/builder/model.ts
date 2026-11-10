@@ -85,6 +85,76 @@ export type ContractModel = {
   glossary: GlossaryModel[];
 };
 
+/** An end-user role in the host app, and what it may do (the contract's `roles`). */
+export type RoleModel = { name: string; reads: "*" | string[]; intents: "*" | string[]; workspace: boolean };
+
+/** Ways an app can reach a user from an automation. Always the automation's owner. */
+export const CHANNELS = [
+  { value: "email", label: "email", describe: "an email to the member's own sign-in address" },
+  { value: "inbox", label: "in-app inbox", describe: "a message in the app's own inbox" },
+  { value: "push", label: "push notification", describe: "a push notification on the member's own devices" },
+] as const;
+
+export type AutomationsModel = {
+  cadence: "day" | "hour";
+  channels: string[];
+  /** Roles that may create automations, or every role. */
+  roles: "*" | string[];
+  maxPerUser: number;
+  timeZone: string;
+  /** Intents an automation may run with nobody clicking. */
+  intents: string[];
+};
+
+/** What an app's dashboard settings add to the contract the form describes. */
+export type Extras = {
+  /** Off: the contract declares no intents, so views can only read. */
+  actions?: boolean;
+  /** Off: no theme tokens, so views keep the app's own look. */
+  themes?: boolean;
+  roles?: RoleModel[];
+  automations?: AutomationsModel | null;
+};
+
+const THEME = { accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] } as const;
+const THEME_CODE = '{ accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] }';
+
+/** Whether an intent can run unattended at all: `defineBisque` refuses `automate` on the rest. */
+export const automatable = (it: IntentModel) => it.policy !== "confirm" && !it.money && !it.destructive;
+
+function rolesInput(m: ContractModel, x: Extras) {
+  if (!x.roles?.length) return undefined;
+  const resources = new Set(m.resources.map((r) => r.name));
+  const intents = new Set(x.actions === false ? [] : m.intents.map((i) => i.name));
+  return Object.fromEntries(
+    x.roles.map((r) => [
+      r.name,
+      {
+        reads: r.reads === "*" ? ("*" as const) : r.reads.filter((n) => resources.has(n)),
+        intents: r.intents === "*" ? ("*" as const) : r.intents.filter((n) => intents.has(n)),
+        workspace: r.workspace,
+      },
+    ]),
+  );
+}
+
+function automationsInput(x: Extras) {
+  const a = x.automations;
+  if (!a) return undefined;
+  return {
+    cadence: a.cadence,
+    channels: Object.fromEntries(
+      a.channels.flatMap((c) => {
+        const ch = CHANNELS.find((x) => x.value === c);
+        return ch ? [[c, { label: ch.label, describe: ch.describe }]] : [];
+      }),
+    ),
+    ...(a.roles === "*" ? {} : { roles: a.roles }),
+    maxPerUser: a.maxPerUser,
+    timeZone: a.timeZone,
+  };
+}
+
 let seq = 0;
 export const newKey = () => `k${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -326,7 +396,7 @@ function argSchema(a: ArgModel): z.ZodType {
 export type Built = { ok: true; contract: Contract } | { ok: false; message: string };
 
 /** The real `defineBisque`, on what the form holds. Its own checks run too, so a form that passes here is a contract the CLI would accept. */
-export function buildContract(m: ContractModel): Built {
+export function buildContract(m: ContractModel, x: Extras = {}): Built {
   const issues = checkModel(m);
   const first = Object.values(issues)[0];
   if (first) return { ok: false, message: first };
@@ -353,7 +423,7 @@ export function buildContract(m: ContractModel): Built {
         }),
       ),
       intents: Object.fromEntries(
-        m.intents.map((it) => [
+        (x.actions === false ? [] : m.intents).map((it) => [
           it.name,
           {
             ...(it.label.trim() ? { label: it.label.trim() } : {}),
@@ -362,6 +432,7 @@ export function buildContract(m: ContractModel): Built {
             ...(it.money ? { money: true } : {}),
             ...(it.destructive ? { destructive: true } : {}),
             ...(it.batch > 1 ? { batch: it.batch } : {}),
+            ...(x.automations?.intents.includes(it.name) && automatable(it) ? { automate: true } : {}),
             args: z.object(Object.fromEntries(it.args.map((a) => [a.name, argSchema(a)]))),
           },
         ]),
@@ -380,7 +451,9 @@ export function buildContract(m: ContractModel): Built {
           },
         ]),
       ),
-      theme: { accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] },
+      theme: x.themes === false ? {} : { ...THEME, font: [...THEME.font] },
+      ...(rolesInput(m, x) ? { roles: rolesInput(m, x) } : {}),
+      ...(automationsInput(x) ? { automations: automationsInput(x) } : {}),
     });
     return { ok: true, contract };
   } catch (e) {
@@ -419,7 +492,7 @@ function argCode(a: ArgModel): string {
   }[a.type];
 }
 
-export function contractCode(m: ContractModel): string {
+export function contractCode(m: ContractModel, x: Extras = {}): string {
   const L: string[] = [`import { defineBisque, ref, z } from "${PRODUCT.scope}/next";`, "", "export default defineBisque({", `  app: ${q(m.app)},`, `  version: ${q(m.version)},`];
   if (m.glossary.length) {
     L.push("  glossary: {");
@@ -439,9 +512,10 @@ export function contractCode(m: ContractModel): string {
     L.push(`      cap: ${r.cap},`, "    },");
   }
   L.push("  },");
-  if (m.intents.length) {
+  const intents = x.actions === false ? [] : m.intents;
+  if (intents.length) {
     L.push("  intents: {");
-    for (const it of m.intents) {
+    for (const it of intents) {
       L.push(`    ${q(it.name)}: {`);
       if (it.label.trim()) L.push(`      label: ${q(it.label.trim())},`);
       if (it.describe.trim()) L.push(`      describe: ${q(it.describe.trim())},`);
@@ -449,6 +523,7 @@ export function contractCode(m: ContractModel): string {
       if (it.money) L.push("      money: true,");
       if (it.destructive) L.push("      destructive: true,");
       if (it.batch > 1) L.push(`      batch: ${it.batch},`);
+      if (x.automations?.intents.includes(it.name) && automatable(it)) L.push("      automate: true,");
       L.push(`      args: z.object({ ${it.args.map((a) => `${key(a.name)}: ${argCode(a)}`).join(", ")} }),`, "    },");
     }
     L.push("  },");
@@ -466,6 +541,31 @@ export function contractCode(m: ContractModel): string {
       `    ${q(s.name)}: { accepts: ["spec"], size: ${q(s.size)},${s.label.trim() ? ` label: ${q(s.label.trim())},` : ""}${ctx.length ? ` context: [${ctx.map(q).join(", ")}],` : ""} },`,
     );
   }
-  L.push("  },", '  theme: { accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] },', "});");
+  L.push("  },", `  theme: ${x.themes === false ? "{}" : THEME_CODE},`);
+  L.push(...extrasCode(m, x));
+  L.push("});");
   return L.join("\n");
+}
+
+/** The `roles` and `automations` blocks the dashboard's settings add, as lines of the config file. */
+export function extrasCode(m: ContractModel, x: Extras): string[] {
+  const L: string[] = [];
+  const roles = rolesInput(m, x);
+  if (roles) {
+    L.push("  roles: {");
+    for (const [name, r] of Object.entries(roles))
+      L.push(
+        `    ${key(name)}: { reads: ${r.reads === "*" ? '"*"' : `[${r.reads.map(q).join(", ")}]`}, intents: ${r.intents === "*" ? '"*"' : `[${r.intents.map(q).join(", ")}]`}, workspace: ${r.workspace} },`,
+      );
+    L.push("  },");
+  }
+  const auto = automationsInput(x);
+  if (auto) {
+    L.push("  automations: {", `    cadence: ${q(auto.cadence)},`, "    channels: {");
+    for (const [name, ch] of Object.entries(auto.channels)) L.push(`      ${key(name)}: { label: ${q(ch.label)}, describe: ${q(ch.describe)} },`);
+    L.push("    },");
+    if (auto.roles) L.push(`    roles: [${auto.roles.map(q).join(", ")}],`);
+    L.push(`    maxPerUser: ${auto.maxPerUser},`, `    timeZone: ${q(auto.timeZone)},`, "  },");
+  }
+  return L;
 }

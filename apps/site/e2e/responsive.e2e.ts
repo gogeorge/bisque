@@ -20,7 +20,7 @@ test("on a phone the dashboard fits and the docs menu opens", async ({ page }) =
   await page.getByLabel("Your name").fill("Sam");
   await page.getByLabel("Work email").fill("sam@example.com");
   await page.getByLabel("Company or project").fill("Fernhill");
-  await page.getByLabel("Password").fill("not-a-real-password");
+  await page.getByLabel("Password", { exact: true }).fill("not-a-real-password");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByRole("link", { name: "Add an app" }).click();
   await page.getByLabel("App name").fill("A rather long product name for a phone");

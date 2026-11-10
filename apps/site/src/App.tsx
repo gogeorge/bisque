@@ -27,6 +27,9 @@ function Header() {
           {account ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
+              <Link to="/dashboard/account" className="hide-narrow" aria-label={`Account settings for ${account.name}`}>
+                {account.name.split(" ")[0]}
+              </Link>
               <button
                 type="button"
                 className="link-button"

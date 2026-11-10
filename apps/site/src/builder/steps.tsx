@@ -5,6 +5,7 @@ import { memoryExecutor } from "@bisque/ir";
 import { ArtifactBody, BisqueProvider, memoryArtifactStore } from "@bisque/react";
 import { describeDraft, type Draft, validateDraft } from "@bisque/spec";
 import { PRODUCT } from "@bisque/core";
+import { useAccount } from "../account";
 import { CopyButton } from "../Copy";
 import { Link } from "../router";
 import { type Rows, sampleDates } from "./data";
@@ -353,6 +354,8 @@ export function ReviewStep({
   signed,
   onSign,
   code,
+  signer = "",
+  next,
 }: {
   model: ContractModel;
   manifest: ContractManifest;
@@ -360,10 +363,15 @@ export function ReviewStep({
   signed: ReviewRecord | null;
   onSign: (r: ReviewRecord | null) => void;
   code: string;
+  /** Who is signing, when the page knows. */
+  signer?: string;
+  /** Shown once signed, in place of the playground's "take it to your app". */
+  next?: ReactNode;
 }) {
+  const signedIn = !!useAccount();
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   const [acked, setAcked] = useState<Set<string>>(new Set());
-  const [name, setName] = useState("");
+  const [name, setName] = useState(signer);
   const [showText, setShowText] = useState(false);
   useEffect(() => {
     let live = true;
@@ -394,8 +402,8 @@ export function ReviewStep({
             <strong>
               Signed by {current.signer} for contract {manifest.version}.
             </strong>{" "}
-            In your repository this would be <code>{PRODUCT.reviewFile}</code>, and <code>{PRODUCT.cli} push</code> would now accept the contract. Change the contract and the
-            signature no longer applies.
+            In your repository this is <code>{PRODUCT.reviewFile}</code>, and <code>{PRODUCT.cli} push</code> now accepts the contract. Change the contract and the signature no
+            longer applies.
           </>
         ) : (
           <>
@@ -469,7 +477,15 @@ export function ReviewStep({
           )}
         </form>
       )}
-      {current && (
+      {current && next && (
+        <div className="wt-next">
+          {next}
+          <button type="button" className="link-button" onClick={() => onSign(null)}>
+            Remove the signature
+          </button>
+        </div>
+      )}
+      {current && !next && (
         <div className="wt-next">
           <h3 className="wt-h">Take it to your app</h3>
           <ol>
@@ -480,7 +496,15 @@ export function ReviewStep({
               Follow the <Link to="/docs/quickstart">quickstart</Link> from “Add the token route”: a provider, one slot, and your users can ask.
             </li>
             <li>
-              <Link to="/signup">Create an account</Link> for your keys, or <Link to="/dashboard">open your dashboard</Link> if you have one.
+              {signedIn ? (
+                <>
+                  <Link to="/dashboard/new?from=playground">Add it to an app</Link> in your dashboard for keys, permissions and a push.
+                </>
+              ) : (
+                <>
+                  <Link to={`/signup?next=${encodeURIComponent("/dashboard/new?from=playground")}`}>Create an account</Link> and the contract comes along to your first app.
+                </>
+              )}
             </li>
           </ol>
           <button type="button" className="link-button" onClick={() => onSign(null)}>

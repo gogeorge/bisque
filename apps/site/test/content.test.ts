@@ -32,7 +32,7 @@ const internalLinks = (html: string) => [...html.matchAll(/href="(\/[^"]*)"/g)].
 
 function assertTarget(link: string) {
   const [path, anchor] = link.split("#");
-  if (!path.startsWith("/docs")) return expect(["/signup", "/login", "/dashboard"]).toContain(path);
+  if (!path.startsWith("/docs")) return expect(["/signup", "/login", "/dashboard", "/playground"]).toContain(path);
   const page = findDoc(path === "/docs" ? "" : path.slice("/docs/".length));
   expect(page, `no page for ${link}`).toBeDefined();
   if (anchor) expect(page?.html, `no section for ${link}`).toContain(`id="${anchor}"`);

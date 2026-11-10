@@ -6,7 +6,7 @@ async function signUp(page: Page) {
   await page.getByLabel("Your name").fill("Sam Rivera");
   await page.getByLabel("Work email").fill("sam@example.com");
   await page.getByLabel("Company or project").fill("Fernhill");
-  await page.getByLabel("Password").fill("not-a-real-password");
+  await page.getByLabel("Password", { exact: true }).fill("not-a-real-password");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Your apps" })).toBeVisible();
 }
@@ -45,7 +45,7 @@ test("the dashboard needs a login, and login returns to the page asked for", asy
   await expect(page).toHaveURL(/\/login\?next=/);
 
   await page.getByLabel("Email").fill("nobody@example.com");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password", { exact: true }).fill("x");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByText("No account in this browser uses that email.")).toBeVisible();
 
@@ -59,7 +59,7 @@ test("login ignores a redirect to another site", async ({ page }) => {
   await page.getByRole("button", { name: "Log out" }).click();
   await page.goto("/login?next=//evil.example");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("anything");
+  await page.getByLabel("Password", { exact: true }).fill("anything");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL(/localhost:\d+\/dashboard$/);
 });
@@ -85,7 +85,9 @@ test("an app has keys, a checklist that persists, and a docs link for each step"
   await page.reload();
   await expect(page.getByLabel("Scaffold and install")).toBeChecked();
 
-  await page.getByRole("link", { name: "How" }).nth(3).click();
+  // Contract, review and push are checked by the dashboard, so they link to the Contract tab instead.
+  await expect(page.getByLabel("Draft the contract")).toBeDisabled();
+  await page.getByRole("link", { name: "How" }).nth(2).click();
   await expect(page).toHaveURL(/\/docs\/quickstart#add-the-token-route$/);
   await expect(page.getByRole("heading", { name: "Add the token route" })).toBeInViewport();
 });
@@ -101,11 +103,16 @@ test("bad origins are refused, and deleting asks first", async ({ page }) => {
 
   await page.getByLabel("Allowed origins").fill("https://app.example.com");
   await page.getByRole("button", { name: "Create app" }).click();
+  await page.getByRole("navigation", { name: "App sections" }).getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Delete app" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("heading", { name: "One", level: 1 })).toBeVisible();
 
+  // Deleting needs the app's id typed in.
   await page.getByRole("button", { name: "Delete app" }).click();
-  await page.getByRole("button", { name: "Delete app" }).click();
-  await expect(page.getByRole("heading", { name: "Add your first app" })).toBeVisible();
+  const confirm = page.getByRole("button", { name: "Delete app" });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel("App id").fill("one");
+  await confirm.click();
+  await expect(page.getByRole("heading", { name: "Welcome, Sam" })).toBeVisible();
 });

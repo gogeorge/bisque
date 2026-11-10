@@ -2,6 +2,7 @@ import { Marked } from "marked";
 import { ENV, PRODUCT } from "@bisque/core";
 import automations from "./automations.md?raw";
 import contract from "./contract.md?raw";
+import dashboard from "./dashboard.md?raw";
 import operations from "./operations.md?raw";
 import overview from "./overview.md?raw";
 import quickstart from "./quickstart.md?raw";
@@ -92,6 +93,7 @@ const SOURCES: { title: string; pages: [string, string][] }[] = [
   {
     title: "Run",
     pages: [
+      ["dashboard", dashboard],
       ["security", security],
       ["operations", operations],
     ],

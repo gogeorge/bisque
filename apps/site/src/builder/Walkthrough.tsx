@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReviewRecord } from "@bisque/cli/review";
 import { buildReference, contractHash, toManifest } from "@bisque/contract";
 import { PRODUCT } from "@bisque/core";
 import { CopyButton } from "../Copy";
 import { navigate, useLocation } from "../router";
 import { ContractForm, type Edit } from "./ContractForm";
 import { sampleRows } from "./data";
-import { buildContract, checkModel, type ContractModel, contractCode, emptyModel, sampleModel } from "./model";
+import { buildContract, checkModel, contractCode, emptyModel, sampleModel } from "./model";
 import { AskStep, Callout, DataStep, ReviewStep } from "./steps";
+import { loadPlayground, type PlaygroundSaved, savePlayground } from "./store";
 
 /**
  * The playground: adding Bisque to an app, in four steps, all in this page.
@@ -24,39 +24,17 @@ const STEPS = [
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
-const STORE = "bisque.site.playground.v1";
-type Saved = { model: ContractModel; signed: ReviewRecord | null };
-
-function load(): Saved {
-  try {
-    const raw = localStorage.getItem(STORE);
-    if (raw) {
-      const s = JSON.parse(raw) as Partial<Saved>;
-      if (s.model && Array.isArray(s.model.resources)) return { model: s.model, signed: s.signed ?? null };
-    }
-  } catch {
-    // Private mode or old data: start from the sample.
-  }
-  return { model: sampleModel(), signed: null };
-}
-
-function save(s: Saved) {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(s));
-  } catch {
-    // Not saved, but the page still works.
-  }
-}
+type Saved = PlaygroundSaved;
 
 export function Walkthrough() {
   const { searchParams } = useLocation();
   const step = (STEPS.find((s) => s.id === searchParams.get("step"))?.id ?? "contract") as StepId;
   const index = STEPS.findIndex((s) => s.id === step);
-  const [{ model, signed }, setSaved] = useState<Saved>(load);
+  const [{ model, signed }, setSaved] = useState<Saved>(loadPlayground);
   const [codeTab, setCodeTab] = useState<"code" | "model">("code");
   const top = useRef<HTMLDivElement>(null);
 
-  useEffect(() => save({ model, signed }), [model, signed]);
+  useEffect(() => savePlayground({ model, signed }), [model, signed]);
 
   const edit: Edit = (change) =>
     setSaved((s) => {
