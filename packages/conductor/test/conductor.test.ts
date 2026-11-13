@@ -15,6 +15,7 @@ import {
   ScriptedProvider,
   toolUse,
   TOOLS,
+  type AppConfig,
   type ConductorOptions,
   type ModelBlock,
   type ModelRequest,
@@ -66,6 +67,48 @@ describe("push", () => {
     expect(bad.status).toBe(422);
     const wrong = await app.request("/v1/apps/4caster/contracts", { method: "POST", headers: { authorization: "Bearer nope" }, body: "{}" });
     expect(wrong.status).toBe(401);
+  });
+});
+
+describe("key rotation", () => {
+  const pushTo = (app: ReturnType<typeof createConductorApp>, key: string) =>
+    app.request("/v1/apps/rot/contracts", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ manifest: { ...manifest, app: "rot" }, review: { contractHash: "0".repeat(64), signer: "x", signedAt: "now" } }),
+    });
+  const conductor = (cfg: Partial<AppConfig>) =>
+    createConductorApp({
+      registry: memoryRegistry([{ app: "rot", secretKey: "new", allowedOrigins: [], ...cfg }]),
+      model: new ScriptedProvider(() => []),
+      usage: memoryUsage(),
+    });
+  const whoami = async (app: ReturnType<typeof createConductorApp>, key: string) => {
+    const tok = await signToken({ app: "rot", tenant: "t", sub: "u", role: "member" }, key);
+    // An unknown contract is a 409, so anything but 401 means the token passed.
+    return (await app.request("/v1/propose", { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: "{}" })).status;
+  };
+
+  it("accepts tokens signed with a previous key until it is removed", async () => {
+    expect(await whoami(conductor({ previousSecretKeys: ["old"] }), "old")).not.toBe(401);
+    expect(await whoami(conductor({ previousSecretKeys: ["old"] }), "new")).not.toBe(401);
+    expect(await whoami(conductor({}), "old")).toBe(401);
+  });
+
+  it("with a push key, only that key may push, and it does not sign tokens", async () => {
+    const app = conductor({ pushKey: "pk_ci", previousSecretKeys: ["old"] });
+    // 422: authorized, then refused for the review hash. 401: not authorized.
+    expect((await pushTo(app, "pk_ci")).status).toBe(422);
+    expect((await pushTo(app, "new")).status).toBe(401);
+    expect((await pushTo(app, "old")).status).toBe(401);
+    expect(await whoami(app, "pk_ci")).toBe(401);
+  });
+
+  it("without a push key, the current and previous secret keys may push", async () => {
+    const app = conductor({ previousSecretKeys: ["old"] });
+    expect((await pushTo(app, "new")).status).toBe(422);
+    expect((await pushTo(app, "old")).status).toBe(422);
+    expect((await pushTo(app, "")).status).toBe(401);
   });
 });
 

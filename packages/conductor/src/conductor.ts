@@ -15,7 +15,7 @@ import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
 import { systemBlocks, TOOLS } from "./prompt";
 import { memoryProposals, type ProposalStore } from "./proposals";
-import type { ContractRegistry } from "./registry";
+import { pushKeys, tokenKeys, type ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
 
 export type ConductorOptions = {
@@ -90,7 +90,7 @@ export class Conductor {
     const unverified = decodeApp(token);
     const app = unverified && this.o.registry.app(unverified);
     if (!app) throw new ConductorError(401, "unknown app");
-    const v = await verifyToken(token, app.secretKey, this.o.now());
+    const v = await verifyToken(token, tokenKeys(app), this.o.now());
     if (!v.ok) throw new ConductorError(401, `session token ${v.error}`);
     return v.claims;
   }
@@ -98,7 +98,10 @@ export class Conductor {
   /** `bisque push`: stores a contract manifest, only with a review signed for exactly this hash. */
   async push(app: string, secret: string | undefined, body: unknown): Promise<{ hash: string; version: string }> {
     const cfg = this.o.registry.app(app);
-    if (!cfg || !secret || !constantTimeEqual(secret.replace(/^Bearer\s+/i, ""), cfg.secretKey)) throw new ConductorError(401, "bad secret key");
+    const presented = secret?.replace(/^Bearer\s+/i, "");
+    // Compared with every accepted key, so the time taken does not say which matched.
+    const matches = cfg && presented ? pushKeys(cfg).map((k) => constantTimeEqual(presented, k)) : [];
+    if (!matches.includes(true)) throw new ConductorError(401, "bad secret key");
     const parsed = PushRequestSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "bad push body");
     const manifest = parsed.data.manifest as unknown as ContractManifest;

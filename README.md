@@ -90,6 +90,8 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `BISQUE_LIMIT_TENANT_PER_MINUTE`     | 120       | requests per minute for one tenant             |
 | `BISQUE_LIMIT_TENANT_TOKENS_PER_DAY` | 5,000,000 | model tokens per UTC day for one tenant        |
 | `BISQUE_PROPOSALS_DIR`               | in memory | where open proposals wait, as owner-only files |
+| `BISQUE_PREVIOUS_SECRET_KEYS`        | none      | keys still accepted while rotating the secret  |
+| `BISQUE_PUSH_KEY`                    | none      | when set, the only key `bisque push` may use   |
 
 - **Several instances.** The built-in limiter counts per process, so each instance enforces these limits on its own. To limit across instances, implement `Limiter` over a shared store and pass it as `limiter`.
 - **Open proposals** only serve the diagnostics repair turn, so losing one costs that turn and nothing else. `BISQUE_PROPOSALS_DIR` keeps them across restarts, or across instances on a shared volume. Those files hold the user's prompts and shared values until the proposal expires. `ProposalStore` is the seam for anything else.

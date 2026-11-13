@@ -273,8 +273,9 @@ export async function push(root: string, opts: { config?: string; url?: string; 
   const body = { manifest: l.manifest as ContractManifest, review: { contractHash: r.contractHash, signer: r.signer, signedAt: r.signedAt } };
   const url = (opts.url ?? process.env[ENV.conductorUrl] ?? PRODUCT.conductorUrl).replace(/\/$/, "");
   if (opts.dryRun) return ok([`would push ${l.manifest.app}@${l.manifest.version} (${JSON.stringify(body).length} bytes, names and schemas only) to ${url}`]);
-  const secret = opts.secret ?? process.env[ENV.secretKey];
-  if (!secret) return fail([`✗ ${ENV.secretKey} is not set`]);
+  // A conductor configured with a separate push key accepts only that one.
+  const secret = opts.secret ?? process.env[ENV.pushKey] ?? process.env[ENV.secretKey];
+  if (!secret) return fail([`✗ neither ${ENV.pushKey} nor ${ENV.secretKey} is set`]);
   const f = opts.fetch ?? fetch;
   const res = await f(`${url}/v1/apps/${encodeURIComponent(l.manifest.app)}/contracts`, {
     method: "POST",

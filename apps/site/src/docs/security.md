@@ -38,6 +38,9 @@ The same goes for writes: intents call your functions, so your server-side check
 ## Keys
 
 - The **secret key** signs session tokens and authorizes `push`. Keep it on your server. If it leaks, rotate it.
+- **Rotating without downtime.** Give the conductor the new key as `{{secretKey}}` and the old one in `{{env}}PREVIOUS_SECRET_KEYS` (or `previousSecretKeys` in `{{env}}APPS`). Then deploy the new key to your server. Remove the old key once the tokens it signed have expired, 15 minutes later by default.
+- **A separate push key.** Set `{{env}}PUSH_KEY` (or `pushKey`) on the conductor and in CI. From then on only that key can push a contract, and the secret key only signs tokens, so a key leaked from either place can do less.
+- **Token claims are checked**, not only the signature: `app`, `tenant`, `sub` and `role` must be non-empty strings, and a token issued more than a minute in the future is refused.
 - **Session tokens** last 15 minutes by default, and an hour at most.
 
 ## Stored data

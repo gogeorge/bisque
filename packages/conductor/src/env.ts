@@ -7,7 +7,22 @@ export function appsFromEnv(): AppConfig[] {
   const app = process.env.BISQUE_APP;
   const secretKey = process.env[ENV.secretKey];
   if (!app || !secretKey) throw new Error(`Set BISQUE_APPS, or BISQUE_APP and ${ENV.secretKey}`);
-  return [{ app, secretKey, allowedOrigins: (process.env.BISQUE_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean) }];
+  const list = (name: string) =>
+    (process.env[name] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const previousSecretKeys = list(ENV.previousSecretKeys);
+  const pushKey = process.env[ENV.pushKey];
+  return [
+    {
+      app,
+      secretKey,
+      allowedOrigins: list("BISQUE_ALLOWED_ORIGINS"),
+      ...(previousSecretKeys.length ? { previousSecretKeys } : {}),
+      ...(pushKey ? { pushKey } : {}),
+    },
+  ];
 }
 
 function positiveInt(name: string): number | undefined {

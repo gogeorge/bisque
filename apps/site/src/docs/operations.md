@@ -43,6 +43,8 @@ npx {{cli}}-conductor
 | ------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `{{env}}APPS`                                           | A JSON array of `{ app, secretKey, allowedOrigins }`, for several apps |
 | `{{env}}APP`, `{{secretKey}}`, `{{env}}ALLOWED_ORIGINS` | The same for one app. Origins are comma-separated                      |
+| `{{env}}PREVIOUS_SECRET_KEYS`                           | Comma-separated keys still accepted while you rotate the secret key    |
+| `{{env}}PUSH_KEY`                                       | When set, the only key that can push a contract                        |
 | `ANTHROPIC_API_KEY`                                     | The conductor's own model provider key                                 |
 | `{{env}}MODEL`                                          | Overrides the default model                                            |
 | `{{env}}DATA_DIR`                                       | Where pushed contracts and `usage.jsonl` live                          |

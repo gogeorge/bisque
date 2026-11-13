@@ -28,6 +28,10 @@ export const PRODUCT = {
 export const ENV = {
   publishableKey: `${PRODUCT.envPrefix}PUBLISHABLE_KEY`,
   secretKey: `${PRODUCT.envPrefix}SECRET_KEY`,
+  /** Comma-separated keys still accepted while BISQUE_SECRET_KEY is being rotated. */
+  previousSecretKeys: `${PRODUCT.envPrefix}PREVIOUS_SECRET_KEYS`,
+  /** Optional separate key for `bisque push`; when set, the secret key no longer authorizes a push. */
+  pushKey: `${PRODUCT.envPrefix}PUSH_KEY`,
   conductorUrl: `${PRODUCT.envPrefix}CONDUCTOR_URL`,
   model: `${PRODUCT.envPrefix}MODEL`,
 } as const;
