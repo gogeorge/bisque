@@ -51,3 +51,28 @@ export function remoteExecutor(t: RemoteTransport, opts: { maxEntries?: number }
     },
   };
 }
+
+/**
+ * The transport for a query route on the host's own origin, such as
+ * `createQueryRoute` from @bisque/next/query: POST runs a query, GET
+ * `?resource=&field=` reads shared values. Cookies go along, so the route
+ * reads the user's session the way the rest of the host's API does.
+ */
+export function httpQueryTransport(url: string, opts: { fetch?: typeof fetch; headers?: Record<string, string> } = {}): RemoteTransport {
+  const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const call = async <T>(input: string, init: RequestInit): Promise<T> => {
+    const res = await f(input, { credentials: "same-origin", ...init, headers: { ...opts.headers, ...init.headers } });
+    const body = await res.json().catch(() => null);
+    if (!res.ok)
+      throw new Error(
+        body?.problems?.length
+          ? `${body.error}: ${body.problems.map((p: { message: string }) => p.message).join("; ")}`
+          : (body?.error ?? `the query route answered ${res.status}`),
+      );
+    return body as T;
+  };
+  return {
+    query: (req) => call<QueryResult>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) }),
+    distinct: (resource, field) => call<string[]>(`${url}${url.includes("?") ? "&" : "?"}${new URLSearchParams({ resource, field })}`, { method: "GET" }),
+  };
+}

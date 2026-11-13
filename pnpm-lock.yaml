@@ -265,6 +265,9 @@ importers:
       '@bisque/core':
         specifier: workspace:*
         version: link:../core
+      '@bisque/ir':
+        specifier: workspace:*
+        version: link:../ir
 
   packages/react:
     dependencies:

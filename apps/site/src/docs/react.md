@@ -66,18 +66,20 @@ If your data lives on your server instead, use `remoteExecutor`. The browser sen
 
 ```ts
 // browser
-import { remoteExecutor } from "{{scope}}/react";
+import { httpQueryTransport, remoteExecutor } from "{{scope}}/react";
 
-const executor = remoteExecutor({
-  query: (req) => fetch("/api/views/query", { method: "POST", body: JSON.stringify(req) }).then((r) => r.json()),
-  distinct: (resource, field) => fetch(`/api/views/distinct?resource=${resource}&field=${field}`).then((r) => r.json()),
+const executor = remoteExecutor(httpQueryTransport("/api/views/query"));
+
+// server: app/api/views/query/route.ts
+import { createQueryRoute } from "{{scope}}/next/query";
+
+export const { POST, GET } = createQueryRoute(async (req) => {
+  const session = await getSession(req);
+  return session ? { manifest, role: session.role, load: (resource) => rowsFor(session, resource) } : null;
 });
-
-// server
-import { serveQuery } from "{{scope}}/ir";
-
-const result = await serveQuery(await req.json(), { manifest, role: session.role, load: (resource) => rowsFor(session, resource) });
 ```
+
+The route answers 401 without a session, 400 with the validator's problems for a refused query, and a bare 500 for anything else, so database errors never reach the browser. Outside Next.js, call `serveQuery` from your own handler.
 
 `serveQuery` validates the query against the contract and the role, then loads only the resources it touches. Results are cached per query until you call `executor.invalidate()`, for example after a write. The rows go only to your page, never to the conductor.
 
@@ -101,6 +103,7 @@ const result = await serveSql(await req.json(), {
 - **Columns are the contract's field names.** Map other names, and derived resources, with a view or with a subquery in `from`.
 - **Results match the in-memory executor's**, except that text sorts by your database's collation, rows tied on every sort key may come in another order, and dates compare as dates. Run the session in UTC.
 - **`dialect: "sqlite"`** switches the placeholders and the null-safe comparison. The default is `"postgres"`.
+- **With `createQueryRoute`**, return `{ manifest, role, from, query }` from the session reader instead of `load`, and the same route runs `serveSql`.
 
 ## Artifact stores
 

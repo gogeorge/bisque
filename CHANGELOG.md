@@ -5,6 +5,8 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 ## 0.3.0
 
 - **`serveSql`** runs a query in Postgres or SQLite instead of loading whole resources: `compileSql` turns a validated IR into one parameterized `SELECT`, and the host's `from(resource)` supplies each resource's tenant-scoped rows with the `sql` tag (`scopedTable` for a plain table). Results equal the in-memory executor's; `serveSqlDistinct` serves shared values.
+- **`createQueryRoute`** (`@bisque/next/query`) is the route `remoteExecutor` calls, over `serveQuery` or `serveSql`, and `httpQueryTransport` (`@bisque/react`) is its browser half. Refusals are 400s with the validator's problems; other failures are bare 500s.
+- **Automations in the database.** `runAutomation` takes `query` instead of `load`, so a rule's query can run through `serveSql`.
 - **Shared conductor storage.** `kvRegistry`, `kvProposals` and `kvLimiter` keep contracts, open proposals and limit counts in any `KeyValue`; `redisRestKv` speaks the Redis REST API of Upstash and Vercel's Redis integration. Both entry points use it when `BISQUE_REDIS_REST_URL` and `_TOKEN` (or `UPSTASH_REDIS_REST_*`, `KV_REST_API_*`) are set.
 - **Key rotation.** An app's `previousSecretKeys` (`BISQUE_PREVIOUS_SECRET_KEYS`) still verify tokens and pushes. `pushKey` (`BISQUE_PUSH_KEY`), when set, becomes the only key `bisque push` accepts, and the CLI sends it.
 - **Token claims are checked.** `verifyToken` refuses non-HS256 headers, missing or empty `app`, `tenant`, `sub` and `role`, and tokens issued more than a minute ahead. It takes a list of secrets. A new `"claims"` error joins `malformed`, `signature` and `expired`.
