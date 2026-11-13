@@ -15,8 +15,8 @@ export function Dashboard({ path }: { path: string }) {
   if (!account) return null;
 
   const match = /^\/dashboard\/apps\/([^/]+)$/.exec(path);
-  if (match) return <AppDetail account={account} id={decodeURIComponent(match[1])} />;
-  if (path === "/dashboard/new") return <NewApp account={account} />;
+  if (match) return <AppDetail id={decodeURIComponent(match[1])} />;
+  if (path === "/dashboard/new") return <NewApp />;
   return <Overview account={account} />;
 }
 
@@ -63,7 +63,7 @@ function Overview({ account }: { account: Account }) {
   );
 }
 
-function NewApp({ account }: { account: Account }) {
+function NewApp() {
   usePageTitle("Add an app");
   const [name, setName] = useState("");
   const [origins, setOrigins] = useState("http://localhost:3000");
@@ -107,6 +107,7 @@ function NewApp({ account }: { account: Account }) {
             </p>
           )}
         </div>
+        <FormError error={errors.form} />
         <button type="submit" className="btn btn-wide">
           Create app
         </button>
@@ -137,7 +138,7 @@ function KeyRow({ label, value, secret }: { label: string; value: string; secret
   );
 }
 
-function AppDetail({ account, id }: { account: Account; id: string }) {
+function AppDetail({ id }: { id: string }) {
   const app = useAccountSnapshot().apps.find((a) => a.id === id);
   usePageTitle(app?.name ?? "App not found");
   if (!app) {
@@ -155,10 +156,10 @@ function AppDetail({ account, id }: { account: Account; id: string }) {
       </div>
     );
   }
-  return <AppPage account={account} app={app} />;
+  return <AppPage app={app} />;
 }
 
-function AppPage({ account, app }: { account: Account; app: HostApp }) {
+function AppPage({ app }: { app: HostApp }) {
   const [confirming, setConfirming] = useState<"rotate" | "delete" | null>(null);
   const env = `${PRODUCT.envPrefix}APP=${app.id}\n${ENV.publishableKey}=${app.publishableKey}\n${ENV.secretKey}=${app.secretKey}\n`;
   return (
