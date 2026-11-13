@@ -1,6 +1,6 @@
 {
   "name": "@bisque/agent-kit",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "SKILL.md and agents.md for coding agents installing Bisque",
   "type": "module",

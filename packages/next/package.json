@@ -1,6 +1,6 @@
 {
   "name": "@bisque/next",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Token route, CSP helpers and an in-process conductor route for Next.js hosts",
   "type": "module",

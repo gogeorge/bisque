@@ -36,7 +36,7 @@ npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in o
 
 `publishConfig` points each package's exports at `dist/` and `pnpm pack`
 rewrites `workspace:*` to real versions, so the tarballs install with plain
-npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.2.0.tgz"`). Add
+npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.3.0.tgz"`). Add
 `overrides` for the `@bisque/*` names so npm never asks a registry for that
 scope. Canon does exactly this; see `docs/bisque-integration.md` in that
 repository for the whole account.

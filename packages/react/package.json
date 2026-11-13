@@ -1,6 +1,6 @@
 {
   "name": "@bisque/react",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "BisqueProvider, BisqueSlot, Composer, renderers and intent runner",
   "type": "module",

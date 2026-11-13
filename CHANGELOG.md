@@ -2,6 +2,14 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## 0.3.0
+
+- **`serveSql`** runs a query in Postgres or SQLite instead of loading whole resources: `compileSql` turns a validated IR into one parameterized `SELECT`, and the host's `from(resource)` supplies each resource's tenant-scoped rows with the `sql` tag (`scopedTable` for a plain table). Results equal the in-memory executor's; `serveSqlDistinct` serves shared values.
+- **Shared conductor storage.** `kvRegistry`, `kvProposals` and `kvLimiter` keep contracts, open proposals and limit counts in any `KeyValue`; `redisRestKv` speaks the Redis REST API of Upstash and Vercel's Redis integration. Both entry points use it when `BISQUE_REDIS_REST_URL` and `_TOKEN` (or `UPSTASH_REDIS_REST_*`, `KV_REST_API_*`) are set.
+- **Key rotation.** An app's `previousSecretKeys` (`BISQUE_PREVIOUS_SECRET_KEYS`) still verify tokens and pushes. `pushKey` (`BISQUE_PUSH_KEY`), when set, becomes the only key `bisque push` accepts, and the CLI sends it.
+- **Token claims are checked.** `verifyToken` refuses non-HS256 headers, missing or empty `app`, `tenant`, `sub` and `role`, and tokens issued more than a minute ahead. It takes a list of secrets. A new `"claims"` error joins `malformed`, `signature` and `expired`.
+- **Internal:** the renderer catalog and the composer are split into smaller modules (public names unchanged); CI checks formatting.
+
 ## 0.2.0
 
 - **Automations.** Contracts can declare `automations` and mark intents `automate`. The conductor proposes rules with `propose_automation`, `@bisque/spec` validates, describes and runs them (`validateAutomation`, `describeAutomation`, `runAutomation`), and the composer shows them with a preview of today's matches.
