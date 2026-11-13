@@ -1,0 +1,65 @@
+import type { KeyboardEvent } from "react";
+import type { Column, Row } from "@bisque/ir";
+import type { Spec } from "@bisque/spec";
+import { localize } from "@bisque/spec";
+import { inferFormat, type Fmt } from "../format";
+
+/** What every catalog component receives, and the helpers they share. */
+export type RendererProps<S extends Spec = Spec> = {
+  spec: S;
+  rows: Row[];
+  columns: Record<string, Column>;
+  locale: string;
+  defaultLocale: string;
+  palette: string[];
+  onItemClick?: (row: Row) => void;
+  onEdit?: (row: Row, column: string, value: unknown) => Promise<boolean>;
+  onAction?: (rows: { row: Row; inputs: Record<string, unknown> }[]) => Promise<void>;
+};
+
+export const OTHER = "Other";
+export const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
+export const label = (v: unknown) => (v == null || v === "" ? "—" : String(v));
+
+export function colLabel(p: RendererProps, field: string, explicit?: Record<string, string>): string {
+  if (explicit) return localize(explicit, p.locale, p.defaultLocale);
+  const c = p.columns[field];
+  return c?.label ?? (c?.measure ? field : field.split(".").pop()!.replace(/_/g, " "));
+}
+
+export function fmtOf(p: RendererProps, field: string, explicit?: Fmt): Fmt {
+  return explicit ?? inferFormat(p.columns[field]);
+}
+
+export function truncate(s: string, n: number) {
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+}
+
+/** Makes a chart mark a keyboard-reachable control when it has a click action, and leaves it inert otherwise. */
+export function clickProps(onClick: (() => void) | undefined) {
+  if (!onClick) return {};
+  return {
+    className: "bq-clickable",
+    role: "button",
+    tabIndex: 0,
+    onClick,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      onClick();
+    },
+  };
+}
+
+export function niceMax(v: number): number {
+  if (v <= 0) return 1;
+  const e = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 2.5, 5, 10].map((m) => m * e).find((x) => x >= v)!;
+}
+
+export type Col = { field: string; label?: Record<string, string>; format?: Fmt };
+
+export function isNumeric(p: RendererProps, c: Col) {
+  const f = fmtOf(p, c.field, c.format);
+  return f === "number" || f === "money" || f === "percent";
+}

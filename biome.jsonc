@@ -12,7 +12,9 @@
       "!eval/results",
       "!examples/demo/.bisque-data",
       "!examples/demo/test-results",
-      "!examples/demo/playwright-report"
+      "!examples/demo/playwright-report",
+      "!apps/site/test-results",
+      "!apps/site/playwright-report"
     ]
   },
   "linter": {
