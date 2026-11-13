@@ -5,6 +5,7 @@ import {
   describeAutomation,
   isDue,
   lastSlot,
+  MAX_REPORTED_ROWS,
   runAutomation,
   validateAutomation,
   validateDraft,
@@ -217,6 +218,49 @@ describe("runAutomation", () => {
     );
     expect(calls).toEqual([{ intent: "task.add", args: { card_id: "c1" } }]);
     expect(out.state).toMatchObject({ lastStatus: "error", lastCount: 0, seen: [] });
+  });
+
+  it("reports at most MAX_REPORTED_ROWS a run, and the rest on the next run", async () => {
+    const many = Array.from({ length: MAX_REPORTED_ROWS + 7 }, (_, i) => ({
+      ...rows[0],
+      id: `m${String(i).padStart(3, "0")}`,
+      created_at: `2026-10-01T${String(i % 24).padStart(2, "0")}:00:00Z`,
+    }));
+    const sent: AutomationMessage[] = [];
+    const run = (state?: AutomationState, at = now) =>
+      runAutomation(
+        { id: "a5", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", ...(state ? { state } : {}) },
+        { manifest: m, now: at, load: async () => many, notify: async (msg) => void sent.push(msg) },
+      );
+    const first = await run();
+    expect(sent[0]).toMatchObject({ matched: MAX_REPORTED_ROWS + 7, more: 7 });
+    expect(sent[0].rows.length).toBe(MAX_REPORTED_ROWS);
+    await run(first.state, new Date("2026-11-10T06:00:00Z"));
+    expect(sent[1].rows.length).toBe(7);
+    expect(new Set([...sent[0].rows, ...sent[1].rows].map((r) => r.id)).size).toBe(MAX_REPORTED_ROWS + 7);
+  });
+
+  it("repeat all reports every match each run; when always sends a digest even with none", async () => {
+    const sent: AutomationMessage[] = [];
+    const notify = async (msg: AutomationMessage) => void sent.push(msg);
+    const every = { ...stale, repeat: "all" as const };
+    const a = await runAutomation({ id: "a6", role: "member", automation: every, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify });
+    await runAutomation(
+      { id: "a6", role: "member", automation: every, createdAt: "2026-11-01T00:00:00Z", state: a.state },
+      { manifest: m, now: new Date("2026-11-10T06:00:00Z"), load, notify },
+    );
+    expect(sent.map((x) => x.rows.map((r) => r.id))).toEqual([["c1"], ["c1"]]);
+
+    const digest = { ...stale, when: "always" as const };
+    const quiet = await runAutomation({ id: "a7", role: "member", automation: digest, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load: async () => [], notify });
+    expect(quiet.state.lastStatus).toBe("sent");
+    expect(sent.at(-1)).toMatchObject({ automationId: "a7", matched: 0, rows: [] });
+  });
+
+  it("fails clearly when a rule notifies and the host passed no sender", async () => {
+    const out = await runAutomation({ id: "a8", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load });
+    expect(out.state.lastStatus).toBe("error");
+    expect(out.state.lastMessage).toMatch(/no channel sender/);
   });
 
   it("marks a rule broken when the contract no longer allows it", async () => {
