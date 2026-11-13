@@ -49,9 +49,14 @@ npx {{cli}}-conductor
 | `{{env}}MODEL`                                          | Overrides the default model                                            |
 | `{{env}}DATA_DIR`                                       | Where pushed contracts and `usage.jsonl` live                          |
 | `{{env}}PROPOSALS_DIR`                                  | Keeps open proposals in owner-only files, so they survive a restart    |
+| `{{env}}REDIS_REST_URL`, `{{env}}REDIS_REST_TOKEN`      | A Redis over REST that several instances share (see below)             |
 | `PORT`                                                  | The port to listen on                                                  |
 
 `GET /health` answers with `{ ok: true, model }`.
+
+### Several instances
+
+On serverless functions, or behind a load balancer, give every instance the same Redis over REST. Contracts, open proposals and rate counts then live there, so a push reaches every instance and a user's limit holds wherever their request lands. Upstash's `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, and Vercel's `KV_REST_API_URL` and `KV_REST_API_TOKEN`, work as they are. For another store, pass `kvRegistry`, `kvProposals` and `kvLimiter` your own `KeyValue`: `get`, `set` with an expiry, `delete` and an atomic `incr`.
 
 ## Inside a Next.js app
 

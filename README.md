@@ -75,7 +75,7 @@ npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
 
 - **End-to-end tests** run against the scripted stand-in, even when the shell has `ANTHROPIC_API_KEY` set. The first run needs a browser: `npx -y pnpm@10.34.9 --filter @bisque/demo exec playwright install chromium`.
 - **Packages** export `src/*.ts` inside this repository. `publishConfig` points the packed copies at `dist/`. They stay `private` until the name is cleared (D5), so tarballs are the way to consume them for now.
-- **Vercel.** `vercel.json` deploys `apps/site` and the conductor as one project, so leave the project's Root Directory at the repository root. The conductor's function keeps pushed contracts, open proposals and limit counts in one instance's memory (see `packages/conductor/server.ts`). `vercel dev` serves the site, but can't start the conductor yet, so run that with `tsx packages/conductor/src/serve.ts`.
+- **Vercel.** `vercel.json` deploys `apps/site` and the conductor as one project, so leave the project's Root Directory at the repository root. Connect a Redis over REST (Upstash, or Vercel's Redis integration, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`) and the conductor's instances share pushed contracts, open proposals and limit counts. Without one, each instance keeps them in its own memory (see `packages/conductor/server.ts`). `vercel dev` serves the site, but can't start the conductor yet, so run that with `tsx packages/conductor/src/serve.ts`.
 - **Formatting.** `biome.jsonc` configures the formatter and CI fails on unformatted code (`pnpm check`). Run `pnpm format` before committing.
 - **CI** (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`.
 - **Nightly corpus** (`.github/workflows/nightly-corpus.yml`) runs the eval corpus against the real model and writes the report to the run's summary. It costs money per run, and it is skipped until the repository has an `ANTHROPIC_API_KEY` secret. A custody hit or a failed model call fails the run. Cases with an unexpected outcome only show in the report.
@@ -92,8 +92,9 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `BISQUE_PROPOSALS_DIR`               | in memory | where open proposals wait, as owner-only files |
 | `BISQUE_PREVIOUS_SECRET_KEYS`        | none      | keys still accepted while rotating the secret  |
 | `BISQUE_PUSH_KEY`                    | none      | when set, the only key `bisque push` may use   |
+| `BISQUE_REDIS_REST_URL`, `_TOKEN`    | none      | a shared Redis for several instances           |
 
-- **Several instances.** The built-in limiter counts per process, so each instance enforces these limits on its own. To limit across instances, implement `Limiter` over a shared store and pass it as `limiter`.
+- **Several instances.** Set `BISQUE_REDIS_REST_URL` and `BISQUE_REDIS_REST_TOKEN` (or Upstash's `UPSTASH_REDIS_REST_*`, or Vercel's `KV_REST_API_*`) and both entry points keep contracts, open proposals and limit counts in that Redis, so every instance shares them. `BISQUE_KV_PREFIX` (default `bisque:`) namespaces the keys. Shared limits use fixed one-minute windows, which can let up to twice a rate through across a window boundary. Without Redis, each instance counts on its own. `kvRegistry`, `kvProposals` and `kvLimiter` take any `KeyValue`, so another store needs only those four methods.
 - **Open proposals** only serve the diagnostics repair turn, so losing one costs that turn and nothing else. `BISQUE_PROPOSALS_DIR` keeps them across restarts, or across instances on a shared volume. Those files hold the user's prompts and shared values until the proposal expires. `ProposalStore` is the seam for anything else.
 
 ## Layout
