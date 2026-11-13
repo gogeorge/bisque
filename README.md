@@ -43,7 +43,7 @@ repository for the whole account.
 
 All packages share one version. Bump it before a host re-vendors, since npm keeps an installed tarball whose version hasn't changed; see [CHANGELOG.md](CHANGELOG.md).
 
-The website runs with `npx -y pnpm@10.34.9 site`, on http://localhost:5180. Its accounts, apps and keys are simulated and stay in the browser's localStorage. To connect a real service, replace `apps/site/src/account.ts`.
+The website runs with `npx -y pnpm@10.34.9 site`, on http://localhost:5180. Its accounts, apps and keys are simulated and stay in the browser's localStorage. To connect a real service, serve the REST API documented on `httpAccountService` in `apps/site/src/account.ts` and build with `VITE_ACCOUNT_API` set to its base URL, or implement `AccountService` another way.
 
 ### Testing tools
 

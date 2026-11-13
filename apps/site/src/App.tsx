@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { PRODUCT } from "@bisque/core";
-import { logOut, useAccount } from "./account";
+import { accounts, useAccount } from "./account";
 import { Mark } from "./Mark";
 import { Dashboard } from "./pages/Dashboard";
 import { Docs } from "./pages/Docs";
@@ -30,8 +30,8 @@ function Header() {
               <button
                 type="button"
                 className="link-button"
-                onClick={() => {
-                  logOut();
+                onClick={async () => {
+                  await accounts().logOut();
                   navigate("/");
                 }}
               >
