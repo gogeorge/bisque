@@ -75,6 +75,9 @@ server. The browser sends only the query. The server reads tenant, user and
 role from its own session, never from the request, and passes a `load(resource)`
 that returns that tenant's rows with an explicit column list. Write one
 loader per contract resource, and add a test that the two lists match.
+When tables are too large to load whole, use `serveSql` instead: its
+`from(resource)` returns that tenant's rows as an `sql` fragment (a table
+with `scopedTable`, or a view), and the query runs in the database.
 
 ## S4: intents
 

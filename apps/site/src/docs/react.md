@@ -81,6 +81,27 @@ const result = await serveQuery(await req.json(), { manifest, role: session.role
 
 `serveQuery` validates the query against the contract and the role, then loads only the resources it touches. Results are cached per query until you call `executor.invalidate()`, for example after a write. The rows go only to your page, never to the conductor.
 
+### Running queries in your database
+
+`serveQuery` loads whole resources into memory, which suits a few thousand rows. For more, `serveSql` compiles the query to one parameterized `SELECT` and runs it in Postgres or SQLite:
+
+```ts
+import { serveSql, serveSqlDistinct, scopedTable } from "{{scope}}/ir";
+
+const result = await serveSql(await req.json(), {
+  manifest,
+  role: session.role,
+  // Each resource's rows for this tenant. A view or a subquery works too: sql`select … where org_id = ${session.org}`.
+  from: (resource) => scopedTable(resource, { tenant_id: session.tenant }),
+  query: (text, values) => pool.query(text, values).then((r) => r.rows),
+});
+```
+
+- **Values are always bind parameters.** Names in the SQL are only those the contract declares, quoted. The tenant comes from your `from`, never from the request.
+- **Columns are the contract's field names.** Map other names, and derived resources, with a view or with a subquery in `from`.
+- **Results match the in-memory executor's**, except that text sorts by your database's collation, rows tied on every sort key may come in another order, and dates compare as dates. Run the session in UTC.
+- **`dialect: "sqlite"`** switches the placeholders and the null-safe comparison. The default is `"postgres"`.
+
 ## Artifact stores
 
 ```ts
