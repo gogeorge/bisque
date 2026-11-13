@@ -1,4 +1,6 @@
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { type Row, scopedTable, serveSql } from "@bisque/ir";
 import { buildReference, defineBisque, ref, toManifest, z } from "@bisque/contract";
 import {
   automationSteps,
@@ -261,6 +263,46 @@ describe("runAutomation", () => {
     const out = await runAutomation({ id: "a8", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load });
     expect(out.state.lastStatus).toBe("error");
     expect(out.state.lastMessage).toMatch(/no channel sender/);
+  });
+
+  it("runs the query where the data lives when the host passes query instead of load", async () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("create table cards (tenant text, id text, title text, priority text, status text, created_at text, owner_id text)");
+    const insert = db.prepare("insert into cards values (?, ?, ?, ?, ?, ?, ?)");
+    for (const r of rows) insert.run("t1", r.id, r.title, r.priority, r.status, r.created_at, r.owner_id);
+    insert.run("t2", "x9", "Another tenant's", "high", "open", "2026-01-01T00:00:00Z", null);
+    const asked: { today: string }[] = [];
+    const sent: AutomationMessage[] = [];
+    const out = await runAutomation(
+      { id: "a9", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" },
+      {
+        manifest: m,
+        now,
+        notify: async (msg) => void sent.push(msg),
+        query: (ir, ctx) => {
+          asked.push(ctx);
+          return serveSql(
+            { ir, today: ctx.today },
+            {
+              manifest: m,
+              role: "member",
+              dialect: "sqlite",
+              from: (r) => scopedTable(r, { tenant: "t1" }),
+              query: async (text, values) => db.prepare(text).all(...(values as never[])) as Row[],
+            },
+          );
+        },
+      },
+    );
+    // 06:00Z is 08:00 in Bucharest: the owner's date, not UTC's, is "today".
+    expect(asked).toEqual([{ today: "2026-11-09" }]);
+    expect(out.state).toMatchObject({ lastStatus: "sent", seen: ["c1"] });
+    expect(sent[0].rows.map((r) => r.id)).toEqual(["c1"]);
+  });
+
+  it("is an error, not a crash, when the host passes neither load nor query", async () => {
+    const out = await runAutomation({ id: "a10", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, notify: async () => {} });
+    expect(out.state).toMatchObject({ lastStatus: "error", lastMessage: expect.stringMatching(/load or query/) });
   });
 
   it("marks a rule broken when the contract no longer allows it", async () => {

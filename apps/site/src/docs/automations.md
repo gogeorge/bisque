@@ -103,7 +103,13 @@ if (out.alert) await tellOwner(owner, out.alert);
 
 - **It checks whether the rule is due** (`isDue`). A missed tick catches up once, not once per missed slot. Pass `force: true` for a "Run now" button.
 - **It validates the rule again** against today's contract and the owner's role. A rule that no longer fits is marked `broken` and does nothing.
-- **It loads only what the query touches**, through your loader.
+- **It loads only what the query touches**, through your loader. For tables too large to load, pass `query` instead of `load`, and the query runs in your database:
+
+  ```ts
+  query: (ir, { today }) => serveSql({ ir, today }, { manifest, role: ownerRole, from: (r) => scopedTable(r, { tenant_id: owner.tenant }), query: sqlFor(db) }),
+  ```
+
+  `today` is the date in the contract's time zone, so `{ today: -7 }` means the same week whichever server runs the rule.
 - **It returns the state to store:** last run, status (`sent`, `acted`, `quiet`, `broken` or `error`), the keys already reported and workflow progress.
 
 ## Tell owners when something breaks
