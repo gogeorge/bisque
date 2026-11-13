@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { toManifest } from "@bisque/contract";
 import { contract, DEMO_TODAY, derivedResources, expiringDraft, sankeyDraft, seedStore } from "../../../examples/4caster-fixture/src";
-import { compileSql, ident, memoryExecutor, type Row, scopedTable, serveSql, serveSqlDistinct, sql, validateIR } from "../src";
+import { calendarDate, compileSql, ident, memoryExecutor, type Row, scopedTable, serveSql, serveSqlDistinct, sql, validateIR } from "../src";
 
 const m = toManifest(contract);
 const store = seedStore({ today: DEMO_TODAY });
@@ -217,5 +218,25 @@ describe("compileSql", () => {
     expect(q.text).toContain('from (select * from "products" where tenant = $1 and deleted_at is null) as t0');
     expect(q.values).toEqual([tenant]);
     expect(() => compileSql({ scan: "products", select: ["id"], limit: 5 }, { manifest: m, from: () => ({ strings: ["select 1"], values: [] }) })).toThrow(/sql tag/);
+  });
+});
+
+describe("calendarDate", () => {
+  it("reads a date the way the driver built it, whatever the server's time zone", () => {
+    // node-postgres: local midnight. Others: UTC midnight. Both mean 1 October.
+    expect(calendarDate(new Date(2026, 9, 1))).toBe("2026-10-01");
+    expect(calendarDate(new Date(Date.UTC(2026, 9, 1)))).toBe("2026-10-01");
+    expect(calendarDate(new Date("2026-10-01T13:45:00Z"))).toBe("2026-10-01");
+  });
+
+  it("holds in a time zone east and west of UTC", () => {
+    const code = `
+      const { calendarDate } = await import(${JSON.stringify(new URL("../src/sql.ts", import.meta.url).href)});
+      console.log([calendarDate(new Date(2026, 9, 1)), calendarDate(new Date(Date.UTC(2026, 9, 1)))].join(","));
+    `;
+    for (const TZ of ["Pacific/Auckland", "America/Los_Angeles"]) {
+      const out = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code], { env: { ...process.env, TZ }, encoding: "utf8" });
+      expect(out.trim(), TZ).toBe("2026-10-01,2026-10-01");
+    }
   });
 });

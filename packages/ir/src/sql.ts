@@ -213,6 +213,21 @@ export type SqlQuery = (text: string, values: unknown[]) => Promise<Row[]>;
 
 const clean = (n: number) => Math.round(n * 1e6) / 1e6;
 
+const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+
+/**
+ * The calendar date a driver meant by a Date for a `date` column. node-postgres
+ * builds it at local midnight and others at UTC midnight, so the reading
+ * that lands on a midnight wins; otherwise the UTC date. Configuring the
+ * driver to return dates as strings avoids the guess.
+ */
+export function calendarDate(d: Date): string {
+  const utcMidnight = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+  const localMidnight = d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0;
+  if (!utcMidnight && localMidnight) return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return d.toISOString().slice(0, 10);
+}
+
 /** Brings driver values back to what the in-memory executor returns: numbers, ISO dates, booleans. */
 function normalize(v: unknown, type: FieldType | undefined): unknown {
   if (v == null) return null;
@@ -221,7 +236,7 @@ function normalize(v: unknown, type: FieldType | undefined): unknown {
     return typeof n === "number" && Number.isFinite(n) ? clean(n) : v;
   }
   if (type === "boolean") return typeof v === "number" ? v !== 0 : v;
-  if (v instanceof Date) return type === "date" ? v.toISOString().slice(0, 10) : v.toISOString();
+  if (v instanceof Date) return type === "date" ? calendarDate(v) : v.toISOString();
   return v;
 }
 
