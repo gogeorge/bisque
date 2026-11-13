@@ -78,6 +78,11 @@ loader per contract resource, and add a test that the two lists match.
 When tables are too large to load whole, use `serveSql` instead: its
 `from(resource)` returns that tenant's rows as an `sql` fragment (a table
 with `scopedTable`, or a view), and the query runs in the database.
+In Next.js, mount either with `createQueryRoute` from `@bisque/next/query`
+and point the browser at it with `remoteExecutor(httpQueryTransport(url))`.
+The route's session reader returns `null` for a signed-out user; never let
+it fall back to a default tenant. If the contract declares automations, pass
+the scheduler the same `load`, or `query` built on `serveSql`.
 
 ## S4: intents
 
