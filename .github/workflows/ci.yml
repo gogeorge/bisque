@@ -25,7 +25,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+      # Lint, formatting and import order, all read-only.
+      - run: pnpm check
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

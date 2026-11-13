@@ -11,6 +11,7 @@
     "test:e2e": "npx -y pnpm@10.34.9 --filter @bisque/demo --filter @bisque/site test:e2e",
     "smoke:pack": "tsx scripts/smoke-pack.ts",
     "lint": "biome lint . --error-on-warnings",
+    "check": "biome ci . --error-on-warnings",
     "format": "biome format --write .",
     "demo": "npx -y pnpm@10.34.9 --filter @bisque/demo dev",
     "bisque": "tsx packages/cli/src/bin.ts",
