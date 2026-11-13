@@ -4,8 +4,8 @@ import { contract, DEMO_TODAY } from "@bisque/fixture-4caster";
 import { ArtifactBody, BisqueProvider, useBisque, type ConductorClient, type QueryState } from "@bisque/react";
 import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest } from "@bisque/spec";
 import { allRecords, artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
-import { Inspector, Json } from "../inspector/Inspector";
-import { EXAMPLES, type Origin, OriginTag, type Turn, TurnView, diagLabel, parseDraft, pretty } from "./parts";
+import { Inspector } from "../inspector/Inspector";
+import { DiagnosticsPanel, EXAMPLES, NavigationList, type Origin, OriginTag, QueryFacts, type Turn, TurnView, parseDraft, pretty } from "./parts";
 import "./playground.css";
 
 /**
@@ -405,71 +405,9 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
             <p className="pg-hint">A valid draft previews here.</p>
           )}
         </div>
-        {nav.length > 0 && (
-          <div className="pg-checks">
-            <h3>Navigation requested</h3>
-            <ul className="pg-problems plain">
-              {nav.map((n) => (
-                <li key={n.at}>
-                  <code>{n.name}</code> {JSON.stringify(n.args)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {draft && q?.result && (
-          <div className="pg-checks">
-            <h3>Query result</h3>
-            <dl className="pg-facts">
-              <dt>Rows</dt>
-              <dd>
-                {q.result.rows.length}
-                {q.result.truncated ? ` of ${q.result.total} (truncated by limit)` : ""}
-              </dd>
-              <dt>Columns</dt>
-              <dd>
-                {Object.entries(q.columns)
-                  .map(([k, c]) => `${k}: ${c.type}`)
-                  .join(" · ")}
-              </dd>
-              {Object.keys(q.params).length > 0 && (
-                <>
-                  <dt>Params</dt>
-                  <dd>
-                    {Object.entries(q.params)
-                      .map(([k, x]) => `${k}=${String(x)}`)
-                      .join(" · ")}
-                  </dd>
-                </>
-              )}
-              {q.result.resolution.length > 0 && (
-                <>
-                  <dt>Names</dt>
-                  <dd>{q.result.resolution.map((r) => `“${r.literal}” ${r.status}${r.values.length ? ` → ${r.values.join(", ")}` : ""}`).join(" · ")}</dd>
-                </>
-              )}
-            </dl>
-            {q.error && <p className="pg-bad">{q.error}</p>}
-            <details>
-              <summary>First rows (stay in this browser)</summary>
-              <Json value={q.result.rows.slice(0, 10)} />
-            </details>
-          </div>
-        )}
-        {diagnostics && (
-          <div className="pg-checks">
-            <div className="pg-col-head">
-              <h3>Diagnostics</h3>
-              <span className="pg-muted">bucketed shape the composer sends once per proposal</span>
-              <span className="pg-spacer" />
-              <button type="button" className="pg-btn" onClick={() => void sendDiagnostics()}>
-                Send to conductor
-              </button>
-            </div>
-            <Json value={diagnostics} />
-            {diag && <p className={diag.type === "failed" || diag.type === "error" ? "pg-bad" : "pg-good"}>{diagLabel(diag)}</p>}
-          </div>
-        )}
+        <NavigationList nav={nav} />
+        {draft && q?.result && <QueryFacts q={q} />}
+        {diagnostics && <DiagnosticsPanel diagnostics={diagnostics} diag={diag} onSend={() => void sendDiagnostics()} />}
       </section>
     </div>
   );
