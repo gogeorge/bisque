@@ -1,5 +1,5 @@
 import { constantTimeEqual, formatProblems, own, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
-import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
+import { contractHash, sharedFieldKeys, validateManifest, type ContractManifest } from "@bisque/contract";
 import {
   DiagnosticsSchema,
   PushRequestSchema,
@@ -104,6 +104,13 @@ export class Conductor {
     if (!matches.includes(true)) throw new ConductorError(401, "bad secret key");
     const parsed = PushRequestSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "bad push body");
+    const shape = validateManifest(parsed.data.manifest);
+    if (shape.length)
+      throw new ConductorError(
+        422,
+        "the manifest is malformed; build it with toManifest",
+        shape.map(({ path, message }) => ({ path, message })),
+      );
     const manifest = parsed.data.manifest as unknown as ContractManifest;
     if (manifest.app !== app) throw new ConductorError(400, "manifest is for another app");
     const hash = await contractHash(manifest);

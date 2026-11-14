@@ -70,6 +70,22 @@ describe("push", () => {
   });
 });
 
+describe("push validation", () => {
+  it("refuses a malformed manifest with its problems, before storing anything", async () => {
+    const { app } = await setup(() => []);
+    const bad = { ...manifest, resources: { sales: { fields: { id: { type: "text" } } } } };
+    const res = await app.request("/v1/apps/4caster/contracts", {
+      method: "POST",
+      headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
+      body: JSON.stringify({ manifest: bad, review: { contractHash: "0".repeat(64), signer: "x", signedAt: "now" } }),
+    });
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toMatch(/malformed/);
+    expect(body.problems.length).toBeGreaterThan(0);
+  });
+});
+
 describe("key rotation", () => {
   const pushTo = (app: ReturnType<typeof createConductorApp>, key: string) =>
     app.request("/v1/apps/rot/contracts", {

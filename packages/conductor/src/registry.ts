@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { contractHash, type ContractManifest } from "@bisque/contract";
+import { formatProblems } from "@bisque/core";
+import { contractHash, validateManifest, type ContractManifest } from "@bisque/contract";
 import { ConductorError } from "./conductor";
 
 export type AppConfig = {
@@ -102,6 +103,8 @@ export function staticRegistry(
   const load = () =>
     (ready ??= (async () => {
       for (const c of contracts) {
+        const shape = validateManifest(c.manifest);
+        if (shape.length) throw new Error(`the bundled ${c.manifest?.app ?? "?"} contract is malformed:\n${formatProblems(shape)}`);
         const hash = await contractHash(c.manifest);
         const signed = c.review?.contractHash === hash;
         if (!signed) opts.onUnsigned?.(c.manifest.app, hash);
