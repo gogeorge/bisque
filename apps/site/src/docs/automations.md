@@ -52,7 +52,7 @@ The card the user approves is written by code from the rule (`describeAutomation
 ]
 ```
 
-- **A row moves on only when the step before it succeeded.** One that fails is kept in `state.progress` and resumes at the failed step on the next run, so earlier steps don't run twice.
+- **A row moves on only when the step before it succeeded.** One that fails is kept in `state.progress` and resumes at the failed step on the next run, so earlier steps don't run twice. A handler that throws counts as a failed step. If the message fails after the intents ran, those rows wait for the message alone.
 - **The message lists only the rows every step finished.** A row counts as reported once all its steps have run.
 - **One run takes at most 50 rows**, and no more than the smallest `batch` of the intents it calls.
 

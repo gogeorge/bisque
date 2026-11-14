@@ -335,6 +335,41 @@ describe("workflows", () => {
     expect(denied.problems).toContainEqual(expect.objectContaining({ path: "then.1.intent", code: "role_denied" }));
   });
 
+  it("never repeats a step when a handler throws or the message fails", async () => {
+    const two = [rows[0], { ...rows[0], id: "c9", title: "Second" }];
+    const calls: string[] = [];
+    let mailUp = false;
+    let throwOn = "c9";
+    const opts = () => ({
+      manifest: m,
+      now: new Date("2026-11-09T06:00:00Z"),
+      load: async () => two,
+      act: async (intent: string, args: Record<string, unknown>) => {
+        if (intent === "card.flag" && args.card_id === throwOn) throw new Error("db down");
+        calls.push(`${intent} ${args.card_id}`);
+        return { ok: true };
+      },
+      notify: async () => {
+        if (!mailUp) throw new Error("smtp refused");
+      },
+      force: true,
+    });
+    const first = await runAutomation({ id: "w1", role: "member", automation: ok, createdAt: "2026-11-01T00:00:00Z" }, opts());
+    // c1 ran both steps but its message failed; c9 threw at its second step.
+    expect(calls).toEqual(["task.add c1", "card.flag c1", "task.add c9"]);
+    expect(first.state).toMatchObject({ lastStatus: "error", progress: { c1: 2, c9: 1 }, seen: [] });
+    expect(first.state.lastMessage).toMatch(/message failed: smtp refused/);
+
+    mailUp = true;
+    throwOn = "";
+    calls.length = 0;
+    const second = await runAutomation({ id: "w1", role: "member", automation: ok, createdAt: "2026-11-01T00:00:00Z", state: first.state }, opts());
+    // Only what was left: c9's flag. c1 is not acted on again; both are reported once.
+    expect(calls).toEqual(["card.flag c9"]);
+    expect(second.state).toMatchObject({ lastStatus: "sent", lastCount: 2, progress: undefined });
+    expect([...(second.state.seen ?? [])].sort()).toEqual(["c1", "c9"]);
+  });
+
   it("describes each step from code", () => {
     const d = describeAutomation(ok, m);
     expect(d.lines[1]).toBe("For each new matching row, runs task.add, then Flag card without asking.");

@@ -494,33 +494,55 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
     const progress: Record<string, number> = { ...state.progress };
     const failed: string[] = [];
     const finished: Row[] = [];
+    const act = async (intent: string, args: Record<string, unknown>) => {
+      // A handler that throws is a failed step like one that answers ok: false, so the run keeps what it already did.
+      try {
+        return await opts.act!(intent, args);
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      }
+    };
     for (const row of batch) {
       const k = keyOf(row);
+      // progress[k] === intents.length: every intent ran and only the message is owed, so nothing runs twice.
       let step = progress[k] ?? 0;
       for (; step < intents.length; step++) {
-        const res = await opts.act(intents[step].intent, evalArgs(intents[step].args, { row, today }));
+        const res = await act(intents[step].intent, evalArgs(intents[step].args, { row, today }));
         if (!res.ok) {
           failed.push(res.message ?? "failed");
           break;
         }
       }
       if (step < intents.length) progress[k] = step;
-      else {
-        delete progress[k];
-        finished.push(row);
-      }
+      else finished.push(row);
     }
-    // Only rows that went through every step count as seen: a failed row resumes at its failed step next run.
-    const finishedKeys = finished.map(keyOf);
-    const seenAfter = a.repeat === "new" ? [...(state.seen ?? []), ...finishedKeys].slice(-MAX_SEEN) : state.seen;
     // Rows that left the query (closed by hand, say) need no resuming.
     const live = new Set(result.rows.map(keyOf));
     for (const k of Object.keys(progress)) if (!live.has(k)) delete progress[k];
-    if (notify && (finished.length || a.when === "always")) await sendTo(finished);
+    let notifyError: string | undefined;
+    if (notify && (finished.length || a.when === "always")) {
+      try {
+        await sendTo(finished);
+      } catch (e) {
+        notifyError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    // A row is done once every step ran and its message, if any, went out; until then it waits at the step it reached.
+    const delivered = notifyError ? [] : finished;
+    for (const row of finished) {
+      if (notifyError) progress[keyOf(row)] = intents.length;
+      else delete progress[keyOf(row)];
+    }
+    const seenAfter = a.repeat === "new" ? [...(state.seen ?? []), ...delivered.map(keyOf)].slice(-MAX_SEEN) : state.seen;
+    const message = notifyError
+      ? `${finished.length} row(s) handled but the message failed: ${notifyError}`
+      : failed.length
+        ? `${failed.length} of ${batch.length} failed: ${failed[0]}`
+        : undefined;
     return done({
-      lastStatus: failed.length ? "error" : notify && (finished.length || a.when === "always") ? "sent" : "acted",
-      lastCount: finished.length,
-      lastMessage: failed.length ? `${failed.length} of ${batch.length} failed: ${failed[0]}`.slice(0, 500) : undefined,
+      lastStatus: failed.length || notifyError ? "error" : notify && (finished.length || a.when === "always") ? "sent" : "acted",
+      lastCount: delivered.length,
+      lastMessage: message?.slice(0, 500),
       seen: seenAfter,
       progress: Object.keys(progress).length ? progress : undefined,
     });
