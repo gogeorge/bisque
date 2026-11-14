@@ -27,7 +27,7 @@ export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
 {
   "scan": "<resource>",
   "join": [{ "on": "<field of scan, or resource.field of an already joined resource>", "to": "<the resource that field references>" }],
-  "where": [["<field>", "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "notIn", <value>], ["<field>", "match", ["Name", ...]], ["<field>", "isNull" | "notNull"]],
+  "where": [["<field>", "=" | "!=" | "<" | "<=" | ">" | ">=", <one value>], ["<field>", "in" | "notIn", [<value>, ...]], ["<field>", "match", ["Name", ...]], ["<field>", "isNull" | "notNull"]],
   "groupBy": ["<field>", ...],
   "measures": [{ "sum" | "avg" | "min" | "max" | "count" | "countDistinct": "<field>" | "*" (count only), "as": "<name>" }],
   "select": ["<field>", ...],          // instead of groupBy/measures, for plain row lists

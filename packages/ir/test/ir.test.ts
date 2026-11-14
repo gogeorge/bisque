@@ -188,3 +188,16 @@ describe("in-memory executor", () => {
     expect(() => runIR({ scan: "sales", join: [{ on: "month", to: "products" }], select: ["id"], limit: 1 }, () => [], { manifest: m })).toThrow(/undeclared join/);
   });
 });
+
+describe("operators and their values", () => {
+  it("compares with one value, and takes a list only for in and notIn", async () => {
+    const { toManifest } = await import("@bisque/contract");
+    const { contract } = await import("../../../examples/4caster-fixture/src");
+    const m = toManifest(contract);
+    const where = (c: unknown) => validateIR({ scan: "key_accounts", where: [c], select: ["name"], limit: 5 }, m, { role: "member" });
+    for (const op of ["=", "!=", "<", "<=", ">", ">="])
+      expect(where(["name", op, ["Metro"]]).problems.map((p) => p.message)).toContainEqual(expect.stringMatching(/use "in" for a list/));
+    expect(where(["name", "in", ["Metro"]]).ok).toBe(true);
+    expect(where(["name", "=", "Metro"]).ok).toBe(true);
+  });
+});

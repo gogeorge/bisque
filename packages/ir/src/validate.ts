@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { MAX_ROWS, own, problem, type Problem, type Role } from "@bisque/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisque/contract";
-import { IRSchema, measureOf, type IR, type IRValue } from "./schema";
+import { COMPARE_OPS, IRSchema, measureOf, type IR, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {
   /** The resource and field the column comes from; absent for measures. */
@@ -105,6 +105,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if (op === "isNull" || op === "notNull") return;
     const v = c[2] as IRValue;
     if ((op === "in" || op === "notIn") && !Array.isArray(v)) P.push(problem(`${path}.2`, "type", `${op} takes a list`));
+    if ((COMPARE_OPS as readonly string[]).includes(op) && Array.isArray(v)) P.push(problem(`${path}.2`, "type", `${op} compares with one value; use "in" for a list`));
     if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(f.desc.type))
       P.push(problem(`${path}.1`, "type", `${c[0]} is ${f.desc.type} and cannot be compared with ${op}`));
     if (op === "match") {
