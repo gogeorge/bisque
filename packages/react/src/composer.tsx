@@ -22,6 +22,9 @@ import { ThemeCard } from "./theme-card";
 
 let keySeq = 0;
 
+/** The protocol takes 20 turns of at most 4000 characters; a long model answer must not fail every later request. */
+const recentHistory = (h: { role: "user" | "assistant"; text: string }[]) => h.slice(-20).map((x) => (x.text.length > 4000 ? { ...x, text: `${x.text.slice(0, 3999)}…` } : x));
+
 /**
  * The composer (Fig. 8): a side sheet in the host's DOM. It sends the
  * prompt, page context and contract hash to the conductor, validates every
@@ -141,7 +144,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         prompt: p,
         context: { page: b.page ?? (typeof location !== "undefined" ? location.pathname : undefined), slot: slotId, locale, values },
         contract: { app: manifest.app, version: manifest.version, hash: b.hash },
-        history: history.current.slice(-20),
+        history: recentHistory(history.current),
         current,
         sharedValues: Object.keys(shared).length ? shared : undefined,
         theme: b.canTheme ? b.theme : undefined,
@@ -197,7 +200,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const apply = async (p: ProposalTurn) => {
     try {
-      const saved = await b.apply(p.draft, { artifact: target.artifact, history: history.current.slice(-20) });
+      const saved = await b.apply(p.draft, { artifact: target.artifact, history: recentHistory(history.current) });
       update(p.key, (x) => ({ ...x, status: "applied" }));
       const title = localize(p.draft.body.title, locale, manifest.defaultLocale);
       b.toast(`${t(locale, "added")}: ${title}`, () => b.revert(saved));
