@@ -237,48 +237,52 @@ export function BisqueProvider(p: BisqueProviderProps) {
     [identity, manifest.version, p.store, refresh],
   );
 
+  /**
+   * Menu actions resolve, never reject: they are called as `void b.revert(a)`,
+   * so a conflict or a store error becomes a toast, and the list reloads
+   * either way so it shows what is really stored.
+   */
+  const guarded = useCallback(
+    async (f: () => Promise<void>) => {
+      try {
+        await f();
+      } catch (e) {
+        toast(e instanceof RevisionConflict ? t(identity().locale, "changedElsewhere") : e instanceof Error ? e.message : String(e));
+      } finally {
+        refresh();
+      }
+    },
+    [toast, identity, refresh],
+  );
+
   /** Undo writes the previous revision forward as a new one; history is never rewritten (P5). */
   const revert = useCallback(
-    async (a: Artifact) => {
-      const hist = await p.store.history(a.id);
-      const prev = hist.filter((r) => r.rev < a.rev).at(-1);
-      if (!prev) {
-        await p.store.archive(a.id, identity().user);
-      } else {
-        // Revisions saved before visibility was recorded keep the current one.
-        await p.store.saveRevision(
-          { ...a, draft: prev.draft, visibility: prev.visibility ?? a.visibility, updatedAt: new Date().toISOString(), updatedBy: identity().user },
-          a.rev,
-        );
-      }
-      refresh();
-    },
-    [p.store, identity, refresh],
+    (a: Artifact) =>
+      guarded(async () => {
+        const hist = await p.store.history(a.id);
+        const prev = hist.filter((r) => r.rev < a.rev).at(-1);
+        if (!prev) {
+          await p.store.archive(a.id, identity().user);
+        } else {
+          // Revisions saved before visibility was recorded keep the current one.
+          await p.store.saveRevision(
+            { ...a, draft: prev.draft, visibility: prev.visibility ?? a.visibility, updatedAt: new Date().toISOString(), updatedBy: identity().user },
+            a.rev,
+          );
+        }
+      }),
+    [p.store, identity, guarded],
   );
 
   const setVisibility = useCallback(
-    async (a: Artifact, v: Artifact["visibility"]) => {
-      await p.store.saveRevision({ ...a, visibility: v, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
-      refresh();
-    },
-    [p.store, identity, refresh],
+    (a: Artifact, v: Artifact["visibility"]) =>
+      guarded(async () => void (await p.store.saveRevision({ ...a, visibility: v, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev))),
+    [p.store, identity, guarded],
   );
 
-  const remove = useCallback(
-    async (a: Artifact) => {
-      await p.store.archive(a.id, identity().user);
-      refresh();
-    },
-    [p.store, identity, refresh],
-  );
+  const remove = useCallback((a: Artifact) => guarded(() => p.store.archive(a.id, identity().user)), [p.store, identity, guarded]);
 
-  const hide = useCallback(
-    async (a: Artifact) => {
-      await p.store.setHidden(a.id, identity().user, true);
-      refresh();
-    },
-    [p.store, identity, refresh],
-  );
+  const hide = useCallback((a: Artifact) => guarded(() => p.store.setHidden(a.id, identity().user, true)), [p.store, identity, guarded]);
 
   const themeRef = useRef({ apply: p.onThemeApply, preview: p.onThemePreview });
   themeRef.current = { apply: p.onThemeApply, preview: p.onThemePreview };

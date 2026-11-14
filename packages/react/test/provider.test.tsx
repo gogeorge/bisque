@@ -171,3 +171,44 @@ describe("navigation", () => {
     expect(calls).toEqual([{ productId: "p1" }]);
   });
 });
+
+describe("artifact menu actions", () => {
+  it("turn a conflict or a store failure into a toast, and never reject", async () => {
+    const host = createHostState(seedStore());
+    const inner = memoryArtifactStore();
+    const failing: ArtifactStore = {
+      ...inner,
+      saveRevision: async (a) => {
+        throw new RevisionConflict(a);
+      },
+      archive: async () => {
+        throw new Error("the database is read-only");
+      },
+    };
+    const settled: string[] = [];
+    function Menu() {
+      const b = useBisque();
+      const a = { id: "x", rev: 1, owner: "ana", tenant: "stv-foods", visibility: "private", status: "live", draft: sankeyDraft } as never;
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            b.setVisibility(a, "workspace").then(() => settled.push("share"));
+            b.remove(a).then(() => settled.push("remove"));
+          }}
+        >
+          Act
+        </button>
+      );
+    }
+    render(
+      <BisqueProvider config={contract} executor={memoryExecutor(host.get, derivedResources)} store={failing} identity={ana}>
+        <Menu />
+      </BisqueProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Act" }));
+    await waitFor(() => expect(settled.sort()).toEqual(["remove", "share"]));
+    expect(await screen.findByText(/changed elsewhere/)).toBeTruthy();
+    expect(await screen.findByText("the database is read-only")).toBeTruthy();
+  });
+});
