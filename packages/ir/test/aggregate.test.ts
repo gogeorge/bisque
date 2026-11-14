@@ -24,3 +24,26 @@ it("sums and averages numbers that arrive as strings, and skips what is not a nu
   );
   expect(r.rows[0]).toEqual({ s: 6, a: 2 });
 });
+
+it("compares, sorts and takes min and max of number fields that arrive as strings as numbers", () => {
+  const m = toManifest(defineBisque({ app: "a", version: "1.0.0", resources: { t: { fields: { id: z.string(), v: z.number() } } }, slots: { s: { accepts: ["spec"] } } }));
+  const rows = [
+    { id: "a", v: "9" },
+    { id: "b", v: "10" },
+    { id: "c", v: "100" },
+  ];
+  const run = (ir: object) => runIR({ scan: "t", limit: 10, ...ir } as never, () => rows as never, { manifest: m }).rows;
+  expect(run({ select: ["id"], orderBy: [["v", "asc"]] })).toEqual([{ id: "a" }, { id: "b" }, { id: "c" }]);
+  expect(run({ select: ["id", "v"], where: [["v", ">", 9]], orderBy: [["v", "desc"]] })).toEqual([
+    { id: "c", v: 100 },
+    { id: "b", v: 10 },
+  ]);
+  expect(
+    run({
+      measures: [
+        { min: "v", as: "lo" },
+        { max: "v", as: "hi" },
+      ],
+    }),
+  ).toEqual([{ lo: 9, hi: 100 }]);
+});

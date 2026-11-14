@@ -23,10 +23,23 @@ export type QueryResult = {
 
 const qualify = (scan: string, f: string) => (f.includes(".") ? f : `${scan}.${f}`);
 
-function prefix(resource: string, row: Row): Row {
+/**
+ * A row's fields under `resource.field`. Fields the contract types as numbers
+ * are read as numbers when they arrive as numeric strings (numeric columns
+ * over JSON), so comparisons, sorting and aggregates treat them as numbers.
+ */
+function prefix(resource: string, row: Row, numbers: ReadonlySet<string>): Row {
   const out: Row = {};
-  for (const k in row) out[`${resource}.${k}`] = row[k];
+  for (const k in row) {
+    const v = row[k];
+    out[`${resource}.${k}`] = numbers.has(k) && typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : v;
+  }
   return out;
+}
+
+function numberFields(m: ContractManifest, resource: string): Set<string> {
+  const fields = own(m.resources, resource)?.fields ?? {};
+  return new Set(Object.keys(fields).filter((f) => fields[f].type === "number"));
 }
 
 export function addDaysIso(date: string, days: number): string {
@@ -113,14 +126,16 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   const { ir, resolution } = resolveMatches(input, src, m);
   const scanRes = own(m.resources, ir.scan);
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
-  let rows = src(ir.scan).map((r) => prefix(ir.scan, r));
+  const scanNumbers = numberFields(m, ir.scan);
+  let rows = src(ir.scan).map((r) => prefix(ir.scan, r, scanNumbers));
   const inScope = new Set([ir.scan]);
   for (const j of ir.join ?? []) {
     const on = qualify(ir.scan, j.on);
     const [res, field] = [on.slice(0, on.indexOf(".")), on.slice(on.indexOf(".") + 1)];
     if (!inScope.has(res) || own(own(m.resources, res)?.fields, field)?.ref !== j.to) throw new BisqueError("undeclared join", []);
     const key = own(m.resources, j.to)?.key ?? "id";
-    const idx = new Map(src(j.to).map((t) => [String(t[key]), prefix(j.to, t)]));
+    const toNumbers = numberFields(m, j.to);
+    const idx = new Map(src(j.to).map((t) => [String(t[key]), prefix(j.to, t, toNumbers)]));
     // Many-to-one: each row gains at most one partner, so cardinality never grows.
     rows = rows.map((r) => ({ ...r, ...(idx.get(String(r[on])) ?? {}) }));
     inScope.add(j.to);
