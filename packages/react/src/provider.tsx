@@ -135,6 +135,15 @@ export function BisqueProvider(p: BisqueProviderProps) {
   identityRef.current = p.identity;
   const identity = useCallback(() => (typeof identityRef.current === "function" ? identityRef.current() : identityRef.current), []);
   const locale = identity().locale;
+  // A session token says who is asking: when that changes without a reload, the cached one must not be sent again.
+  const who = (({ tenant, user, role }) => `${tenant}\u0000${user}\u0000${role}`)(identity());
+  const conductorRef = useRef(p.conductor);
+  conductorRef.current = p.conductor;
+  const firstWho = useRef(who);
+  useEffect(() => {
+    if (who !== firstWho.current) conductorRef.current?.forget?.();
+    firstWho.current = who;
+  }, [who]);
   const [hash, setHash] = useState<string | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [artifactsVersion, setArtifactsVersion] = useState(0);

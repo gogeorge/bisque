@@ -212,3 +212,22 @@ describe("artifact menu actions", () => {
     expect(await screen.findByText("the database is read-only")).toBeTruthy();
   });
 });
+
+describe("signed-in user changes", () => {
+  it("makes the conductor client forget its token", async () => {
+    const host = createHostState(seedStore());
+    let forgotten = 0;
+    const conductor = { propose: async () => ({ type: "answer", text: "" }) as never, diagnostics: async () => ({ type: "ok" }) as never, forget: () => void forgotten++ };
+    const view = (identity: Identity) => (
+      <BisqueProvider config={contract} executor={memoryExecutor(host.get, derivedResources)} store={memoryArtifactStore()} conductor={conductor} identity={identity}>
+        <span>x</span>
+      </BisqueProvider>
+    );
+    const { rerender } = render(view(ana));
+    rerender(view({ ...ana }));
+    expect(forgotten).toBe(0);
+    rerender(view({ ...ana, user: "mihai" }));
+    rerender(view({ ...ana, user: "mihai", role: "admin" }));
+    expect(forgotten).toBe(2);
+  });
+});
