@@ -1,4 +1,4 @@
-import { canonicalJson, fnv1a } from "@bisque/core";
+import { canonicalJson } from "@bisque/core";
 import type { Executor, IR, QueryResult } from "@bisque/ir";
 
 export type RemoteTransport = {
@@ -26,7 +26,8 @@ export function remoteExecutor(t: RemoteTransport, opts: { maxEntries?: number }
   return {
     run(ir, ro) {
       const params = ro.params ?? {};
-      const key = fnv1a(canonicalJson({ ir, params, today: ro.today ?? null }));
+      // The full canonical text, not a hash of it, as in memoryExecutor: a collision would serve another query's rows.
+      const key = canonicalJson({ ir, params, today: ro.today ?? null });
       const hit = cache.get(key);
       if (hit) return hit;
       if (cache.size >= max) cache = new Map();
