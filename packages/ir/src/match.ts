@@ -1,3 +1,4 @@
+import { own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import type { IR, IRCond, Row } from "./schema";
 
@@ -27,7 +28,7 @@ export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractMan
     const name = c[0].includes(".") ? c[0] : `${ir.scan}.${c[0]}`;
     const dot = name.indexOf(".");
     const [resource, field] = [name.slice(0, dot), name.slice(dot + 1)];
-    if (!m.resources[resource]) return c;
+    if (!own(m.resources, resource)) return c;
     const known = [
       ...new Set(
         src(resource)

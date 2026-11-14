@@ -1,4 +1,4 @@
-import type { Identity, IntentHandler, IntentResult, NavigationHandler } from "@bisque/core";
+import { own, type Identity, type IntentHandler, type IntentResult, type NavigationHandler } from "@bisque/core";
 import { canAct, type Contract, type ContractManifest } from "@bisque/contract";
 
 export type ConfirmRequest = {
@@ -46,15 +46,15 @@ export function createIntentRunner(d: IntentRunnerDeps) {
     artifactTitle?: string;
   }): Promise<IntentOutcome> {
     const { intent, calls } = req;
-    const decl = d.contract.intents[intent];
-    const handler = d.handlers[intent];
+    const decl = own(d.contract.intents, intent);
+    const handler = own(d.handlers, intent);
     if (!decl || !handler || !req.acts.includes(intent)) {
       d.flag?.(req.artifactId, `asked to run ${intent}, which it did not declare`);
       return { ok: false, error: "undeclared", message: `${intent} is not declared` };
     }
     const id = d.identity();
     if (!canAct(d.manifest, id.role, intent)) return { ok: false, error: "role", message: `Your role cannot use ${intent}.` };
-    const batch = d.manifest.intents[intent].batch;
+    const batch = own(d.manifest.intents, intent)?.batch ?? 1;
     if (calls.length < 1 || calls.length > batch) return { ok: false, error: "batch", message: `At most ${batch} at a time.` };
     const parsed: Record<string, unknown>[] = [];
     for (const [i, c] of calls.entries()) {
@@ -105,8 +105,8 @@ export type IntentRunner = ReturnType<typeof createIntentRunner>;
 /** Navigation intents (issue I6): declared, argument-checked, no confirm. */
 export function createNavigator(contract: Contract, handlers: Record<string, NavigationHandler>) {
   return (name: string, args: Record<string, unknown>): boolean => {
-    const decl = contract.navigation[name];
-    const h = handlers[name];
+    const decl = own(contract.navigation, name);
+    const h = own(handlers, name);
     if (!decl || !h) return false;
     const r = decl.args.safeParse(args);
     if (!r.success) return false;

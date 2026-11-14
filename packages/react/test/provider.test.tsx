@@ -136,3 +136,38 @@ describe("provider", () => {
     expect(undone.rev).toBe(3);
   });
 });
+
+describe("navigation", () => {
+  it("calls the host's latest handler with checked arguments, and nothing inherited", async () => {
+    const host = createHostState(seedStore());
+    const calls: unknown[] = [];
+    let answers: boolean[] = [];
+    function Nav() {
+      const b = useBisque();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            (answers = [b.navigate("open.product", { productId: "p1" }), b.navigate("open.product", { productId: 5 }), b.navigate("constructor", {}), b.navigate("toString", {})])
+          }
+        >
+          Go
+        </button>
+      );
+    }
+    render(
+      <BisqueProvider
+        config={contract}
+        executor={memoryExecutor(host.get, derivedResources)}
+        store={memoryArtifactStore()}
+        navigation={{ "open.product": (a: unknown) => void calls.push(a) }}
+        identity={ana}
+      >
+        <Nav />
+      </BisqueProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    expect(answers).toEqual([true, false, false, false]);
+    expect(calls).toEqual([{ productId: "p1" }]);
+  });
+});

@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { MAX_ROWS, problem, type Problem, type Role } from "@bisque/core";
+import { MAX_ROWS, own, problem, type Problem, type Role } from "@bisque/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisque/contract";
 import { IRSchema, measureOf, type IR, type IRValue } from "./schema";
 
@@ -40,11 +40,11 @@ export function resolveField(m: ContractManifest, scope: Scope, name: string): {
   const dot = name.indexOf(".");
   const [resource, field] = dot < 0 ? [scope.scan, name] : [name.slice(0, dot), name.slice(dot + 1)];
   if (!scope.resources.has(resource)) {
-    return m.resources[resource] ? `"${resource}" is not joined; add a join along a declared reference to use ${name}` : `unknown resource "${resource}"`;
+    return own(m.resources, resource) ? `"${resource}" is not joined; add a join along a declared reference to use ${name}` : `unknown resource "${resource}"`;
   }
-  const desc = m.resources[resource]?.fields[field];
+  const desc = own(own(m.resources, resource)?.fields, field);
   if (!desc) {
-    const known = Object.keys(m.resources[resource]?.fields ?? {}).join(", ");
+    const known = Object.keys(own(m.resources, resource)?.fields ?? {}).join(", ");
     return dot < 0 && scope.resources.size > 1
       ? `"${field}" is not a field of ${resource}; qualify fields of joined resources, e.g. products.name (fields of ${resource}: ${known})`
       : `"${field}" is not a field of ${resource} (fields: ${known})`;
@@ -64,7 +64,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   const ir = parsed.data;
   out.ir = ir;
   const P = out.problems;
-  const scanRes = m.resources[ir.scan];
+  const scanRes = own(m.resources, ir.scan);
   if (!scanRes) {
     P.push(problem("scan", "unknown_resource", `unknown resource "${ir.scan}" (resources: ${Object.keys(m.resources).join(", ")})`));
     return out;
@@ -73,7 +73,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   (ir.join ?? []).forEach((j, i) => {
     const on = resolveField(m, scope, j.on);
     if (typeof on === "string") return P.push(problem(`join.${i}.on`, "unknown_field", on));
-    if (!m.resources[j.to]) return P.push(problem(`join.${i}.to`, "unknown_resource", `unknown resource "${j.to}"`));
+    if (!own(m.resources, j.to)) return P.push(problem(`join.${i}.to`, "unknown_resource", `unknown resource "${j.to}"`));
     if (on.desc.ref !== j.to)
       return P.push(
         problem(`join.${i}`, "undeclared_join", on.desc.ref ? `${j.on} references ${on.desc.ref}, not ${j.to}` : `${j.on} is not a declared reference, so it cannot be joined`),
@@ -89,7 +89,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     for (const s of scalars) {
       if (s && typeof s === "object" && "param" in s) {
         params.add(s.param);
-        if (opts.params && !(s.param in opts.params)) P.push(problem(path, "unknown_param", `param "${s.param}" is not declared in the spec's params`));
+        if (opts.params && !Object.hasOwn(opts.params, s.param)) P.push(problem(path, "unknown_param", `param "${s.param}" is not declared in the spec's params`));
       } else if (s && typeof s === "object" && "today" in s) {
         if (desc.type !== "date" && desc.type !== "datetime") P.push(problem(path, "type", "{today: n} compares only with date fields"));
       } else if (s !== null && desc.type === "number" && typeof s !== "number") P.push(problem(path, "type", "this field is a number"));
@@ -116,7 +116,8 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     checkValue(`${path}.2`, v, f.desc);
   });
 
-  const columns: Record<string, Column> = {};
+  // No prototype: output names come from the query, and `columns["constructor"]` must not exist.
+  const columns: Record<string, Column> = Object.create(null);
   const addColumn = (name: string, path: string) => {
     const f = resolveField(m, scope, name);
     if (typeof f === "string") return void P.push(problem(path, "unknown_field", f));

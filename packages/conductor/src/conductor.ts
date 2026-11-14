@@ -1,4 +1,4 @@
-import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
+import { constantTimeEqual, formatProblems, own, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
 import {
   DiagnosticsSchema,
@@ -130,11 +130,11 @@ export class Conductor {
     // Custody guard, defence in depth behind the provider (P1): only declared
     // context keys, only host-shared fields, only declared theme tokens,
     // nothing else from the page.
-    for (const k of Object.keys(req.context.values)) if (!m.context[k]) throw new ConductorError(400, `context "${k}" is not declared by the contract`);
+    for (const k of Object.keys(req.context.values)) if (!own(m.context, k)) throw new ConductorError(400, `context "${k}" is not declared by the contract`);
     const shareable = new Set(sharedFieldKeys(m));
     for (const k of Object.keys(req.sharedValues ?? {})) if (!shareable.has(k)) throw new ConductorError(400, `${k} is not a shared field`);
-    for (const k of Object.keys(req.theme ?? {})) if (!m.theme?.[k]) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
-    if (req.context.slot && !m.slots[req.context.slot]) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
+    for (const k of Object.keys(req.theme ?? {})) if (!own(m.theme, k)) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
+    if (req.context.slot && !own(m.slots, req.context.slot)) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
 
     const callType: CallType = req.current || req.currentAutomation ? "refine" : "spec";
     const automations = !!req.automations && !!m.automations;

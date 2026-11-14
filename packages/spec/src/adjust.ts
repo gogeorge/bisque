@@ -1,4 +1,4 @@
-import { MAX_ROWS } from "@bisque/core";
+import { MAX_ROWS, own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import { measureOf } from "@bisque/ir";
 import type { ComponentName, Draft, Spec } from "./schema";
@@ -66,7 +66,7 @@ export function adjustables(d: Draft, m: ContractManifest): Adjustable[] {
         ],
       });
   }
-  const cap = Math.min(m.resources[s.data.scan]?.cap ?? MAX_ROWS, MAX_ROWS);
+  const cap = Math.min(own(m.resources, s.data.scan)?.cap ?? MAX_ROWS, MAX_ROWS);
   out.push({ id: "limit", label: "Rows at most", type: "number", value: s.data.limit, min: 1, max: cap });
   if (s.data.orderBy?.length)
     out.push({

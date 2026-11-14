@@ -1,3 +1,4 @@
+import { own } from "@bisque/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   localize,
@@ -39,7 +40,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   const history = useRef<{ role: "user" | "assistant"; text: string }[]>(target.artifact?.history ?? []);
 
   const slotId = target.slot ?? target.artifact?.draft.placement.slot;
-  const slot = slotId ? manifest.slots[slotId] : undefined;
+  const slot = slotId ? own(manifest.slots, slotId) : undefined;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls to the newest turn whenever one is added.
   useEffect(() => {
@@ -133,7 +134,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       const current = currentAutomation && !open ? undefined : (open?.draft ?? target.artifact?.draft);
       // Only declared context keys leave the page (Table 1b); the conductor rejects others.
       const values = Object.fromEntries(
-        Object.entries(target.context).filter(([k, v]) => manifest.context[k] && (v == null || ["string", "number", "boolean"].includes(typeof v))),
+        Object.entries(target.context).filter(([k, v]) => own(manifest.context, k) && (v == null || ["string", "number", "boolean"].includes(typeof v))),
       ) as Record<string, string | number | boolean | null>;
       const shared = await b.sharedValues();
       const req: ProposeRequest = {

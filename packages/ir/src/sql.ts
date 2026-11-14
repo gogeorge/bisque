@@ -1,4 +1,4 @@
-import { BisqueError, MAX_ROWS, type Role } from "@bisque/core";
+import { BisqueError, MAX_ROWS, own, type Role } from "@bisque/core";
 import { canRead, sharedFieldKeys, type ContractManifest, type FieldType } from "@bisque/contract";
 import { addDaysIso, type QueryResult } from "./execute";
 import { resolveMatches } from "./match";
@@ -108,14 +108,14 @@ class Builder {
 export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
   const m = o.manifest;
   const dialect = o.dialect ?? "postgres";
-  const scanRes = m.resources[ir.scan];
+  const scanRes = own(m.resources, ir.scan);
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
   const alias = new Map<string, string>([[ir.scan, "t0"]]);
   // Every resource gets its alias before any column is named, since the select list may name joined fields.
   const joins = (ir.join ?? []).map((j) => {
     const dot = j.on.indexOf(".");
     const [res, field] = dot < 0 ? [ir.scan, j.on] : [j.on.slice(0, dot), j.on.slice(dot + 1)];
-    if (!alias.has(res) || m.resources[res]?.fields[field]?.ref !== j.to || alias.has(j.to)) throw new BisqueError("undeclared join");
+    if (!alias.has(res) || own(own(m.resources, res)?.fields, field)?.ref !== j.to || alias.has(j.to)) throw new BisqueError("undeclared join");
     const a = `t${alias.size}`;
     alias.set(j.to, a);
     return { ...j, alias: a };
@@ -127,12 +127,12 @@ export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
     const a = alias.get(res);
     // validateIR has checked all of this; the checks stay so a bug elsewhere cannot put an undeclared name in the text.
     if (!a) throw new BisqueError(`${res} is not in the query`);
-    if (!m.resources[res]?.fields[field]) throw new BisqueError(`${name} is not a declared field`);
+    if (!own(own(m.resources, res)?.fields, field)) throw new BisqueError(`${name} is not a declared field`);
     return `${a}.${quote(field)}`;
   };
   const value = (v: IRScalar) => {
     if (v && typeof v === "object" && "param" in v) {
-      if (!o.params || !(v.param in o.params)) throw new BisqueError(`param "${v.param}" has no value`);
+      if (!o.params || !Object.hasOwn(o.params, v.param)) throw new BisqueError(`param "${v.param}" has no value`);
       return o.params[v.param];
     }
     if (v && typeof v === "object" && "today" in v) return addDaysIso(o.today ?? new Date().toISOString().slice(0, 10), v.today);
@@ -162,7 +162,7 @@ export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
     // Many-to-one along a declared reference, as in the in-memory executor: a row keeps its place without a partner.
     b.raw(" left join (")
       .fragment(o.from(j.to))
-      .raw(`) as ${a} on ${a}.${quote(m.resources[j.to].key ?? "id")} = ${col(j.on)}`);
+      .raw(`) as ${a} on ${a}.${quote(own(m.resources, j.to)?.key ?? "id")} = ${col(j.on)}`);
   }
 
   const where = ir.where ?? [];
@@ -284,7 +284,7 @@ export async function serveSql(input: unknown, o: SqlServeOptions): Promise<Quer
 }
 
 async function distinctSql(o: Pick<SqlServeOptions, "manifest" | "from" | "query" | "dialect">, resource: string, field: string): Promise<string[]> {
-  if (!o.manifest.resources[resource]?.fields[field]) throw new BisqueError(`${resource}.${field} is not a declared field`);
+  if (!own(own(o.manifest.resources, resource)?.fields, field)) throw new BisqueError(`${resource}.${field} is not a declared field`);
   const b = new Builder(o.dialect ?? "postgres");
   b.raw(`select distinct t0.${quote(field)} as v from (`)
     .fragment(o.from(resource))

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@bisque/core";
+import { BisqueError, canonicalJson, nest, own, problem, type Problem, type Role } from "@bisque/core";
 import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisque/contract";
 import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisque/ir";
 import { evalArgs } from "./args";
@@ -156,12 +156,12 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   if (a.when === "always" && !notifies.length) P.push(problem("when", "schema", 'when "always" is for notifications; an intent runs only for rows'));
   steps.forEach((step, i) => {
     if (isNotify(step)) {
-      if (!m.automations?.channels[step.notify])
+      if (!own(m.automations?.channels, step.notify))
         P.push(problem(`${at(i)}.notify`, "unknown_field", `unknown channel "${step.notify}" (channels: ${Object.keys(m.automations?.channels ?? {}).join(", ") || "none"})`));
       return;
     }
     const name = step.intent;
-    const intent = m.intents[name];
+    const intent = own(m.intents, name);
     if (!intent) P.push(problem(`${at(i)}.intent`, "unknown_intent", `unknown intent "${name}"`));
     else if (!intent.automate) P.push(problem(`${at(i)}.intent`, "role_denied", `${name} is not marked automate in the contract, so it only runs when a person clicks`));
     else if (!canAutomateIntent(m, opts.role, name)) P.push(problem(`${at(i)}.intent`, "role_denied", `role ${opts.role} cannot use ${name} in an automation`));
@@ -241,7 +241,7 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
   const intents = steps.filter((x): x is IntentStep => !isNotify(x));
   const each = a.repeat === "new" ? "new " : "";
   const labelOf = (name: string) => {
-    const i = m.intents[name];
+    const i = own(m.intents, name);
     return typeof i?.label === "string" ? i.label : i?.label ? localize(i.label, locale, m.defaultLocale) : name;
   };
   if (intents.length) {
@@ -259,7 +259,7 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
     changes.push(`Sends ${ch} to you only`);
   }
   if (a.repeat === "new") lines.push("A row is reported once, the first time it matches.");
-  const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => m.intents[x.intent]?.batch ?? 1));
+  const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => own(m.intents, x.intent)?.batch ?? 1));
   lines.push(`At most ${cap} ${cap === 1 ? "row" : "rows"} per run.`);
   return { title: localize(a.title, locale, m.defaultLocale), lines, reads: d.reads, changes };
 }
@@ -489,7 +489,7 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
 
     if (!opts.act) throw new BisqueError("this host cannot run intents from automations");
     // The smallest batch of any step bounds how many rows one run takes on.
-    const cap = Math.min(...intents.map((x) => m.intents[x.intent]?.batch ?? 1), MAX_REPORTED_ROWS);
+    const cap = Math.min(...intents.map((x) => own(m.intents, x.intent)?.batch ?? 1), MAX_REPORTED_ROWS);
     const batch = report.slice(0, cap);
     const progress: Record<string, number> = { ...state.progress };
     const failed: string[] = [];

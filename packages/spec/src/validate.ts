@@ -1,4 +1,4 @@
-import { nest, problem, type Problem, type Role } from "@bisque/core";
+import { nest, own, problem, type Problem, type Role } from "@bisque/core";
 import { canAct, type ContractManifest, type FieldType } from "@bisque/contract";
 import { validateIR, zodProblems, type Column } from "@bisque/ir";
 import { DraftSchema, type ArgExpr, type Draft, type Spec } from "./schema";
@@ -54,7 +54,7 @@ export function unsafeTextProblems(input: unknown): Problem[] {
 function paramTypes(spec: Spec, m: ContractManifest): Record<string, FieldType | "any"> {
   const out: Record<string, FieldType | "any"> = {};
   for (const [name, p] of Object.entries(spec.params ?? {})) {
-    if ("bind" in p) out[name] = m.context[p.bind.slice("host.context.".length)]?.type.type ?? "any";
+    if ("bind" in p) out[name] = own(m.context, p.bind.slice("host.context.".length))?.type.type ?? "any";
     else out[name] = p.control === "slider" ? "number" : p.control === "toggle" ? "boolean" : "any";
   }
   return out;
@@ -125,7 +125,7 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   const spec = draft.body;
 
   // Placement (S): the slot must exist and accept this kind.
-  const slot = m.slots[draft.placement.slot];
+  const slot = own(m.slots, draft.placement.slot);
   if (!slot) P.push(problem("placement.slot", "unknown_slot", `unknown slot "${draft.placement.slot}" (slots: ${Object.keys(m.slots).join(", ")})`));
   else {
     const asPage = slot.accepts.includes("page") && !slot.accepts.includes("spec");
@@ -137,7 +137,7 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   for (const [name, p] of Object.entries(spec.params ?? {})) {
     if ("bind" in p) {
       const key = p.bind.slice("host.context.".length);
-      if (!m.context[key]) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
+      if (!own(m.context, key)) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
       else if (slot && !slot.context.includes(key))
         P.push(
           problem(`body.params.${name}.bind`, "context", `slot ${draft.placement.slot} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`),
@@ -169,13 +169,14 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   // Acts (I): every invoked intent must be declared in the manifest, exist, and be allowed (P3).
   const { intents, navigations } = invoked(spec);
   for (const i of intents) {
-    if (!m.intents[i]) P.push(problem("body", "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
+    if (!own(m.intents, i)) P.push(problem("body", "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
     else if (!draft.manifest.acts.includes(i)) P.push(problem("manifest.acts", "undeclared_act", `invokes ${i}, which the manifest does not declare`));
     else if (!canAct(m, opts.role, i)) P.push(problem("manifest.acts", "role_denied", `role ${opts.role} cannot use ${i}`));
   }
   for (const a of draft.manifest.acts) if (!intents.includes(a)) P.push(problem("manifest.acts", "unused_read", `declares ${a} but never invokes it`));
   for (const n of navigations)
-    if (!m.navigation[n]) P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
+    if (!own(m.navigation, n))
+      P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
 
   // Arguments: names must exist in the intent's schema; references must resolve.
   const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
@@ -189,13 +190,13 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
     for (const r of refs) {
       if (r.kind === "field" && !v.columns[r.name]) P.push(problem(r.path, "encode", `"${r.name}" is not a column of the query`));
       if (r.kind === "input" && !inputs.has(r.name)) P.push(problem(r.path, "encode", `"${r.name}" is not a declared row input`));
-      if (r.kind === "param" && !spec.params?.[r.name]) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
+      if (r.kind === "param" && !own(spec.params, r.name)) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
     }
   };
-  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, m.intents[spec.encode.action.intent]?.args, "body.encode.action.args");
+  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, own(m.intents, spec.encode.action.intent)?.args, "body.encode.action.args");
   if (spec.component === "grid")
-    spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, m.intents[c.edit.intent]?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
-  if (spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, "body.onClick.args");
+    spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, own(m.intents, c.edit.intent)?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
+  if (spec.onClick) checkArgs(spec.onClick.args, own(m.navigation, spec.onClick.navigate)?.args, "body.onClick.args");
 
   // Locales (I16): the default locale is required by the card; missing others fall back.
   if (!spec.title[m.defaultLocale]) P.push(problem("body.title", "locale", `title needs a ${m.defaultLocale} entry`));

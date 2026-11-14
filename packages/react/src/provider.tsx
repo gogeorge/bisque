@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Identity, IntentHandler, NavigationHandler } from "@bisque/core";
+import { own, type Identity, type IntentHandler, type NavigationHandler } from "@bisque/core";
 import { canAutomate, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisque/contract";
 import type { Executor } from "@bisque/ir";
 import { mergeTheme, type Artifact, type Automation, type Draft } from "@bisque/spec";
@@ -114,6 +114,21 @@ export function useBisque(): Ctx {
 let idSeq = 0;
 const newId = () => `a_${Date.now().toString(36)}${(++idSeq).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+/**
+ * A view of whatever record `ref` holds now, so a runner built once calls the
+ * host's latest handlers. It reports only the record's own entries, so
+ * `own()` finds them and nothing on Object.prototype.
+ */
+function liveRecord<V>(ref: { current: Record<string, V> }): Record<string, V> {
+  return new Proxy({} as Record<string, V>, {
+    get: (_, k) => (typeof k === "string" ? own(ref.current, k) : undefined),
+    has: (_, k) => typeof k === "string" && Object.hasOwn(ref.current, k),
+    ownKeys: () => Object.keys(ref.current),
+    getOwnPropertyDescriptor: (_, k) =>
+      typeof k === "string" && Object.hasOwn(ref.current, k) ? { value: ref.current[k], enumerable: true, configurable: true, writable: false } : undefined,
+  });
+}
+
 export function BisqueProvider(p: BisqueProviderProps) {
   const manifest = useMemo(() => toManifest(p.config), [p.config]);
   const identityRef = useRef(p.identity);
@@ -148,17 +163,17 @@ export function BisqueProvider(p: BisqueProviderProps) {
     const run = createIntentRunner({
       contract: p.config,
       manifest,
-      handlers: new Proxy({}, { get: (_, k: string) => handlersRef.current[k] }) as Record<string, IntentHandler>,
+      handlers: liveRecord(handlersRef),
       identity,
       confirm: (req) => new Promise<boolean>((resolve) => setConfirms((q) => [...q, { id: ++idSeq, req, resolve }])),
       flag: (_, message) => toast(`⚠ ${t(identity().locale, "undeclared")}: ${message}`),
     });
     return async (req: Parameters<typeof run>[0]) => {
       const out = await run(req);
-      const policy = p.config.intents[req.intent]?.policy;
+      const policy = own(p.config.intents, req.intent)?.policy;
       if (out.ok && policy !== "silent") {
         const n = req.calls.length;
-        const label = p.config.intents[req.intent]?.label;
+        const label = own(p.config.intents, req.intent)?.label;
         const name = typeof label === "string" ? label : (label?.[identity().locale] ?? label?.[manifest.defaultLocale] ?? req.intent);
         toast(`${name}${n > 1 ? ` × ${n}` : ""} ✓`, out.undo);
       } else if (!out.ok && out.error !== "cancelled") toast(out.message, out.undo);
@@ -168,7 +183,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
 
   const navRef = useRef(p.navigation ?? {});
   navRef.current = p.navigation ?? {};
-  const navigate = useMemo(() => createNavigator(p.config, new Proxy({}, { get: (_, k: string) => navRef.current[k] }) as Record<string, NavigationHandler>), [p.config]);
+  const navigate = useMemo(() => createNavigator(p.config, liveRecord(navRef)), [p.config]);
 
   const sharedCache = useRef<{ version: unknown; values: SharedValues } | null>(null);
   const sharedValues = useCallback(async () => {

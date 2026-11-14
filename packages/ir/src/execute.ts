@@ -1,4 +1,4 @@
-import { BisqueError, MAX_ROWS, canonicalJson } from "@bisque/core";
+import { BisqueError, MAX_ROWS, canonicalJson, own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
@@ -37,7 +37,7 @@ export function addDaysIso(date: string, days: number): string {
 
 function resolveScalar(v: IRScalar, opts: RunOptions): unknown {
   if (v && typeof v === "object" && "param" in v) {
-    if (!opts.params || !(v.param in opts.params)) throw new BisqueError(`param "${v.param}" has no value`);
+    if (!opts.params || !Object.hasOwn(opts.params, v.param)) throw new BisqueError(`param "${v.param}" has no value`);
     return opts.params[v.param];
   }
   if (v && typeof v === "object" && "today" in v) return addDaysIso(opts.today ?? new Date().toISOString().slice(0, 10), v.today);
@@ -106,15 +106,15 @@ function compareValues(a: unknown, b: unknown): number {
 export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   const m = opts.manifest;
   const { ir, resolution } = resolveMatches(input, src, m);
-  const scanRes = m.resources[ir.scan];
+  const scanRes = own(m.resources, ir.scan);
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
   let rows = src(ir.scan).map((r) => prefix(ir.scan, r));
   const inScope = new Set([ir.scan]);
   for (const j of ir.join ?? []) {
     const on = qualify(ir.scan, j.on);
     const [res, field] = [on.slice(0, on.indexOf(".")), on.slice(on.indexOf(".") + 1)];
-    if (!inScope.has(res) || m.resources[res]?.fields[field]?.ref !== j.to) throw new BisqueError("undeclared join", []);
-    const key = m.resources[j.to].key ?? "id";
+    if (!inScope.has(res) || own(own(m.resources, res)?.fields, field)?.ref !== j.to) throw new BisqueError("undeclared join", []);
+    const key = own(m.resources, j.to)?.key ?? "id";
     const idx = new Map(src(j.to).map((t) => [String(t[key]), prefix(j.to, t)]));
     // Many-to-one: each row gains at most one partner, so cardinality never grows.
     rows = rows.map((r) => ({ ...r, ...(idx.get(String(r[on])) ?? {}) }));

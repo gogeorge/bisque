@@ -1,4 +1,4 @@
-import { problem, type Problem, type Role } from "@bisque/core";
+import { own, problem, type Problem, type Role } from "@bisque/core";
 import { canWorkspace, themeLabel, type ContractManifest } from "@bisque/contract";
 
 /**
@@ -20,7 +20,7 @@ const MAX_TOKENS = 32;
 
 /** Whether one value fits its token's declared type. */
 export function themeValueOk(m: ContractManifest, token: string, value: unknown): boolean {
-  const t = m.theme?.[token];
+  const t = own(m.theme, token);
   if (!t || typeof value !== "string" || value.length > 64) return false;
   if (t === "color") return THEME_COLOR.test(value);
   if (t === "length") return THEME_LENGTH.test(value);
@@ -41,7 +41,7 @@ export function validateThemeTokens(input: unknown, m: ContractManifest, opts: {
   if (entries.length > MAX_TOKENS) P.push(problem("tokens", "limit", `at most ${MAX_TOKENS} tokens`));
   for (const [k, v] of entries) {
     const path = `tokens.${k}`;
-    const t = m.theme[k];
+    const t = own(m.theme, k);
     if (!t) {
       P.push(problem(path, "unknown_field", `"${k}" is not a theme token (tokens: ${declared.join(", ")})`));
       continue;

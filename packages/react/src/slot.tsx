@@ -1,3 +1,4 @@
+import { own } from "@bisque/core";
 import { useEffect, useState } from "react";
 import { localize, type Artifact } from "@bisque/spec";
 import { ArtifactView } from "./artifact-view";
@@ -36,7 +37,7 @@ export type BisqueSlotProps = {
  */
 export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlotProps) {
   const b = useBisque();
-  const slot = b.manifest.slots[id];
+  const slot = own(b.manifest.slots, id);
   const artifacts = useSlotArtifacts(id);
   if (!slot) {
     if (typeof console !== "undefined") console.warn(`[bisque] <BisqueSlot id="${id}"> is not declared in the contract`);
@@ -93,7 +94,7 @@ export function BisqueNav({ slot, current, onSelect, renderItem, context = {} }:
     active: a.id === current,
     select: () => onSelect(a.id),
   }));
-  const canAuthor = !!b.conductor && b.manifest.slots[slot]?.accepts.includes("page");
+  const canAuthor = !!b.conductor && own(b.manifest.slots, slot)?.accepts.includes("page");
   return (
     <>
       {items.map((it) =>
