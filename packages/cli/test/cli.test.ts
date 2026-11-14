@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider } from "@bisque/conductor";
 import { sankeyDraft } from "../../../examples/4caster-fixture/src";
 import { check, init, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
+import { artifactsMigration } from "../src/templates";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TMP = join(here, "../.tmp");
@@ -264,5 +265,26 @@ export const fixtures = f;
     expect(text).toContain("review sheet not signed for this contract");
     await review(root, { sign: "dev@4caster" });
     expect((await check(root, { artifacts: "artifacts.json", acceptBreaking: true })).code).toBe(0);
+  });
+});
+
+describe("artifacts migration", () => {
+  const sql = artifactsMigration();
+  const policy = (name: string) => sql.slice(sql.indexOf(`create policy bisque_artifacts_${name}`)).split(";")[0];
+
+  it("scopes every policy to the user's tenant", () => {
+    for (const p of ["read", "insert", "update"]) expect(policy(p)).toContain("tenant = public.bisque_artifacts_tenant()");
+    expect(policy("update")).toMatch(/with check \(tenant = /);
+  });
+
+  it("defaults the tenant to one per user when the JWT names none", () => {
+    expect(sql).toContain("coalesce(auth.jwt() -> 'app_metadata' ->> 'tenant', auth.uid()::text)");
+  });
+
+  it("lets an update change only status, the head flag, hidden_by and the stamp; others only themselves in hidden_by", () => {
+    const guard = sql.slice(sql.indexOf("_guard() returns trigger"), sql.indexOf("create trigger"));
+    expect(guard).toContain("array['status', 'is_head', 'hidden_by', 'updated_at', 'updated_by']");
+    expect(guard).toContain("cannot become the head again");
+    expect(guard).toMatch(/where u <> me[\s\S]*where u <> me/);
   });
 });

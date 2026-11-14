@@ -30,7 +30,7 @@ export async function POST() {
   return mintBisqueToken({
     secret: process.env.${PRODUCT.envPrefix}SECRET_KEY!,
     app: ${JSON.stringify("TODO-app-id")},
-    tenant: "TODO-tenant", // your tenant or workspace id
+    tenant: "TODO-tenant", // your tenant or workspace id: the same one ${PRODUCT.artifactsTable}_tenant() returns in the migration
     user: data.user.id,
     role: "member", // map your roles here
     ttl: 900,
@@ -57,8 +57,9 @@ export function cspSnippet(_app: string): string {
 /**
  * The artifact store in the host's own database (decision D1). One row per
  * revision; the head is the current one. RLS: users see their own artifacts
- * and the workspace's; only owners change an artifact; others may only hide
- * a workspace artifact for themselves.
+ * and their tenant's workspace ones, never another tenant's; content changes
+ * only as a new revision through `_save`; only owners archive or retire a
+ * head; others may only hide a workspace artifact for themselves.
  */
 export function artifactsMigration(): string {
   const t = PRODUCT.artifactsTable;
@@ -87,26 +88,46 @@ create table if not exists public.${t} (
 create unique index if not exists ${t}_head on public.${t} (id) where is_head;
 create index if not exists ${t}_slot on public.${t} (tenant, slot) where is_head;
 
+-- The signed-in user's tenant. Replace the body with your own lookup, such as a
+-- memberships table. By default it reads app_metadata.tenant from the user's JWT;
+-- a user without one is a tenant of their own, so nothing is shared by mistake.
+create or replace function public.${t}_tenant() returns text
+language sql stable as $$
+  select coalesce(auth.jwt() -> 'app_metadata' ->> 'tenant', auth.uid()::text)
+$$;
+
 alter table public.${t} enable row level security;
 
 create policy ${t}_read on public.${t} for select to authenticated
-  using (owner = auth.uid()::text or visibility = 'workspace');
+  using (tenant = public.${t}_tenant() and (owner = auth.uid()::text or visibility = 'workspace'));
 
 create policy ${t}_insert on public.${t} for insert to authenticated
-  with check (owner = auth.uid()::text and updated_by = auth.uid()::text);
+  with check (owner = auth.uid()::text and updated_by = auth.uid()::text and tenant = public.${t}_tenant());
 
 create policy ${t}_update on public.${t} for update to authenticated
-  using (owner = auth.uid()::text or visibility = 'workspace');
+  using (tenant = public.${t}_tenant() and (owner = auth.uid()::text or visibility = 'workspace'))
+  with check (tenant = public.${t}_tenant());
 
--- Non-owners may only change hidden_by (Hide for me).
+-- Updates never rewrite a revision: content changes only as a new row through
+-- ${t}_save. The owner may archive, retire the head and stamp who did it;
+-- anyone else may only add or remove themselves in hidden_by (Hide for me).
 create or replace function public.${t}_guard() returns trigger language plpgsql as $$
+declare
+  me text := auth.uid()::text;
+  kept jsonb := to_jsonb(new) - array['status', 'is_head', 'hidden_by', 'updated_at', 'updated_by'];
 begin
-  if old.owner <> auth.uid()::text and (
-    new.draft is distinct from old.draft or new.visibility is distinct from old.visibility or
-    new.status is distinct from old.status or new.owner is distinct from old.owner or
-    new.is_head is distinct from old.is_head
-  ) then
-    raise exception '${PRODUCT.name}: only the owner can change this artifact';
+  if kept is distinct from (to_jsonb(old) - array['status', 'is_head', 'hidden_by', 'updated_at', 'updated_by']) then
+    raise exception '${PRODUCT.name}: a revision never changes; save a new one';
+  end if;
+  if new.is_head and not old.is_head then
+    raise exception '${PRODUCT.name}: a retired revision cannot become the head again';
+  end if;
+  if old.owner <> me then
+    if (to_jsonb(new) - 'hidden_by') is distinct from (to_jsonb(old) - 'hidden_by')
+      or exists (select 1 from (select unnest(new.hidden_by) except select unnest(old.hidden_by)) d(u) where u <> me)
+      or exists (select 1 from (select unnest(old.hidden_by) except select unnest(new.hidden_by)) d(u) where u <> me) then
+      raise exception '${PRODUCT.name}: only the owner can change this artifact';
+    end if;
   end if;
   return new;
 end $$;
