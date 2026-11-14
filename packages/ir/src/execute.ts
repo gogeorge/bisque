@@ -80,9 +80,14 @@ function aggregate(agg: string, field: string, rows: Row[]): unknown {
   if (agg === "count") return field === "*" ? rows.length : rows.filter((r) => r[field] != null).length;
   const vals = rows.map((r) => r[field]).filter((v) => v != null);
   if (agg === "countDistinct") return new Set(vals.map(String)).size;
-  if (!vals.length) return agg === "sum" ? 0 : null;
-  if (agg === "sum") return clean((vals as number[]).reduce((a, b) => a + b, 0));
-  if (agg === "avg") return clean((vals as number[]).reduce((a, b) => a + b, 0) / vals.length);
+  if (agg === "sum" || agg === "avg") {
+    // Numbers often arrive as strings (numeric columns over JSON); `+` would join them, so they are converted, and anything that is no number is left out.
+    const nums = vals.map(Number).filter(Number.isFinite);
+    if (!nums.length) return agg === "sum" ? 0 : null;
+    const total = nums.reduce((a, b) => a + b, 0);
+    return clean(agg === "sum" ? total : total / nums.length);
+  }
+  if (!vals.length) return null;
   // biome-ignore lint/complexity/useMathMinMax: also compares dates and strings, which Math.min would turn into NaN.
   if (agg === "min") return vals.reduce((a, b) => ((b as number) < (a as number) ? b : a));
   // biome-ignore lint/complexity/useMathMinMax: as for min.
