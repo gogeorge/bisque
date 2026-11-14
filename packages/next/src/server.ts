@@ -22,6 +22,8 @@ export async function mintBisqueToken(o: MintOptions): Promise<Response> {
   const app = o.app ?? process.env[`${PRODUCT.envPrefix}APP`];
   if (!o.secret) throw new Error(`${ENV.secretKey} is not set`);
   if (!app) throw new Error(`pass app, or set ${PRODUCT.envPrefix}APP`);
+  // The conductor refuses tokens without these, so say which one is missing here, where the host can fix it.
+  for (const k of ["tenant", "user", "role"] as const) if (typeof o[k] !== "string" || !o[k]) throw new Error(`mintBisqueToken: ${k} must be a non-empty string`);
   const ttl = Math.min(Math.max(o.ttl ?? 900, 60), 3600);
   const now = Date.now();
   const token = await signToken({ app, tenant: o.tenant, sub: o.user, role: o.role, ...(o.locale ? { locale: o.locale } : {}) }, o.secret, ttl, now);
