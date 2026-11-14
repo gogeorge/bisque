@@ -10,6 +10,14 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 - **Shared conductor storage.** `kvRegistry`, `kvProposals` and `kvLimiter` keep contracts, open proposals and limit counts in any `KeyValue`; `redisRestKv` speaks the Redis REST API of Upstash and Vercel's Redis integration. Both entry points use it when `BISQUE_REDIS_REST_URL` and `_TOKEN` (or `UPSTASH_REDIS_REST_*`, `KV_REST_API_*`) are set.
 - **Key rotation.** An app's `previousSecretKeys` (`BISQUE_PREVIOUS_SECRET_KEYS`) still verify tokens and pushes. `pushKey` (`BISQUE_PUSH_KEY`), when set, becomes the only key `bisque push` accepts, and the CLI sends it.
 - **Token claims are checked.** `verifyToken` refuses non-HS256 headers, missing or empty `app`, `tenant`, `sub` and `role`, and tokens issued more than a minute ahead. It takes a list of secrets. A new `"claims"` error joins `malformed`, `signature` and `expired`.
+- **Fixes from a review.**
+  - **Row-level security** in the generated artifacts migration now scopes every policy to the tenant (`bisque_artifacts_tenant()`), and updates can no longer rewrite a revision or move an artifact between tenants. Re-run `bisque init` or apply the new policies by hand.
+  - **Names on `Object.prototype`** (`constructor`, `toString`) no longer crash validators or pass as declared resources, fields, slots, channels or intents (`own()` in `@bisque/core`).
+  - **`push` validates the manifest** (`validateManifest`) and answers 422 with problems.
+  - **Automations never run an intent twice** when a handler throws or the message fails after the intents ran.
+  - **The composer** clips history turns to the protocol's limit, menu actions report failures, and the session token is dropped when the signed-in user changes (`ConductorClient.forget`).
+  - **Queries:** a comparison takes one value (lists only with `in`/`notIn`); the in-memory executor reads number fields that arrive as strings as numbers; `remoteExecutor` caches by full query text.
+  - **`mintBisqueToken`** refuses an empty tenant, user or role.
 - **Internal:** the renderer catalog and the composer are split into smaller modules (public names unchanged); CI checks formatting.
 
 ## 0.2.0
