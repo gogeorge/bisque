@@ -42,6 +42,8 @@ function columnLabel(c: Ctx, col: string): string {
     const { agg, field, as } = measureOf(raw);
     if (as === col) return measurePhrase(c, agg, field, true);
   }
+  const b = col.includes(".") ? undefined : ir.bucket?.find((x) => x.as === col);
+  if (b) return `${b.by} of ${columnLabel(c, b.field)}`;
   const [res, f] = col.includes(".") ? [col.slice(0, col.indexOf(".")), col.slice(col.indexOf(".") + 1)] : [ir.scan, col];
   return fieldLabel(c.m, res, f);
 }

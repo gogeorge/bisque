@@ -1,6 +1,6 @@
 import { BisqueError, MAX_ROWS, canonicalJson, own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
-import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
+import { bucketDate, measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
 
 export type Source = (resource: string) => Row[];
@@ -139,6 +139,11 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
     // Many-to-one: each row gains at most one partner, so cardinality never grows.
     rows = rows.map((r) => ({ ...r, ...(idx.get(String(r[on])) ?? {}) }));
     inScope.add(j.to);
+  }
+  for (const b of ir.bucket ?? []) {
+    const from = qualify(ir.scan, b.field);
+    const to = `${ir.scan}.${b.as}`;
+    rows = rows.map((r) => ({ ...r, [to]: bucketDate(r[from], b.by) }));
   }
   for (const c of ir.where ?? []) {
     const f = qualify(ir.scan, c[0]);

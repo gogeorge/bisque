@@ -2,7 +2,7 @@ import { BisqueError, MAX_ROWS, own, type Role } from "@bisque/core";
 import { canRead, sharedFieldKeys, type ContractManifest, type FieldType } from "@bisque/contract";
 import { addDaysIso, type QueryResult } from "./execute";
 import { resolveMatches } from "./match";
-import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
+import { type BucketUnit, measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
 import { ServerQueryRequestSchema } from "./server";
 import { type Column, validateIR, zodProblems } from "./validate";
 
@@ -121,8 +121,12 @@ export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
     return { ...j, alias: a };
   });
 
-  const col = (name: string) => {
+  const buckets = new Map((ir.bucket ?? []).map((b) => [b.as, b]));
+  const col = (name: string): string => {
     const dot = name.indexOf(".");
+    const b = dot < 0 ? buckets.get(name) : undefined;
+    // A bucket is an expression over a declared field; its unit is one of five fixed words.
+    if (b) return bucketSql(dialect, col(b.field), b.by);
     const [res, field] = dot < 0 ? [ir.scan, name] : [name.slice(0, dot), name.slice(dot + 1)];
     const a = alias.get(res);
     // validateIR has checked all of this; the checks stay so a bug elsewhere cannot put an undeclared name in the text.
@@ -206,6 +210,30 @@ export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
   const limit = Math.min(ir.limit, scanRes.cap ?? MAX_ROWS, MAX_ROWS);
   b.raw(` limit ${limit}`);
   return { text: b.text, values: b.values, limit };
+}
+
+/**
+ * The start of a date's bucket as YYYY-MM-DD text, matching bucketDate in
+ * memory: weeks start on Monday, and date-times are read in the session's
+ * time zone (run it in UTC, as for comparisons).
+ */
+function bucketSql(dialect: SqlDialect, src: string, by: BucketUnit): string {
+  if (dialect === "postgres") {
+    const unit = { day: "day", week: "week", month: "month", quarter: "quarter", year: "year" }[by];
+    return `to_char(date_trunc('${unit}', (${src})::timestamp), 'YYYY-MM-DD')`;
+  }
+  switch (by) {
+    case "day":
+      return `date(${src})`;
+    case "week":
+      return `date(${src}, '-' || ((cast(strftime('%w', ${src}) as integer) + 6) % 7) || ' days')`;
+    case "month":
+      return `strftime('%Y-%m-01', ${src})`;
+    case "quarter":
+      return `printf('%s-%02d-01', strftime('%Y', ${src}), ((cast(strftime('%m', ${src}) as integer) - 1) / 3) * 3 + 1)`;
+    case "year":
+      return `strftime('%Y-01-01', ${src})`;
+  }
 }
 
 /** Runs SQL with bind values and returns plain row objects: `(text, values) => pool.query(text, values).then((r) => r.rows)`. */

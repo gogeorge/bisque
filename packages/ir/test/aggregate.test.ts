@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineBisque, toManifest, z } from "@bisque/contract";
-import { resolveMatches, runIR } from "../src";
+import { bucketDate, compileSql, resolveMatches, runIR, scopedTable, validateIR } from "../src";
 it("sums and averages numbers that arrive as strings, and skips what is not a number", () => {
   const m = toManifest(defineBisque({ app: "a", version: "1.0.0", resources: { t: { fields: { id: z.string(), v: z.number() } } }, slots: { s: { accepts: ["spec"] } } }));
   const rows = [
@@ -71,5 +71,66 @@ describe("match", () => {
   it("still asks when the best tier holds several", () => {
     expect(resolve("mega")).toMatchObject({ status: "ambiguous", values: ["Mega Image", "Mega Store"] });
     expect(resolve("zzz")).toMatchObject({ status: "unmatched" });
+  });
+});
+
+describe("date buckets", () => {
+  it("round to the start of the day, ISO week, month, quarter and year, in UTC", () => {
+    // 2026-11-15 is a Sunday; its ISO week starts on Monday 2026-11-09.
+    expect(bucketDate("2026-11-15", "week")).toBe("2026-11-09");
+    expect(bucketDate("2026-11-09", "week")).toBe("2026-11-09");
+    expect(bucketDate("2027-01-01", "week")).toBe("2026-12-28");
+    expect(bucketDate("2026-11-15T23:30:00-02:00", "day")).toBe("2026-11-16");
+    expect(bucketDate("2026-11-15", "month")).toBe("2026-11-01");
+    expect(bucketDate("2026-08-31", "quarter")).toBe("2026-07-01");
+    expect(bucketDate("2026-12-31", "year")).toBe("2026-01-01");
+    expect([bucketDate(null, "day"), bucketDate("", "day"), bucketDate("soon", "day")]).toEqual([null, null, null]);
+  });
+
+  const m = toManifest(
+    defineBisque({
+      app: "a",
+      version: "1.0.0",
+      resources: { t: { fields: { id: z.string(), at: z.iso.date(), name: z.string(), n: z.number() } } },
+      slots: { s: { accepts: ["spec"] } },
+    }),
+  );
+  const v = (ir: object) => validateIR({ scan: "t", limit: 10, ...ir }, m, { role: "member" });
+
+  it("validate as columns of type date, usable in groupBy, where, select and orderBy", () => {
+    const r = v({
+      bucket: [{ field: "at", by: "month", as: "month" }],
+      where: [["month", ">=", "2026-01-01"]],
+      groupBy: ["month"],
+      measures: [{ sum: "n", as: "total" }],
+      orderBy: [["month", "asc"]],
+    });
+    expect(r.problems).toEqual([]);
+    expect(r.columns.month).toMatchObject({ type: "date", label: "month of at" });
+  });
+
+  it("refuse non-date fields, names that shadow a field or repeat, and unknown units", () => {
+    expect(v({ bucket: [{ field: "name", by: "month", as: "m" }], select: ["m"] }).problems.map((p) => p.message)).toContainEqual(expect.stringMatching(/round date fields/));
+    expect(v({ bucket: [{ field: "at", by: "month", as: "name" }], select: ["name"] }).problems.map((p) => p.message)).toContainEqual(expect.stringMatching(/already a field/));
+    expect(
+      v({
+        bucket: [
+          { field: "at", by: "month", as: "m" },
+          { field: "at", by: "year", as: "m" },
+        ],
+        select: ["m"],
+      }).ok,
+    ).toBe(false);
+    expect(v({ bucket: [{ field: "at", by: "fortnight", as: "m" }], select: ["m"] }).ok).toBe(false);
+    expect(v({ bucket: [{ field: "at", by: "month", as: "bad name" }], select: ["id"] }).ok).toBe(false);
+  });
+
+  it("compile to fixed SQL around a quoted field, never to text from the request", () => {
+    const q = compileSql({ scan: "t", bucket: [{ field: "at", by: "week", as: "wk" }], groupBy: ["wk"], measures: [{ count: "*", as: "n" }], limit: 5 } as never, {
+      manifest: m,
+      from: (r) => scopedTable(r, { tenant: "x" }),
+    });
+    expect(q.text).toContain(`to_char(date_trunc('week', (t0."at")::timestamp), 'YYYY-MM-DD') as "wk"`);
+    expect(q.text).toContain(`group by to_char(date_trunc('week', (t0."at")::timestamp), 'YYYY-MM-DD')`);
   });
 });

@@ -128,6 +128,34 @@ const cases: [string, Record<string, unknown>, Record<string, unknown>?][] = [
       limit: 10,
     },
   ],
+  ...(["day", "week", "month", "quarter", "year"] as const).map((by): [string, Record<string, unknown>] => [
+    `pieces per ${by} of delivery date, from a date bucket`,
+    {
+      scan: "order_lines",
+      bucket: [{ field: "delivery_date", by, as: "period" }],
+      groupBy: ["period"],
+      measures: [
+        { sum: "qty_pieces", as: "pieces" },
+        { count: "*", as: "lines" },
+      ],
+      orderBy: [["period", "asc"]],
+      limit: 500,
+    },
+  ]),
+  [
+    "a bucket filtered on and selected beside its field",
+    {
+      scan: "stock_lots",
+      bucket: [{ field: "expiry_date", by: "month", as: "expiry_month" }],
+      where: [["expiry_month", ">=", "2026-11-01"]],
+      select: ["id", "expiry_date", "expiry_month"],
+      orderBy: [
+        ["expiry_date", "asc"],
+        ["id", "asc"],
+      ],
+      limit: 500,
+    },
+  ],
   ["a limit below the match count reports the total and truncation", { scan: "order_lines", select: ["id", "qty_pieces"], orderBy: [["id", "asc"]], limit: 7 }],
 ];
 

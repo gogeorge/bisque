@@ -34,10 +34,13 @@ export function zodProblems(err: z.ZodError, prefix = ""): Problem[] {
   return err.issues.map((i) => problem([prefix, ...i.path.map(String)].filter(Boolean).join("."), "schema", i.message));
 }
 
-type Scope = { scan: string; resources: Set<string> };
+/** `buckets`: the query's bucket columns, by name; they read as fields of the scan. */
+type Scope = { scan: string; resources: Set<string>; buckets?: Map<string, FieldDescriptor> };
 
 export function resolveField(m: ContractManifest, scope: Scope, name: string): { resource: string; field: string; desc: FieldDescriptor } | string {
   const dot = name.indexOf(".");
+  const bucket = dot < 0 ? scope.buckets?.get(name) : undefined;
+  if (bucket) return { resource: scope.scan, field: name, desc: bucket };
   const [resource, field] = dot < 0 ? [scope.scan, name] : [name.slice(0, dot), name.slice(dot + 1)];
   if (!scope.resources.has(resource)) {
     return own(m.resources, resource) ? `"${resource}" is not joined; add a join along a declared reference to use ${name}` : `unknown resource "${resource}"`;
@@ -82,6 +85,20 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     scope.resources.add(j.to);
   });
   out.touched = [...scope.resources];
+
+  // Buckets: a date field rounded to a period, as a new column. Declared after
+  // the joins, so a bucket may round a joined resource's date too.
+  const buckets = new Map<string, FieldDescriptor>();
+  (ir.bucket ?? []).forEach((b, i) => {
+    const path = `bucket.${i}`;
+    const f = resolveField(m, scope, b.field);
+    if (typeof f === "string") return P.push(problem(`${path}.field`, "unknown_field", f));
+    if (f.desc.type !== "date" && f.desc.type !== "datetime") return P.push(problem(`${path}.field`, "type", `${b.field} is ${f.desc.type}; buckets round date fields`));
+    if (own(own(m.resources, ir.scan)?.fields, b.as) || buckets.has(b.as))
+      return P.push(problem(`${path}.as`, "schema", `"${b.as}" is already a field or bucket; name the bucket something else, such as ${b.by}_of_${f.field}`));
+    buckets.set(b.as, { type: "date", nullable: f.desc.nullable, label: `${b.by} of ${f.desc.label ?? f.field.replace(/_/g, " ")}` });
+  });
+  scope.buckets = buckets;
 
   const params = new Set<string>();
   const checkValue = (path: string, v: IRValue, desc: FieldDescriptor) => {
