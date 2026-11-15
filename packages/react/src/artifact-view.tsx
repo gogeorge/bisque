@@ -150,7 +150,28 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
 }
 
 /** A saved artifact on a host page: card, menu, footer text (Fig. 3). */
-export function ArtifactView({ artifact, context, renderers }: { artifact: Artifact; context: Record<string, unknown>; renderers?: RendererMap }) {
+/** How the user arranged this view in its slot, and how to change that. Present inside a BisqueSlot. */
+export type Arrangement = {
+  pinned: boolean;
+  narrow: boolean;
+  collapsed: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  move: (d: -1 | 1) => void;
+  toggle: (k: "narrow" | "collapsed" | "pinned") => void;
+};
+
+export function ArtifactView({
+  artifact,
+  context,
+  renderers,
+  arrangement: ar,
+}: {
+  artifact: Artifact;
+  context: Record<string, unknown>;
+  renderers?: RendererMap;
+  arrangement?: Arrangement;
+}) {
   const b = useBisque();
   const { manifest, locale } = b;
   const me = b.identity();
@@ -175,6 +196,12 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   // Anyone who can see a view may copy it for themselves; the copy is checked against their own role.
   if (!broken) items.push([t(locale, "duplicate"), () => void b.duplicate(artifact)]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
+  if (ar) {
+    items.push([t(locale, ar.pinned ? "unpin" : "pin"), () => ar.toggle("pinned")]);
+    if (ar.canMoveUp) items.push([t(locale, "moveUp"), () => ar.move(-1)]);
+    if (ar.canMoveDown) items.push([t(locale, "moveDown"), () => ar.move(1)]);
+    items.push([t(locale, ar.narrow ? "makeWide" : "makeNarrow"), () => ar.toggle("narrow")]);
+  }
   if (mine && canWorkspace(manifest, me.role))
     items.push(
       artifact.visibility === "private"
@@ -197,7 +224,10 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
     ]);
 
   return (
-    <section className={`bq-card${broken ? " bq-warn" : ""}`} data-bisque-artifact={artifact.id}>
+    <section
+      className={`bq-card${broken ? " bq-warn" : ""}${ar?.narrow ? " bq-narrow" : ""}${ar?.collapsed ? " bq-collapsed" : ""}${ar?.pinned ? " bq-pinned" : ""}`}
+      data-bisque-artifact={artifact.id}
+    >
       <div className="bq-card-head">
         {renaming === null ? (
           <h3 className="bq-card-title" title={d.title}>
@@ -235,6 +265,23 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
           {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}
+          {ar?.pinned && (
+            <span className="bq-badge" title={t(locale, "pinned")}>
+              📌
+            </span>
+          )}
+          {ar && (
+            <button
+              type="button"
+              className="bq-link"
+              aria-expanded={!ar.collapsed}
+              aria-label={t(locale, ar.collapsed ? "expand" : "collapse")}
+              title={t(locale, ar.collapsed ? "expand" : "collapse")}
+              onClick={() => ar.toggle("collapsed")}
+            >
+              {ar.collapsed ? "▸" : "▾"}
+            </button>
+          )}
           <div className="bq-menu">
             <button
               type="button"
@@ -286,7 +333,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
             </button>
           )}
         </div>
-      ) : (
+      ) : ar?.collapsed ? null : (
         <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} />
       )}
       {explain && (

@@ -8,6 +8,7 @@ import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOu
 import { RevisionConflict, type ArtifactStore } from "./store";
 import { chromeVars, safePalette, themeVars, type ChromeTheme } from "./theme";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
+import { localStoragePreferenceStore, type PreferenceKind, type PreferenceStore, usePreferenceIn } from "./prefs";
 import { Composer } from "./composer";
 import { STYLES } from "./styles";
 import { t } from "./i18n";
@@ -74,6 +75,8 @@ export type BisqueProviderProps = {
    * to the conductor. Absent: no rating buttons.
    */
   onFeedback?: (f: ComposerFeedback) => void;
+  /** Where each user's settings live (arrangement, display, assistant, personalised host screens). Default: this browser. */
+  preferences?: PreferenceStore;
   palette?: string[];
   /** Today's date for `{today: n}`; defaults to the real date. */
   today?: string;
@@ -124,9 +127,17 @@ type Ctx = {
   applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
   /** The host's feedback callback, when it takes ratings. */
   feedback?: (f: ComposerFeedback) => void;
+  preferences: PreferenceStore;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
+
+/** One of the signed-in user's preferences, and a setter that validates before saving. */
+export function usePreference<K extends PreferenceKind>(kind: K, name?: string) {
+  const b = useBisque();
+  const { tenant, user } = b.identity();
+  return usePreferenceIn(b.preferences, { tenant, user }, kind, name);
+}
 
 export function useBisque(): Ctx {
   const c = useContext(BisqueContext);
@@ -393,6 +404,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
     }
   }, []);
 
+  const [defaultPrefs] = useState(() => localStoragePreferenceStore());
+  const preferences = p.preferences ?? defaultPrefs;
   const feedbackRef = useRef(p.onFeedback);
   feedbackRef.current = p.onFeedback;
   const hasFeedback = !!p.onFeedback;
@@ -439,6 +452,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAutomate: canAuto,
       applyAutomation,
       feedback,
+      preferences,
     }),
     [
       p.config,
@@ -473,6 +487,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAuto,
       applyAutomation,
       feedback,
+      preferences,
     ],
   );
 

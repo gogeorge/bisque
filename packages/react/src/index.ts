@@ -22,3 +22,14 @@ export { formatCell, inferFormat, compact, type Fmt } from "./format";
 export { t } from "./i18n";
 export { ThemeControls, ThemeSwatches } from "./theme-controls";
 export { httpQueryTransport, remoteExecutor, type RemoteExecutor, type RemoteTransport } from "./remote";
+export {
+  localStoragePreferenceStore,
+  memoryPreferenceStore,
+  PREFERENCES,
+  preferenceSchema,
+  readPreference,
+  type Preference,
+  type PreferenceKind,
+  type PreferenceScope,
+  type PreferenceStore,
+} from "./prefs";

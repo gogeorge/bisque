@@ -7,7 +7,11 @@ export const STYLES = `
 .bq-root{display:contents;--bq-accent-d:var(--bq-accent,#2f6fdb);--bq-surface-d:var(--bq-surface,#fff);--bq-ink-d:var(--bq-ink,#1b1f24);--bq-radius-d:var(--bq-radius,8px);--bq-font-d:var(--bq-font,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);--bq-muted:color-mix(in srgb,var(--bq-ink-d) 58%,transparent);--bq-border:color-mix(in srgb,var(--bq-ink-d) 14%,transparent);--bq-soft:color-mix(in srgb,var(--bq-ink-d) 5%,transparent)}
 .bq-root *{box-sizing:border-box}
 .bq-slot,.bq-sheet,.bq-dialog,.bq-toasts{font-family:var(--bq-font-d);color:var(--bq-ink-d)}
-.bq-slot{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+.bq-slot{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+.bq-slot>*{flex:1 1 100%;min-width:0}
+.bq-slot>.bq-narrow{flex:1 1 calc(50% - 6px)}
+.bq-collapsed .bq-card-head{margin-bottom:0}
+@media (max-width:640px){.bq-slot>.bq-narrow{flex-basis:100%}}
 .bq-empty{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border:1px dashed var(--bq-border);border-radius:var(--bq-radius-d);color:var(--bq-muted);font-size:13px}
 .bq-card{background:var(--bq-surface-d);border:1px solid var(--bq-border);border-radius:var(--bq-radius-d);padding:12px 14px;min-width:0}
 .bq-card-head{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
