@@ -99,6 +99,11 @@ export const STYLES = `
 .bq-cellbar{position:absolute;left:0;top:20%;bottom:20%;background:color-mix(in srgb,var(--bq-accent-d) 18%,transparent);border-radius:2px;pointer-events:none}
 .bq-cell{position:relative}
 .bq-total td{font-weight:650;border-top:1px solid var(--bq-border);border-bottom:0}
+.bq-target line{stroke:var(--bq-ink-d);stroke-width:1.5;stroke-dasharray:5 4;opacity:.7}
+.bq-progress{display:flex;flex-direction:column;gap:3px;margin-top:6px;max-width:260px}
+.bq-progress-track{height:6px;border-radius:3px;background:var(--bq-soft);overflow:hidden}
+.bq-progress-fill{height:100%;background:var(--bq-accent-d);border-radius:3px}
+.bq-progress-fill.bq-done{background:#1e7a46}
 .bq-caption{margin:2px 0 8px;font-size:13px;color:var(--bq-muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .bq-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bq-rename{display:flex;gap:6px;align-items:center;flex:1;min-width:0}

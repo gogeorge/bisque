@@ -45,15 +45,15 @@ Output columns are named exactly as written in groupBy/select, plus each measure
 
 encode by component (every referenced name must be an output column):
 - sankey: { "source": col, "target": col, "value": number col, "label": "value" | "share-of-source" | "share-of-total" }
-- bar: { "x": col, "y": number col | [number cols], "series": col?, "stacked": bool?, "horizontal": bool? }
-- line, area: { "x": col, "y": number col | [number cols], "series": col? }
+- bar: { "x": col, "y": number col | [number cols], "series": col?, "stacked": bool?, "horizontal": bool?, "target": { "value": n, "label": {..}? }? }   // target: a dashed goal line, only when the user names a goal
+- line, area: { "x": col, "y": number col | [number cols], "series": col?, "target": { "value": n }? }
 - pie: { "label": col, "value": number col, "donut": bool? } — shares of a whole; one groupBy, one measure; add otherBucket for many labels
 - scatter: { "x": number col, "y": number col, "label": col?, "series": col? } — two measures per group
 - heatmap: { "x": col, "y": col, "value": number col } — two groupBy columns, one measure
 - table: { "columns": [{ "field": col, "label": {..}?, "format": "number"|"money"|"percent"|"date"|"month"|"text"?, "highlight": [{ "op": "<"|"<="|">"|">="|"="|"!=", "value": v, "tone": "good"|"bad"|"warn" }]?, "bar": bool? }], "totals": bool? }
   highlight marks cells (first matching rule wins; at most 3); bar draws an in-cell bar for a number column; totals adds a sum row. Use them only when the user asks.
-- kpi: { "value": number col } — query has measures and no groupBy
-- stats: { "items": [{ "value": number col, "label": {..}?, "format"? }] } — 1-6 headline numbers from measures, no groupBy
+- kpi: { "value": number col, "target": { "value": n }? } — query has measures and no groupBy; target shows progress toward the user's goal
+- stats: { "items": [{ "value": number col, "label": {..}?, "format"?, "target": { "value": n }? }] } — 1-6 headline numbers from measures, no groupBy
 - grid: { "rowKey": col, "columns": [{ "field": col, "label"?, "format"?, "edit": { "intent": "<intent>", "value": "<arg that receives the edited value>", "args": { "<arg>": <argExpr> } }? }] }
 - actionTable: { "rowKey": col, "columns": [...], "inputs": [{ "name": id, "label": {..}, "type": "number"|"text", "default"?, "min"?, "max"? }], "action": { "intent": "<intent>", "label": {..}, "args": { "<arg>": <argExpr> } } }
   One intent call per selected row; the host shows one confirmation for the whole batch.

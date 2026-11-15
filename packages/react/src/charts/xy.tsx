@@ -3,6 +3,7 @@ import type { Row } from "@bisque/ir";
 import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { compact, formatCell } from "../format";
+import { t } from "../i18n";
 import { clickProps, colLabel, fmtOf, label, niceMax, num, OTHER, type RendererProps, truncate } from "./shared";
 
 // ── Bar, line, area ────────────────────────────────────────────────────────
@@ -44,7 +45,9 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   if (!cats.length) return null;
   const horizontal = kind === "bar" && (p.spec.encode.horizontal ?? cats.length > 10);
   const get = (c: string, s: string) => val.get(`${c}\u0000${s}`) ?? 0;
-  const maxV = niceMax(Math.max(...cats.map((c) => (stacked ? seriesKeys.reduce((a, s) => a + get(c, s), 0) : Math.max(...seriesKeys.map((s) => get(c, s)))))));
+  const target = p.spec.encode.target;
+  // The scale reaches the target too, so its line is always on the chart.
+  const maxV = niceMax(Math.max(target?.value ?? 0, ...cats.map((c) => (stacked ? seriesKeys.reduce((a, s) => a + get(c, s), 0) : Math.max(...seriesKeys.map((s) => get(c, s)))))));
   const color = (i: number) => p.palette[i % p.palette.length];
   const fmt = fmtOf(p, ys[0]);
   const legend = seriesKeys.length > 1 && (
@@ -61,6 +64,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   // Dates and months on the category axis read as dates ("29 Jun", "Jul 2026"), as they do in tables.
   const xFmt = fmtOf(p, x);
   const cat = (c: string) => (xFmt === "date" || xFmt === "month" ? formatCell(c, xFmt, p.locale) : c);
+  const targetText = target ? `${target.label ? localize(target.label, p.locale, p.defaultLocale) : t(p.locale, "target")}: ${formatCell(target.value, fmt, p.locale)}` : "";
   const tip = (c: string, s: string) => `${cat(c)}${seriesKeys.length > 1 ? ` · ${series ? s : colLabel(p, s)}` : ""}: ${formatCell(get(c, s), fmt, p.locale)}`;
 
   if (horizontal) {
@@ -97,6 +101,14 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
               </g>
             );
           })}
+          {target && target.value > 0 && (
+            <g className="bq-target">
+              <line x1={sx(target.value) + left} x2={sx(target.value) + left} y1={0} y2={H - 20} />
+              <text x={sx(target.value) + left + 4} y={H - 8} className="bq-axis">
+                {targetText}
+              </text>
+            </g>
+          )}
         </svg>
         {legend}
       </>
@@ -183,6 +195,14 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
               );
             });
           })()}
+        {target && target.value > 0 && (
+          <g className="bq-target">
+            <line x1={m.l} x2={W - m.r} y1={sy(target.value)} y2={sy(target.value)} />
+            <text x={W - m.r} y={sy(target.value) - 4} textAnchor="end" className="bq-axis">
+              {targetText}
+            </text>
+          </g>
+        )}
       </svg>
       {legend}
     </>

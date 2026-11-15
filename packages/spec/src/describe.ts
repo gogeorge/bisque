@@ -240,6 +240,16 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     lines.push(`${capitalize(plural(columnLabel(c, spec.encode.x)))} after the top ${spec.otherBucket.maxCategories} are grouped as Other.`);
   const order = ir.orderBy?.[0];
   if (order && ir.limit <= 50 && spec.component !== "sankey") lines.push(`Top ${ir.limit} by ${columnLabel(c, order[0])}${order[1] === "asc" ? ", lowest first" : ""}.`);
+  const targets: [string, number][] =
+    spec.component === "bar" || spec.component === "line" || spec.component === "area" || spec.component === "kpi"
+      ? spec.encode.target
+        ? [[spec.component === "kpi" ? columnLabel(c, spec.encode.value) : "", spec.encode.target.value]]
+        : []
+      : spec.component === "stats"
+        ? spec.encode.items.filter((x) => x.target).map((x) => [columnLabel(c, x.value), x.target!.value])
+        : [];
+  for (const [what, value] of targets)
+    lines.push(what ? `Compares ${what} with a target of ${value.toLocaleString(locale)}.` : `Shows a target line at ${value.toLocaleString(locale)}.`);
   for (const x of ir.compute ?? []) {
     const { kind } = computeOf(x);
     const what = columnLabel(c, x.as).trim();

@@ -199,3 +199,22 @@ describe("calculated columns in a view", () => {
     expect(Math.round(r.rows.reduce((a, x) => a + Number(x.share), 0))).toBe(100);
   });
 });
+
+describe("targets", () => {
+  it("are numbers the user set, described in words", () => {
+    const bar = draft({ component: "bar", data: byAccount, encode: { x: "key_accounts.name", y: "value", target: { value: 20000, label: { en: "Monthly goal" } } } });
+    expect(problems(bar)).toEqual([]);
+    expect(describeDraft(bar, m).lines).toContain("Shows a target line at 20,000.");
+    const kpi = draft({ component: "kpi", data: totals, encode: { value: "value", target: { value: 100000 } } });
+    expect(problems(kpi)).toEqual([]);
+    expect(describeDraft(kpi, m).lines).toContain("Compares sales value (RON) with a target of 100,000.");
+  });
+
+  it("refuse anything but a finite number", () => {
+    expect(problems(draft({ component: "kpi", data: totals, encode: { value: "value", target: { value: "lots" } } })).length).toBeGreaterThan(0);
+    expect(problems(draft({ component: "kpi", data: totals, encode: { value: "value", target: { value: Number.POSITIVE_INFINITY } } })).length).toBeGreaterThan(0);
+    expect(problems(draft({ component: "kpi", data: totals, encode: { value: "value", target: { value: 1, label: { en: "see https://x.example" } } } }))).toContainEqual(
+      expect.stringMatching(/HTML, CSS or URLs/),
+    );
+  });
+});

@@ -1,4 +1,6 @@
 import type { KeyboardEvent } from "react";
+import { formatCell } from "../format";
+import { t } from "../i18n";
 import type { Column, Row } from "@bisque/ir";
 import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
@@ -82,4 +84,36 @@ export function toneOf(v: unknown, rules: Col["highlight"]): "good" | "bad" | "w
 export function isNumeric(p: RendererProps, c: Col) {
   const f = fmtOf(p, c.field, c.format);
   return f === "number" || f === "money" || f === "percent";
+}
+
+/**
+ * How far a number is toward the target the user set: a bar and "82% of
+ * target 50,000". Past 100% the bar stays full and the share says so.
+ */
+export function TargetProgress({
+  value,
+  target,
+  fmt,
+  locale,
+  defaultLocale,
+}: {
+  value: unknown;
+  target: { value: number; label?: Record<string, string> };
+  fmt: Fmt;
+  locale: string;
+  defaultLocale: string;
+}) {
+  const v = num(value);
+  const share = target.value ? (v / target.value) * 100 : 0;
+  const name = target.label ? localize(target.label, locale, defaultLocale) : t(locale, "target");
+  return (
+    <div className="bq-progress">
+      <div className="bq-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, share)))} aria-label={name}>
+        <div className={`bq-progress-fill${share >= 100 ? " bq-done" : ""}`} style={{ width: `${Math.min(100, Math.max(0, share))}%` }} />
+      </div>
+      <span className="bq-muted bq-small">
+        {Math.round(share)}% {target.label ? `· ${name}` : t(locale, "ofTarget")} {formatCell(target.value, fmt, locale)}
+      </span>
+    </div>
+  );
 }

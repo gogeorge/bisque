@@ -224,3 +224,28 @@ describe("rename and duplicate", () => {
     expect(within(card).queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
   });
 });
+
+describe("targets", () => {
+  it("draw a dashed line on a bar chart and progress under a number", async () => {
+    await show([
+      draft({ component: "bar", data: byAccount, encode: { x: "key_accounts.name", y: "value", target: { value: 30000, label: { en: "Goal" } } } }),
+      draft(
+        {
+          component: "kpi",
+          data: { scan: "sales", where: [["month", "=", { param: "month" }]], measures: [{ sum: "value_ron", as: "v" }], limit: 1 },
+          encode: { value: "v", target: { value: 1 } },
+          title: { en: "Total" },
+        },
+        ["sales"],
+      ),
+    ]);
+    const bar = (await screen.findByText("View")).closest("section")!;
+    await waitFor(() => expect(bar.querySelector(".bq-target line")).toBeTruthy());
+    expect(bar.querySelector(".bq-target text")?.textContent).toMatch(/^Goal: 30,000$/);
+    const kpi = (await screen.findByText("Total")).closest("section")!;
+    const bar2 = await within(kpi).findByRole("progressbar");
+    // Far past a target of 1: the bar is full and done.
+    expect(bar2.getAttribute("aria-valuenow")).toBe("100");
+    expect(kpi.querySelector(".bq-progress-fill.bq-done")).toBeTruthy();
+  });
+});

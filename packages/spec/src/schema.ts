@@ -101,8 +101,13 @@ export const SankeySpec = z
   })
   .strict();
 
+/** A goal the user set: a number saved in the view, never host data. */
+export const Target = z.object({ value: z.number().finite(), label: Label.optional() }).strict();
+
 const XY = z
   .object({
+    /** A dashed line across the chart at this value. */
+    target: Target.optional(),
     x: z.string(),
     y: z.union([z.string(), z.array(z.string()).min(1).max(4)]),
     series: z.string().optional(),
@@ -137,7 +142,7 @@ export const KpiSpec = z
   .object({
     component: z.literal("kpi"),
     ...common,
-    encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional() }).strict(),
+    encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional(), target: Target.optional() }).strict(),
   })
   .strict();
 
@@ -180,7 +185,7 @@ export const StatsSpec = z
     encode: z
       .object({
         items: z
-          .array(z.object({ value: z.string(), label: Label.optional(), format: Format.optional() }).strict())
+          .array(z.object({ value: z.string(), label: Label.optional(), format: Format.optional(), target: Target.optional() }).strict())
           .min(1)
           .max(6),
       })
