@@ -70,6 +70,26 @@ describe("push", () => {
   });
 });
 
+describe("standing instructions and workspace terms", () => {
+  it("reach the model as labelled preferences in the user's turn", async () => {
+    const { propose, model } = await setup(() => [{ type: "text", text: "ok" }]);
+    const r = await propose("sales by account", { instructions: "Use pieces, not RON.", glossary: { "big accounts": "Metro and TABAC" } });
+    expect(r.status).toBe(200);
+    const turn = JSON.stringify(model.requests[0].messages.at(-1));
+    expect(turn).toContain("The user's standing preferences (their own words; follow them when the contract allows): Use pieces, not RON.");
+    expect(turn).toContain("- big accounts: Metro and TABAC");
+    // Never in the cached system prompt, which is shared across users.
+    expect(JSON.stringify(model.requests[0].system)).not.toContain("Use pieces");
+  });
+
+  it("are refused when longer than the protocol allows", async () => {
+    const { propose } = await setup(() => []);
+    expect((await propose("x", { instructions: "x".repeat(501) })).status).toBe(400);
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`t${i}`, "m"]));
+    expect((await propose("x", { glossary: many })).status).toBe(400);
+  });
+});
+
 describe("push validation", () => {
   it("refuses a malformed manifest with its problems, before storing anything", async () => {
     const { app } = await setup(() => []);

@@ -75,6 +75,10 @@ export type BisqueProviderProps = {
    * to the conductor. Absent: no rating buttons.
    */
   onFeedback?: (f: ComposerFeedback) => void;
+  /** Terms the workspace's admins defined, sent with prompts on top of the contract's glossary. */
+  glossary?: Record<string, string>;
+  /** Lets workspace admins edit `glossary` in the composer's settings; the host saves it for the workspace. */
+  onGlossaryChange?: (glossary: Record<string, string>) => Promise<ThemeApplyResult> | ThemeApplyResult;
   /** Where each user's settings live (arrangement, display, assistant, personalised host screens). Default: this browser. */
   preferences?: PreferenceStore;
   palette?: string[];
@@ -130,6 +134,10 @@ type Ctx = {
   /** The host's feedback callback, when it takes ratings. */
   feedback?: (f: ComposerFeedback) => void;
   preferences: PreferenceStore;
+  glossary: Record<string, string>;
+  /** Whether this user may change the workspace glossary here. */
+  canEditGlossary: boolean;
+  saveGlossary: (g: Record<string, string>) => Promise<ThemeApplyResult>;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -139,6 +147,16 @@ export function usePreference<K extends PreferenceKind>(kind: K, name?: string) 
   const b = useBisque();
   const { tenant, user } = b.identity();
   return usePreferenceIn(b.preferences, { tenant, user }, kind, name);
+}
+
+/** At most 30 terms of up to 40 characters, each defined in up to 200. */
+export function cleanGlossary(g: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(g)
+      .map(([k, v]) => [k.trim().slice(0, 40), String(v).trim().slice(0, 200)] as const)
+      .filter(([k, v]) => k && v)
+      .slice(0, 30),
+  );
 }
 
 export function useBisque(): Ctx {
@@ -424,6 +442,23 @@ export function BisqueProvider(p: BisqueProviderProps) {
     }
   }, []);
 
+  // Only well-formed terms travel: the protocol refuses the request otherwise.
+  const glossary = useMemo(() => cleanGlossary(p.glossary ?? {}), [p.glossary]);
+  const glossaryRef = useRef(p.onGlossaryChange);
+  glossaryRef.current = p.onGlossaryChange;
+  const canEditGlossary = !!p.onGlossaryChange && canWorkspace(manifest, identity().role);
+  const saveGlossary = useCallback(
+    async (g: Record<string, string>): Promise<ThemeApplyResult> => {
+      const f = glossaryRef.current;
+      if (!f || !canWorkspace(manifest, identity().role)) return { ok: false, message: "Only workspace admins can change the glossary." };
+      try {
+        return (await f(cleanGlossary(g))) ?? { ok: true };
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      }
+    },
+    [manifest, identity],
+  );
   const [defaultPrefs] = useState(() => localStoragePreferenceStore());
   const preferences = p.preferences ?? defaultPrefs;
   const feedbackRef = useRef(p.onFeedback);
@@ -474,6 +509,9 @@ export function BisqueProvider(p: BisqueProviderProps) {
       applyAutomation,
       feedback,
       preferences,
+      glossary,
+      canEditGlossary,
+      saveGlossary,
     }),
     [
       p.config,
@@ -510,6 +548,9 @@ export function BisqueProvider(p: BisqueProviderProps) {
       applyAutomation,
       feedback,
       preferences,
+      glossary,
+      canEditGlossary,
+      saveGlossary,
     ],
   );
 

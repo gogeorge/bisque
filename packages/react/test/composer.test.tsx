@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { defineBisque, z } from "@bisque/contract";
 import { memoryExecutor } from "@bisque/ir";
 import type { ProposeRequest, ProposeResponse } from "@bisque/spec";
-import { BisqueProvider, BisqueSlot, memoryArtifactStore, type ComposerFeedback, type ConductorClient } from "../src";
+import { BisqueProvider, BisqueSlot, memoryArtifactStore, memoryPreferenceStore, type ComposerFeedback, type ConductorClient } from "../src";
 
 const contract = defineBisque({
   app: "tracker",
@@ -30,16 +30,21 @@ function fakeConductor(replies: Reply[]) {
   return { client, requests };
 }
 
-function mount(conductor: ConductorClient, extra: { onFeedback?: (f: ComposerFeedback) => void } = {}) {
+function mount(
+  conductor: ConductorClient,
+  extra: { onFeedback?: (f: ComposerFeedback) => void; glossary?: Record<string, string>; onGlossaryChange?: (g: Record<string, string>) => void; role?: string } = {},
+) {
+  const { role = "member", ...props } = extra;
   return render(
     <BisqueProvider
       config={contract}
       executor={memoryExecutor(() => ({ cards: [{ id: "c1", title: "Fix login" }] }))}
       store={memoryArtifactStore()}
       conductor={conductor}
-      identity={{ tenant: "t", user: "u", role: "member", locale: "en" }}
+      identity={{ tenant: "t", user: "u", role, locale: "en" }}
       page="/"
-      {...extra}
+      preferences={prefs}
+      {...props}
     >
       <BisqueSlot id="home" context={{ month: "2026-11-01" }} />
     </BisqueProvider>,
@@ -55,7 +60,11 @@ const say = async (box: HTMLTextAreaElement, text: string) => {
   fireEvent.keyDown(box, { key: "Enter" });
 };
 
-beforeEach(() => sessionStorage.clear());
+let prefs = memoryPreferenceStore();
+beforeEach(() => {
+  sessionStorage.clear();
+  prefs = memoryPreferenceStore();
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -232,5 +241,53 @@ describe("composer", () => {
     await say(box, "fresh");
     await waitFor(() => expect(requests).toHaveLength(2));
     expect(requests[1].history).toEqual([]);
+  });
+
+  it("sends the user's standing instructions and lists them as sent", async () => {
+    const { client, requests } = fakeConductor([]);
+    mount(client);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Assistant settings" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Your instructions for the assistant/ }), { target: { value: "Use pieces, not RON." } });
+    fireEvent.click(within(screen.getByRole("region", { name: "Assistant settings" })).getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    await say(screen.getByLabelText("Describe a view or a tool…") as HTMLTextAreaElement, "sales by account");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].instructions).toBe("Use pieces, not RON.");
+    expect(screen.getByText("What was sent to the assistant").closest("details")!.textContent).toContain("Your standing instructions (20 characters)");
+  });
+
+  it("saves a prompt and offers it the next time", async () => {
+    const { client, requests } = fakeConductor([]);
+    mount(client);
+    const box = await open();
+    await say(box, "open cards by week");
+    fireEvent.click(await screen.findByRole("button", { name: "☆ Save prompt" }));
+    await screen.findByRole("button", { name: "★ Saved" });
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "★ open cards by week" }));
+    await waitFor(() => expect(requests.map((r) => r.prompt)).toEqual(["open cards by week", "open cards by week"]));
+  });
+
+  it("lets workspace admins edit the glossary, which travels with prompts; members cannot", async () => {
+    const saved: Record<string, string>[] = [];
+    const { client, requests } = fakeConductor([]);
+    mount(client, { role: "admin", glossary: { "big accounts": "Metro and TABAC" }, onGlossaryChange: (g) => void saved.push(g) });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Assistant settings" }));
+    const panel = screen.getByRole("region", { name: "Assistant settings" });
+    fireEvent.click(within(panel).getByRole("button", { name: "+ Add a term" }));
+    const terms = within(panel).getAllByRole("textbox", { name: "Term" });
+    fireEvent.change(terms[1], { target: { value: "  slow movers " } });
+    fireEvent.change(within(panel).getAllByRole("textbox", { name: "Meaning" })[1], { target: { value: "products with under 10 pieces a month" } });
+    fireEvent.click(within(panel).getAllByRole("button", { name: "Save" })[1]);
+    await waitFor(() => expect(saved).toEqual([{ "big accounts": "Metro and TABAC", "slow movers": "products with under 10 pieces a month" }]));
+    await say(screen.getByLabelText("Describe a view or a tool…") as HTMLTextAreaElement, "x");
+    await waitFor(() => expect(requests[0].glossary).toEqual({ "big accounts": "Metro and TABAC" }));
+    cleanup();
+    mount(fakeConductor([]).client, { glossary: {}, onGlossaryChange: () => {} });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Assistant settings" }));
+    expect(within(screen.getByRole("region", { name: "Assistant settings" })).queryByText("Workspace terms")).toBeNull();
   });
 });

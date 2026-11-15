@@ -13,13 +13,14 @@ import {
 } from "@bisque/spec";
 import { AutomationCard, type AutomationTurn } from "./automation-view";
 import type { ComposerTarget } from "./provider";
-import { useBisque } from "./provider";
+import { useBisque, usePreference } from "./provider";
 import type { QueryState } from "./run";
 import { t } from "./i18n";
 import type { ProposalTurn, ThemeTurn, Turn } from "./composer-turns";
 import { ProposalCard } from "./proposal-card";
 import { ThemeCard } from "./theme-card";
 import { RichText } from "./rich-text";
+import { ComposerSettings } from "./composer-settings";
 import { Disclosure, describeRequest, type SentSummary } from "./composer-disclosure";
 
 let keySeq = 0;
@@ -74,6 +75,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   const [sent, setSent] = useState<SentSummary | null>(null);
   const [rated, setRated] = useState<Record<string, "up" | "down">>({});
   const [copied, setCopied] = useState<number | null>(null);
+  const [assistant, setAssistant] = usePreference("assistant");
+  const [settings, setSettings] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -216,6 +219,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         current,
         sharedValues: Object.keys(shared).length ? shared : undefined,
         theme: b.canTheme ? b.theme : undefined,
+        instructions: assistant.instructions.trim() || undefined,
+        glossary: Object.keys(b.glossary).length ? b.glossary : undefined,
         automations: b.canAutomate || undefined,
         currentAutomation: current ? undefined : currentAutomation,
       };
@@ -248,7 +253,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         inputRef.current?.focus();
       }
     },
-    [busy, b, target, manifest, locale, slotId, accept, turns, retryAt],
+    [busy, b, target, manifest, locale, slotId, accept, turns, retryAt, assistant.instructions],
   );
 
   useEffect(() => {
@@ -311,6 +316,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     setText(u.text);
     inputRef.current?.focus();
   };
+
+  const savePrompt = (p: string) => void setAssistant((a) => ({ ...a, prompts: a.prompts.includes(p) ? a.prompts : [p.slice(0, 400), ...a.prompts].slice(0, 20) }));
 
   const startOver = () => {
     abort.current?.abort();
@@ -414,6 +421,16 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       <div className="bq-sheet-head">
         <h2>{heading}</h2>
         <span className="bq-head-actions">
+          <button
+            type="button"
+            className="bq-link"
+            aria-expanded={settings}
+            aria-label={t(locale, "assistantSettings")}
+            title={t(locale, "assistantSettings")}
+            onClick={() => setSettings((x) => !x)}
+          >
+            ⚙
+          </button>
           {turns.length > 0 && (
             <button type="button" className="bq-link" onClick={startOver} title={t(locale, "newChatHint")}>
               {t(locale, "newChat")}
@@ -424,6 +441,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
           </button>
         </span>
       </div>
+      {settings && <ComposerSettings onClose={() => setSettings(false)} />}
       <div className="bq-sheet-main">
         <div className="bq-sheet-body" ref={bodyRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
           {!turns.length && (
@@ -434,6 +452,16 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
                 {b.canAutomate && <li>{t(locale, "canAutomate")}</li>}
                 {b.canTheme && <li>{t(locale, "canTheme")}</li>}
               </ul>
+              {assistant.prompts.length > 0 && (
+                <div className="bq-chips">
+                  <span className="bq-muted bq-small">{t(locale, "savedPrompts")}:</span>
+                  {assistant.prompts.map((x) => (
+                    <button type="button" key={x} className="bq-chip" onClick={() => send(x)}>
+                      ★ {x}
+                    </button>
+                  ))}
+                </div>
+              )}
               {slot && slot.starters.length > 0 && (
                 <div className="bq-chips">
                   <span className="bq-muted bq-small">{t(locale, "try")}</span>
@@ -457,6 +485,11 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
                       {i === lastUser && !busy && (
                         <button type="button" className="bq-link bq-small" onClick={() => edit(i)}>
                           {t(locale, "editPrompt")}
+                        </button>
+                      )}
+                      {!x.stopped && (
+                        <button type="button" className="bq-link bq-small" disabled={assistant.prompts.includes(x.text)} onClick={() => savePrompt(x.text)}>
+                          {assistant.prompts.includes(x.text) ? `★ ${t(locale, "promptSaved")}` : `☆ ${t(locale, "savePrompt")}`}
                         </button>
                       )}
                     </span>

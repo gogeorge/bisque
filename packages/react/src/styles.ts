@@ -114,6 +114,13 @@ export const STYLES = `
 .bq-history li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
 .bq-history li .bq-muted{grid-column:1}
 .bq-history li .bq-btn{grid-column:2;grid-row:1 / span 2}
+.bq-settings{border-bottom:1px solid var(--bq-border);padding:10px 16px;display:flex;flex-direction:column;gap:8px;font-size:13px;max-height:45vh;overflow:auto;background:var(--bq-soft)}
+.bq-settings-head{display:flex;justify-content:space-between;align-items:center}
+.bq-settings-field{display:flex;flex-direction:column;gap:4px}
+.bq-settings-field textarea,.bq-term input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--bq-border);border-radius:6px;background:var(--bq-surface-d);color:var(--bq-ink-d);resize:vertical}
+.bq-settings-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.bq-settings-list li{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.bq-term{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:6px;align-items:center}
 .bq-caption{margin:2px 0 8px;font-size:13px;color:var(--bq-muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .bq-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bq-rename{display:flex;gap:6px;align-items:center;flex:1;min-width:0}

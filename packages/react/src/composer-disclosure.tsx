@@ -16,6 +16,8 @@ export type SentSummary = {
   shared: [string, number][];
   revising: "view" | "automation" | null;
   themeTokens: number;
+  instructionChars: number;
+  glossaryTerms: number;
 };
 
 export function describeRequest(req: ProposeRequest): SentSummary {
@@ -28,6 +30,8 @@ export function describeRequest(req: ProposeRequest): SentSummary {
     shared: Object.entries(req.sharedValues ?? {}).map(([k, v]) => [k, v.length]),
     revising: req.current ? "view" : req.currentAutomation ? "automation" : null,
     themeTokens: Object.keys(req.theme ?? {}).length,
+    instructionChars: req.instructions?.length ?? 0,
+    glossaryTerms: Object.keys(req.glossary ?? {}).length,
   };
 }
 
@@ -61,6 +65,16 @@ export function Disclosure({ sent, locale }: { sent: SentSummary | null; locale:
           {sent.themeTokens > 0 && (
             <li>
               {t(locale, "sentTheme")} ({sent.themeTokens})
+            </li>
+          )}
+          {sent.instructionChars > 0 && (
+            <li>
+              {t(locale, "sentInstructions")} ({sent.instructionChars} {t(locale, "chars")})
+            </li>
+          )}
+          {sent.glossaryTerms > 0 && (
+            <li>
+              {t(locale, "sentGlossary")} ({sent.glossaryTerms})
             </li>
           )}
           <li className="bq-good">{t(locale, "neverRows")}</li>

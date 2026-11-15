@@ -155,6 +155,14 @@ export class Conductor {
     const turn = [
       `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, role: claims.role, ...(m.automations ? { automations: automations ? "on" : "off" } : {}), ...req.context.values })}`,
       req.theme ? `Current theme: ${JSON.stringify(req.theme)}` : "",
+      // Preferences, not rules: they shape the proposal, and the host's validator still decides what is allowed.
+      req.glossary && Object.keys(req.glossary).length
+        ? `Workspace terms (defined by its admins; prefer them over guesses, never over the contract):\n${Object.entries(req.glossary)
+            .slice(0, 30)
+            .map(([k, v]) => `- ${k}: ${v}`)
+            .join("\n")}`
+        : "",
+      req.instructions?.trim() ? `The user's standing preferences (their own words; follow them when the contract allows): ${req.instructions.trim()}` : "",
       req.current ? `Current draft (revise this):\n${JSON.stringify(req.current)}` : "",
       req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,
