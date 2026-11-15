@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { canWorkspace } from "@bisque/contract";
 import type { Row } from "@bisque/ir";
-import { describeDraft, evalArgs, localize, validateDraft, type Artifact, type ArtifactRevision, type Draft, type Spec } from "@bisque/spec";
+import { automationFromView, describeDraft, evalArgs, localize, validateDraft, type Artifact, type ArtifactRevision, type Draft, type Spec } from "@bisque/spec";
 import { csvColumns, download, fileName, svgFile, toCsv } from "./export";
 import { DEFAULT_RENDERERS, type RendererMap, type RendererProps } from "./renderers";
 import { missingContext, useDraftQuery, type QueryState } from "./run";
@@ -180,6 +180,7 @@ export function ArtifactView({
   const [explain, setExplain] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<ArtifactRevision[] | null>(null);
+  const [subscribing, setSubscribing] = useState(false);
   const shown = useRef<QueryState | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const openHistory = async () => setRevisions((await b.store.history(artifact.id)).slice().reverse());
@@ -202,6 +203,8 @@ export function ArtifactView({
   if (!broken) items.push([t(locale, "duplicate"), () => void b.duplicate(artifact)]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
   if (mine) items.push([t(locale, "history"), () => void openHistory()]);
+  const channels = Object.keys(manifest.automations?.channels ?? {});
+  if (!broken && b.canAutomate && channels.length) items.push([t(locale, "subscribe"), () => setSubscribing(true)]);
   // Downloads come from what this card shows, in this browser: rows the user already has.
   if (!broken)
     items.push([
@@ -368,6 +371,7 @@ export function ArtifactView({
           <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} onQuery={(q) => void (shown.current = q)} />
         </div>
       )}
+      {subscribing && <SubscribeForm artifact={artifact} channels={channels} onDone={() => setSubscribing(false)} />}
       {revisions && (
         <section className="bq-history" aria-label={t(locale, "history")}>
           <div className="bq-history-head">
@@ -416,5 +420,67 @@ export function ArtifactView({
         </div>
       )}
     </section>
+  );
+}
+
+const SCHEDULES = {
+  daily: { every: "day" },
+  weekly: { every: "week", on: "mon" },
+  monthly: { every: "month", day: 1 },
+} as const;
+
+/** "Send me this view every Monday": the view's own query as a digest automation, saved by the host. */
+function SubscribeForm({ artifact, channels, onDone }: { artifact: Artifact; channels: string[]; onDone: () => void }) {
+  const b = useBisque();
+  const { manifest, locale } = b;
+  const [when, setWhen] = useState<keyof typeof SCHEDULES>("weekly");
+  const [channel, setChannel] = useState(channels[0]);
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="bq-subscribe"
+      aria-label={t(locale, "subscribe")}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const r = automationFromView(artifact.draft, manifest, { role: b.identity().role, schedule: SCHEDULES[when], channel });
+        if (!r.automation) return setError(r.problems[0]?.message ?? "");
+        const saved = await b.applyAutomation(r.automation, {});
+        if (saved && "ok" in saved && !saved.ok) return setError(saved.message);
+        b.toast(`${t(locale, "automationSaved")}: ${localize(r.automation.title, locale, manifest.defaultLocale)}`);
+        onDone();
+      }}
+    >
+      <label>
+        {t(locale, "sendMe")}
+        <select value={when} onChange={(e) => setWhen(e.target.value as keyof typeof SCHEDULES)}>
+          {Object.keys(SCHEDULES).map((k) => (
+            <option key={k} value={k}>
+              {t(locale, `every_${k as keyof typeof SCHEDULES}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t(locale, "by")}
+        <select value={channel} onChange={(e) => setChannel(e.target.value)}>
+          {channels.map((c) => (
+            <option key={c} value={c}>
+              {manifest.automations?.channels[c]?.label ?? c}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="bq-btn bq-small-btn">
+        {t(locale, "subscribe").replace("…", "")}
+      </button>
+      <button type="button" className="bq-link" onClick={onDone}>
+        {t(locale, "cancel")}
+      </button>
+      {error && (
+        <p className="bq-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }

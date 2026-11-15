@@ -121,6 +121,9 @@ export const STYLES = `
 .bq-settings-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .bq-settings-list li{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .bq-term{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:6px;align-items:center}
+.bq-subscribe{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--bq-border);font-size:13px}
+.bq-subscribe label{display:flex;gap:6px;align-items:center}
+.bq-subscribe select{font:inherit}
 .bq-caption{margin:2px 0 8px;font-size:13px;color:var(--bq-muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .bq-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bq-rename{display:flex;gap:6px;align-items:center;flex:1;min-width:0}

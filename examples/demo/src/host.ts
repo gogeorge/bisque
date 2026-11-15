@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Identity, IntentHandler } from "@bisque/core";
 import { toManifest } from "@bisque/contract";
 import { memoryExecutor, type Row } from "@bisque/ir";
-import { runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@bisque/spec";
+import { pauseAutomation, runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@bisque/spec";
 import { localStorageArtifactStore, httpConductorClient } from "@bisque/react";
 import { contract, createActions, createHostState, derivedResources, seedStore, DEMO_TODAY, type Store } from "@bisque/fixture-4caster";
 import { recordingFetch, recordIntents, recordStore } from "./inspector/bus";
@@ -109,6 +109,14 @@ export async function saveAutomation(user: Identity, automation: Automation, rep
   const id = `a_${Date.now().toString(36)}`;
   write(AUTOMATIONS_KEY, [...all, { id, owner: user.user, automation: v.automation, createdAt: new Date().toISOString(), state: {} }]);
   return { ok: true, id };
+}
+
+/** The owner pauses or resumes a rule: only its state changes, as the host's own settings page would do. */
+export function setAutomationPaused(id: string, paused: boolean) {
+  write(
+    AUTOMATIONS_KEY,
+    getAutomations().automations.map((a) => (a.id === id ? { ...a, state: pauseAutomation(a.state, paused) } : a)),
+  );
 }
 
 export function deleteAutomation(id: string) {

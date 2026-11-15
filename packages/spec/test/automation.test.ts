@@ -14,6 +14,11 @@ import {
   type Automation,
   type AutomationMessage,
   type AutomationState,
+  automationFromView,
+  pauseAutomation,
+  RUN_HISTORY,
+  snoozeAutomation,
+  type Draft,
 } from "../src";
 
 const id = z.string();
@@ -446,5 +451,77 @@ describe("alerts", () => {
       { manifest: m, now: day(4), load, notify: async () => {} },
     );
     expect(ok.state.failures).toBeUndefined();
+  });
+});
+
+describe("owner controls", () => {
+  const now = new Date("2026-11-09T06:00:00Z");
+  const load = async () => rows;
+  const run = (state: AutomationState | undefined, at = now, force = false) =>
+    runAutomation(
+      { id: "c1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", ...(state ? { state } : {}) },
+      { manifest: m, now: at, load, notify: async () => {}, force },
+    );
+
+  it("a paused rule waits until resumed, but Run now still runs it", async () => {
+    const paused = pauseAutomation({}, true);
+    expect((await run(paused)).ran).toBe(false);
+    expect((await run(paused, now, true)).ran).toBe(true);
+    const resumed = pauseAutomation(paused, false);
+    expect(resumed.paused).toBeUndefined();
+    expect((await run(resumed)).ran).toBe(true);
+  });
+
+  it("a snoozed rule waits until the snooze ends, which is capped at 90 days and then cleared", async () => {
+    const snoozed = snoozeAutomation({}, new Date("2026-11-12T00:00:00Z"), now);
+    expect((await run(snoozed)).ran).toBe(false);
+    const later = await run(snoozed, new Date("2026-11-13T06:00:00Z"));
+    expect(later.ran).toBe(true);
+    expect(later.state.snoozedUntil).toBeUndefined();
+    expect(snoozeAutomation({}, new Date("2030-01-01T00:00:00Z"), now).snoozedUntil).toBe("2027-02-07T06:00:00.000Z");
+    expect(snoozeAutomation(snoozed, null).snoozedUntil).toBeUndefined();
+  });
+
+  it("keeps the latest runs, newest first, bounded", async () => {
+    let state: AutomationState = { runs: Array.from({ length: RUN_HISTORY }, (_, i) => ({ at: `old${i}`, status: "quiet" as const, count: 0 })) };
+    state = (await run(state, now, true)).state;
+    expect(state.runs).toHaveLength(RUN_HISTORY);
+    expect(state.runs![0]).toMatchObject({ at: now.toISOString(), status: "sent", count: 1 });
+    expect(state.runs!.at(-1)!.at).toBe("old18");
+  });
+});
+
+describe("subscribing to a view", () => {
+  const view = (body: Record<string, unknown>): Draft =>
+    ({
+      kind: "spec",
+      body: { component: "table", title: { en: "Open critical cards" }, ...body },
+      manifest: { reads: ["cards"], acts: [] },
+      placement: { slot: "home" },
+    }) as unknown as Draft;
+  const data = { scan: "cards", where: [["priority", "=", "high"]], select: ["id", "title", "created_at"], limit: 200 };
+
+  it("turns a view into a digest of its own query, checked like any automation", () => {
+    const r = automationFromView(view({ data, encode: { columns: [{ field: "title" }, { field: "created_at" }] } }), m, {
+      role: "member",
+      schedule: { every: "week", on: "mon" },
+      channel: "email",
+    });
+    expect(r.problems).toEqual([]);
+    expect(r.automation).toMatchObject({ when: "always", repeat: "all", then: { notify: "email" }, columns: [{ field: "title" }, { field: "created_at" }] });
+    expect(r.automation!.data.limit).toBe(MAX_REPORTED_ROWS);
+  });
+
+  it("refuses views that follow the page, channels the contract lacks, and roles that may not automate", () => {
+    const bound = view({
+      data: { ...data, where: [["created_at", ">", { param: "since" }]] },
+      params: { since: { bind: "host.context.since" } },
+      encode: { columns: [{ field: "title" }] },
+    });
+    expect(automationFromView(bound, m, { role: "member", schedule: { every: "day" }, channel: "email" }).problems[0].message).toMatch(/follows the page/);
+    const plain = view({ data, encode: { columns: [{ field: "title" }] } });
+    expect(automationFromView(plain, m, { role: "member", schedule: { every: "day" }, channel: "sms" }).automation).toBeUndefined();
+    const adminsOnly = toManifest(defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, roles: ["admin"] } }));
+    expect(automationFromView(plain, adminsOnly, { role: "member", schedule: { every: "day" }, channel: "email" }).automation).toBeUndefined();
   });
 });

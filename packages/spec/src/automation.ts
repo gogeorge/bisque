@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BisqueError, canonicalJson, nest, own, problem, type Problem, type Role } from "@bisque/core";
 import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisque/contract";
-import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisque/ir";
+import { IRSchema, measureOf, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisque/ir";
 import { evalArgs } from "./args";
 import { describeDraft, localize } from "./describe";
 import { Args, Format, Label, Title, type ArgExpr, type Draft } from "./schema";
@@ -327,7 +327,31 @@ export type AutomationState = {
   progress?: Record<string, number>;
   /** Runs in a row that ended in "error"; reset by any run that does not. */
   failures?: number;
+  /** The owner paused the rule: it does not run until they resume it. */
+  paused?: boolean;
+  /** The owner snoozed the rule: it does not run before this time (ISO). */
+  snoozedUntil?: string;
+  /** The latest runs, newest first, for the owner to see what the rule did. */
+  runs?: AutomationRun[];
 };
+
+export type AutomationRun = { at: string; status: NonNullable<AutomationState["lastStatus"]>; count: number; message?: string };
+
+/** Runs kept in `state.runs`. */
+export const RUN_HISTORY = 20;
+
+/** The state with the rule paused or resumed. Resuming also ends a snooze. */
+export function pauseAutomation(state: AutomationState, paused: boolean): AutomationState {
+  const { snoozedUntil: _, ...rest } = state;
+  return paused ? { ...state, paused: true } : { ...rest, paused: undefined };
+}
+
+/** The state with the rule snoozed until a time (at most 90 days away), or the snooze ended with null. */
+export function snoozeAutomation(state: AutomationState, until: Date | null, now = new Date()): AutomationState {
+  if (!until) return { ...state, snoozedUntil: undefined };
+  const latest = new Date(now.getTime() + 90 * 86_400_000);
+  return { ...state, snoozedUntil: (until > latest ? latest : until).toISOString() };
+}
 
 /** Runs in a row that must fail before the owner is told. */
 export const ALERT_AFTER_FAILURES = 3;
@@ -412,6 +436,18 @@ async function loadAndRun(ir: IR, m: ContractManifest, today: string, load: RunA
  */
 export async function runAutomation(r: RunnableAutomation, opts: RunAutomationOptions): Promise<RunOutcome> {
   const out = await runOnce(r, opts);
+  const s0 = out.state;
+  if (out.ran && s0.lastStatus) {
+    const run: AutomationRun = {
+      at: s0.lastRunAt ?? (opts.now ?? new Date()).toISOString(),
+      status: s0.lastStatus,
+      count: s0.lastCount ?? 0,
+      ...(s0.lastMessage ? { message: s0.lastMessage } : {}),
+    };
+    s0.runs = [run, ...(r.state?.runs ?? [])].slice(0, RUN_HISTORY);
+  }
+  // A snooze that has ended is cleared, so the state says what is true now.
+  if (s0.snoozedUntil && new Date(s0.snoozedUntil) <= (opts.now ?? new Date())) s0.snoozedUntil = undefined;
   const before = r.state ?? {};
   const s = out.state;
   if (s.lastStatus === "broken") {
@@ -452,6 +488,9 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
   }
   const a = v.automation;
   const tz = m.automations?.timeZone ?? "UTC";
+  // Paused and snoozed rules wait; "Run now" (force) still runs them, as the owner asked.
+  if (!opts.force && state.paused) return { ran: false, state };
+  if (!opts.force && state.snoozedUntil && new Date(state.snoozedUntil) > now) return { ran: false, state };
   if (!opts.force && !isDue(a.schedule, { now, lastRunAt: state.lastRunAt, createdAt: r.createdAt, timeZone: tz })) return { ran: false, state };
 
   const done = (s: Partial<AutomationState>): RunOutcome => ({ ran: true, state: { ...state, ...s, lastRunAt: now.toISOString() } });
@@ -582,4 +621,40 @@ Notifications always go to the user who owns the automation; never ask for or wr
 /** Equality of two automations as saved data (for "no change" checks). */
 export function sameAutomation(a: Automation, b: Automation): boolean {
   return canonicalJson(a) === canonicalJson(b);
+}
+
+/**
+ * A saved view as a digest automation: "send me this table every Monday".
+ * Same query, sent on a schedule to its owner. A view whose filters follow
+ * the page (a bound param such as the month on screen) cannot run unattended,
+ * since there is no page; it is refused with a reason instead of guessing.
+ * The result still goes through validateAutomation, like any proposal.
+ */
+export function automationFromView(
+  d: Draft,
+  m: ContractManifest,
+  opts: { role: Role; schedule: Schedule; channel: string; locale?: string },
+): { automation?: Automation; problems: Problem[] } {
+  const body = d.body;
+  if (Object.keys(body.params ?? {}).length || JSON.stringify(body.data).includes('"param"'))
+    return { problems: [problem("body.params", "context", "this view follows the page or has its own controls, so it cannot run on a schedule; ask for an automation instead")] };
+  const columnsOf = (): string[] => {
+    if (body.component === "table" || body.component === "grid" || body.component === "actionTable") return body.encode.columns.map((c) => c.field);
+    return [...(body.data.groupBy ?? []), ...(body.data.select ?? []), ...(body.data.measures ?? []).map((x) => measureOf(x).as)];
+  };
+  const automation = {
+    kind: "automation",
+    title: body.title,
+    schedule: opts.schedule,
+    data: { ...body.data, limit: Math.min(body.data.limit, MAX_REPORTED_ROWS) },
+    when: "always",
+    repeat: "all",
+    columns: columnsOf()
+      .slice(0, 8)
+      .map((field) => ({ field })),
+    then: { notify: opts.channel },
+    manifest: { reads: d.manifest.reads, acts: [], channels: [opts.channel] },
+  };
+  const v = validateAutomation(automation, m, { role: opts.role });
+  return v.ok && v.automation ? { automation: v.automation, problems: [] } : { problems: v.problems };
 }

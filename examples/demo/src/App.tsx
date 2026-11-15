@@ -18,6 +18,7 @@ import {
   readUser,
   runAutomationNow,
   saveAutomation,
+  setAutomationPaused,
   signInAs,
   useAutomations,
   useHost,
@@ -365,7 +366,20 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
                 ? `${new Date(a.state.lastRunAt).toLocaleString(locale)} · ${a.state.lastStatus}${a.state.lastCount !== undefined ? ` (${a.state.lastCount})` : ""}`
                 : "never"}
               {a.state.lastMessage && ` · ${a.state.lastMessage}`}
+              {a.state.paused && " · paused"}
             </p>
+            {(a.state.runs?.length ?? 0) > 1 && (
+              <details>
+                <summary className="muted">Earlier runs</summary>
+                <ul className="muted">
+                  {a.state.runs!.slice(1).map((r) => (
+                    <li key={r.at}>
+                      {new Date(r.at).toLocaleString(locale)} · {r.status} ({r.count})
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <div className="automation-actions">
               <button
                 type="button"
@@ -384,6 +398,9 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
               </button>
               <button type="button" className="btn" onClick={() => openComposer({ context: {}, automation: { id: a.id, automation: a.automation } })}>
                 Revise
+              </button>
+              <button type="button" className="btn" onClick={() => setAutomationPaused(a.id, !a.state.paused)}>
+                {a.state.paused ? "Resume" : "Pause"}
               </button>
               <button type="button" className="btn" onClick={() => deleteAutomation(a.id)}>
                 Delete
