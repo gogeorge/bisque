@@ -86,6 +86,17 @@ function Overview({ e, custody }: { e: InspectorEvent; custody?: CustodyReport }
         {e.error && <Fact k="Error">{e.error}</Fact>}
       </Facts>
     );
+  if (e.kind === "feedback")
+    return (
+      <Facts>
+        <Fact k="Rating">{e.rating === "up" ? "👍 good" : "👎 bad"}</Fact>
+        <Fact k="Reply">{e.reply}</Fact>
+        <Fact k="Prompt">{e.prompt}</Fact>
+        {e.proposalId && <Fact k="Proposal">{e.proposalId}</Fact>}
+        {e.slot && <Fact k="Slot">{e.slot}</Fact>}
+        <Fact k="Sent to the conductor">no: ratings stay with the host</Fact>
+      </Facts>
+    );
   return <ConductorOverview e={e} custody={custody} />;
 }
 

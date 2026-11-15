@@ -116,3 +116,25 @@ test.describe("signed out", () => {
     await expect(page.locator(".bq-sheet")).toContainText("token route returned 401");
   });
 });
+
+test("the composer says what it sent, takes a rating for the host, and lets the last prompt be edited", async ({ page }) => {
+  await page.getByRole("button", { name: "✦ Add with AI" }).click();
+  await askComposer(page, "Sankey of each product's % of sales by key account");
+  await expect(page.locator(".bq-proposal").last().getByText("Sales flow: key account → product")).toBeVisible();
+
+  await page.getByText("What was sent to the assistant").click();
+  const sent = page.locator(".bq-disclosure");
+  await expect(sent).toContainText("Page context: month = 2026-10-01");
+  await expect(sent).toContainText("None of your records");
+
+  await page.locator(".bq-sheet").getByRole("button", { name: "Good reply" }).click();
+  await expect(page.locator(".bq-sheet").getByText("Thanks for the feedback")).toBeVisible();
+
+  await page.locator(".bq-sheet").getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Describe a view or a tool…")).toHaveValue("Sankey of each product's % of sales by key account");
+  await expect(page.locator(".bq-proposal")).toHaveCount(0);
+
+  await page.locator(".bq-sheet").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: /Inspector/ }).click();
+  await expect(page.getByText(/👍 proposal · “Sankey of each product/)).toBeVisible();
+});

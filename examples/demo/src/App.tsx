@@ -23,6 +23,7 @@ import {
   useHost,
   USERS,
 } from "./host";
+import { recordFeedback } from "./inspector/bus";
 import { Inspector } from "./inspector/Inspector";
 
 type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "bisque"; id: string };
@@ -51,6 +52,7 @@ export function App() {
       executor={executor}
       store={artifactStore}
       conductor={conductor}
+      onFeedback={recordFeedback}
       intents={bisqueIntents as never}
       navigation={{
         "open.product": ({ productId }) => {

@@ -57,7 +57,8 @@ export type ProposeResponse =
   | { type: "ask"; question: string; options: string[] }
   | { type: "answer"; text: string }
   | { type: "limit"; message: string; capability: string; nearest?: string }
-  | { type: "error"; message: string; problems?: { path: string; message: string }[] };
+  /** `retryAfterSeconds`: the conductor's limit for this user or tenant was reached; the composer waits this long. */
+  | { type: "error"; message: string; problems?: { path: string; message: string }[]; retryAfterSeconds?: number };
 
 export type DiagnosticsResponse = { type: "ok"; note?: string } | Extract<ProposeResponse, { type: "proposal" | "error" }>;
 

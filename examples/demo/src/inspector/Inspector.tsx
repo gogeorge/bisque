@@ -155,6 +155,8 @@ function summary(e: InspectorEvent): string {
       return `${e.intent}${e.artifactId ? ` · ${e.artifactId}` : ""}`;
     case "artifact":
       return `${e.op} ${e.title ? `“${clip(e.title, 32)}”` : e.artifactId}${e.rev ? ` · rev ${e.rev}` : ""}`;
+    case "feedback":
+      return `${e.rating === "up" ? "👍" : "👎"} ${e.reply} · “${clip(e.prompt, 32)}”`;
   }
 }
 

@@ -1,4 +1,13 @@
-export { BisqueProvider, useBisque, type BisqueProviderProps, type ComposerTarget, type ThemeApplyResult, type AutomationApplyResult, type AutomationRef } from "./provider";
+export {
+  BisqueProvider,
+  useBisque,
+  type BisqueProviderProps,
+  type ComposerTarget,
+  type ThemeApplyResult,
+  type AutomationApplyResult,
+  type AutomationRef,
+  type ComposerFeedback,
+} from "./provider";
 export { AutomationCard, useAutomationPreview, type AutomationTurn } from "./automation-view";
 export { BisqueSlot, BisqueNav, BisquePage, useSlotArtifacts, type BisqueSlotProps, type BisqueNavProps } from "./slot";
 export { ArtifactView, ArtifactBody, ParamControls } from "./artifact-view";

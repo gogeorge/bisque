@@ -20,6 +20,17 @@ export type AutomationApplyResult = void | { ok: true; id?: string } | { ok: fal
 /** A saved automation the composer is revising. */
 export type AutomationRef = { id: string; automation: Automation };
 
+/** A rating the user gave one composer reply. */
+export type ComposerFeedback = {
+  rating: "up" | "down";
+  kind: "proposal" | "theme" | "automation" | "answer";
+  /** The prompt that produced the reply, as the user typed it. */
+  prompt: string;
+  /** For proposals: the conductor's id, which its usage log also records. */
+  proposalId?: string;
+  slot?: string;
+};
+
 export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; automation?: AutomationRef; prompt?: string };
 
 export type BisqueProviderProps = {
@@ -57,6 +68,12 @@ export type BisqueProviderProps = {
    * model's explain_limit answer.
    */
   onAutomationApply?: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult> | AutomationApplyResult;
+  /**
+   * Shows 👍/👎 on the composer's answers and proposals. What the host gets is
+   * the user's own rating and prompt, for its own records: nothing of it goes
+   * to the conductor. Absent: no rating buttons.
+   */
+  onFeedback?: (f: ComposerFeedback) => void;
   palette?: string[];
   /** Today's date for `{today: n}`; defaults to the real date. */
   today?: string;
@@ -101,6 +118,8 @@ type Ctx = {
   /** Whether the host accepts automation proposals and this role may make them. */
   canAutomate: boolean;
   applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
+  /** The host's feedback callback, when it takes ratings. */
+  feedback?: (f: ComposerFeedback) => void;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -324,6 +343,11 @@ export function BisqueProvider(p: BisqueProviderProps) {
     }
   }, []);
 
+  const feedbackRef = useRef(p.onFeedback);
+  feedbackRef.current = p.onFeedback;
+  const hasFeedback = !!p.onFeedback;
+  const feedback = useMemo(() => (hasFeedback ? (f: ComposerFeedback) => feedbackRef.current?.(f) : undefined), [hasFeedback]);
+
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: paletteKey is the palette's value.
@@ -362,6 +386,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       previewTheme,
       canAutomate: canAuto,
       applyAutomation,
+      feedback,
     }),
     [
       p.config,
@@ -393,6 +418,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       previewTheme,
       canAuto,
       applyAutomation,
+      feedback,
     ],
   );
 

@@ -3,9 +3,11 @@ import type { AutomationTurn } from "./automation-view";
 
 /** One entry in the composer's conversation. */
 export type Turn =
-  | { kind: "user"; text: string }
+  /** `historyAt`: where this prompt sits in the conversation sent to the model, so editing it can cut back to there. */
+  | { kind: "user"; text: string; historyAt: number; stopped?: boolean }
   | { kind: "bot"; text: string }
-  | { kind: "error"; text: string; problems?: { path: string; message: string }[] }
+  /** `retry`: the prompt to send again; `retryAt`: when a rate limit lets it (epoch ms). */
+  | { kind: "error"; text: string; problems?: { path: string; message: string }[]; retry?: string; retryAt?: number }
   | { kind: "ask"; question: string; options: string[] }
   | { kind: "limit"; message: string; nearest?: string }
   | {

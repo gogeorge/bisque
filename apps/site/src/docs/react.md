@@ -30,8 +30,23 @@
 | `page`                           | No       | The page path sent with prompts. Defaults to `location.pathname`                                              |
 | `onThemeApply`, `onThemePreview` | No       | Turn on theme proposals. See [Themes and templates](/docs/themes)                                             |
 | `onAutomationApply`              | No       | Turns on automation proposals, for contracts that declare `automations`. See [Automations](/docs/automations) |
+| `onFeedback`                     | No       | Shows 👍/👎 on the composer's replies and hands you each rating. Ratings never go to the conductor            |
 
 Saved views keep working if the conductor is down, because only creating them depends on it.
+
+## The composer
+
+The composer is the side sheet where users ask for views. Beyond sending a prompt, it offers:
+
+- **Stop** while the assistant works. The request is abandoned and the prompt goes back into the box.
+- **Edit** on the last prompt, which removes it and its reply from the conversation so it can be sent again.
+- **Try again** after a failure. When the conductor's rate limit is hit, the button counts down until the limit allows another request.
+- **New conversation**, which starts over with no earlier turns sent.
+- **Copy** on answers, which are formatted as paragraphs, lists, bold and code. They are never HTML, and URLs stay plain text.
+- **↑ and ↓** in an empty box to recall earlier prompts. An unsent draft survives closing the sheet, in that browser tab.
+- **What was sent to the assistant**, a list built from the last request itself: the message, the page context, how many shared names went along, and whether a view was being revised. It never includes records, because views run on them in the browser.
+
+A custom `ConductorClient` can take `{ signal }` as a second argument to `propose`, so Stop cancels the request. It can also implement `forget()` to drop a cached session token when the signed-in user changes.
 
 ## Slots, navigation and pages
 
