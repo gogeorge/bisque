@@ -424,168 +424,170 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
           </button>
         </span>
       </div>
-      <div className="bq-sheet-body" ref={bodyRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
-        {!turns.length && (
-          <div className="bq-welcome">
-            <p className="bq-welcome-lede">{t(locale, "welcome")}</p>
-            <ul className="bq-welcome-can">
-              <li>{t(locale, "canViews")}</li>
-              {b.canAutomate && <li>{t(locale, "canAutomate")}</li>}
-              {b.canTheme && <li>{t(locale, "canTheme")}</li>}
-            </ul>
-            {slot && slot.starters.length > 0 && (
-              <div className="bq-chips">
-                <span className="bq-muted bq-small">{t(locale, "try")}</span>
-                {slot.starters.map((x) => (
-                  <button type="button" key={x} className="bq-chip" onClick={() => send(x)}>
-                    {x}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {turns.map((x, i) => {
-          switch (x.kind) {
-            case "user":
-              return (
-                <div key={`t${i}`} className="bq-turn bq-turn-user">
-                  <div className={`bq-msg-user${x.stopped ? " bq-stopped" : ""}`}>{x.text}</div>
-                  <span className="bq-msg-actions">
-                    {x.stopped && <span className="bq-muted bq-small">{t(locale, "stopped")}</span>}
-                    {i === lastUser && !busy && (
-                      <button type="button" className="bq-link bq-small" onClick={() => edit(i)}>
-                        {t(locale, "editPrompt")}
+      <div className="bq-sheet-main">
+        <div className="bq-sheet-body" ref={bodyRef} onScroll={onScroll} role="log" aria-live="polite" aria-relevant="additions">
+          {!turns.length && (
+            <div className="bq-welcome">
+              <p className="bq-welcome-lede">{t(locale, "welcome")}</p>
+              <ul className="bq-welcome-can">
+                <li>{t(locale, "canViews")}</li>
+                {b.canAutomate && <li>{t(locale, "canAutomate")}</li>}
+                {b.canTheme && <li>{t(locale, "canTheme")}</li>}
+              </ul>
+              {slot && slot.starters.length > 0 && (
+                <div className="bq-chips">
+                  <span className="bq-muted bq-small">{t(locale, "try")}</span>
+                  {slot.starters.map((x) => (
+                    <button type="button" key={x} className="bq-chip" onClick={() => send(x)}>
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {turns.map((x, i) => {
+            switch (x.kind) {
+              case "user":
+                return (
+                  <div key={`t${i}`} className="bq-turn bq-turn-user">
+                    <div className={`bq-msg-user${x.stopped ? " bq-stopped" : ""}`}>{x.text}</div>
+                    <span className="bq-msg-actions">
+                      {x.stopped && <span className="bq-muted bq-small">{t(locale, "stopped")}</span>}
+                      {i === lastUser && !busy && (
+                        <button type="button" className="bq-link bq-small" onClick={() => edit(i)}>
+                          {t(locale, "editPrompt")}
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                );
+              case "bot":
+                return (
+                  <div key={`t${i}`} className="bq-turn">
+                    <div className="bq-msg-bot">
+                      <RichText text={x.text} />
+                    </div>
+                    <span className="bq-msg-actions">
+                      <button type="button" className="bq-link bq-small" onClick={() => copy(i, x.text)}>
+                        {copied === i ? t(locale, "copied") : t(locale, "copy")}
+                      </button>
+                      {feedbackFor({ i, k: `t${i}`, kind: "answer" })}
+                    </span>
+                  </div>
+                );
+              case "error": {
+                const wait = x.retryAt && x.retryAt > now ? Math.ceil((x.retryAt - now) / 1000) : 0;
+                return (
+                  <div key={`t${i}`} className="bq-msg-bot bq-error" role="alert">
+                    {x.text}
+                    {x.problems && (
+                      <ul>
+                        {x.problems.slice(0, 5).map((p, j) => (
+                          <li key={j}>{p.message}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {x.retry && i === turns.length - 1 && (
+                      <div>
+                        <button type="button" className="bq-btn bq-small-btn" disabled={busy || wait > 0} onClick={() => send(x.retry!)}>
+                          {wait > 0 ? `${t(locale, "retryIn")} ${wait}s` : t(locale, "retry")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              case "ask":
+                return (
+                  <div key={`t${i}`} className="bq-msg-bot">
+                    <p style={{ margin: "0 0 6px" }}>{x.question}</p>
+                    <div className="bq-chips">
+                      {x.options.map((o) => (
+                        <button type="button" key={o} className="bq-chip" disabled={busy} onClick={() => send(o)}>
+                          {o}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              case "limit":
+                return (
+                  <div key={`t${i}`} className="bq-msg-bot">
+                    <p style={{ margin: "0 0 6px" }}>
+                      <b>{t(locale, "notAvailable")}.</b> {x.message}
+                    </p>
+                    {x.nearest && (
+                      <button type="button" className="bq-chip" disabled={busy} onClick={() => send(x.nearest!)}>
+                        {t(locale, "nearest")}: {x.nearest}
                       </button>
                     )}
-                  </span>
-                </div>
-              );
-            case "bot":
-              return (
-                <div key={`t${i}`} className="bq-turn">
-                  <div className="bq-msg-bot">
-                    <RichText text={x.text} />
                   </div>
-                  <span className="bq-msg-actions">
-                    <button type="button" className="bq-link bq-small" onClick={() => copy(i, x.text)}>
-                      {copied === i ? t(locale, "copied") : t(locale, "copy")}
-                    </button>
-                    {feedbackFor({ i, k: `t${i}`, kind: "answer" })}
-                  </span>
-                </div>
-              );
-            case "error": {
-              const wait = x.retryAt && x.retryAt > now ? Math.ceil((x.retryAt - now) / 1000) : 0;
-              return (
-                <div key={`t${i}`} className="bq-msg-bot bq-error" role="alert">
-                  {x.text}
-                  {x.problems && (
-                    <ul>
-                      {x.problems.slice(0, 5).map((p, j) => (
-                        <li key={j}>{p.message}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {x.retry && i === turns.length - 1 && (
-                    <div>
-                      <button type="button" className="bq-btn bq-small-btn" disabled={busy || wait > 0} onClick={() => send(x.retry!)}>
-                        {wait > 0 ? `${t(locale, "retryIn")} ${wait}s` : t(locale, "retry")}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
+                );
+              case "theme":
+                return card(
+                  i,
+                  `th${x.key}`,
+                  "theme",
+                  <ThemeCard
+                    p={x}
+                    onApply={() => applyTheme(x)}
+                    onDiscard={() => {
+                      updateTheme(x.key, (y) => ({ ...y, status: "discarded" }));
+                      b.previewTheme(null);
+                    }}
+                    onChange={(tokens) => updateTheme(x.key, (y) => ({ ...y, tokens, adjusted: true }))}
+                  />,
+                );
+              case "automation":
+                return card(
+                  i,
+                  `au${x.key}`,
+                  "automation",
+                  <AutomationCard p={x} onApply={() => applyAutomation(x)} onDiscard={() => updateAutomation(x.key, (y) => ({ ...y, status: "discarded" }))} />,
+                );
+              case "proposal":
+                return card(
+                  i,
+                  `p${x.key}`,
+                  "proposal",
+                  <ProposalCard
+                    p={x}
+                    slotContext={target.context}
+                    onApply={() => apply(x)}
+                    onDiscard={() => update(x.key, (y) => ({ ...y, status: "discarded" }))}
+                    onChange={(draft) => update(x.key, (y) => ({ ...y, draft, adjusted: true }))}
+                    onQuery={(q, err) => diagnose(x, q, err)}
+                  />,
+                  x.proposalId,
+                );
             }
-            case "ask":
-              return (
-                <div key={`t${i}`} className="bq-msg-bot">
-                  <p style={{ margin: "0 0 6px" }}>{x.question}</p>
-                  <div className="bq-chips">
-                    {x.options.map((o) => (
-                      <button type="button" key={o} className="bq-chip" disabled={busy} onClick={() => send(o)}>
-                        {o}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            case "limit":
-              return (
-                <div key={`t${i}`} className="bq-msg-bot">
-                  <p style={{ margin: "0 0 6px" }}>
-                    <b>{t(locale, "notAvailable")}.</b> {x.message}
-                  </p>
-                  {x.nearest && (
-                    <button type="button" className="bq-chip" disabled={busy} onClick={() => send(x.nearest!)}>
-                      {t(locale, "nearest")}: {x.nearest}
-                    </button>
-                  )}
-                </div>
-              );
-            case "theme":
-              return card(
-                i,
-                `th${x.key}`,
-                "theme",
-                <ThemeCard
-                  p={x}
-                  onApply={() => applyTheme(x)}
-                  onDiscard={() => {
-                    updateTheme(x.key, (y) => ({ ...y, status: "discarded" }));
-                    b.previewTheme(null);
-                  }}
-                  onChange={(tokens) => updateTheme(x.key, (y) => ({ ...y, tokens, adjusted: true }))}
-                />,
-              );
-            case "automation":
-              return card(
-                i,
-                `au${x.key}`,
-                "automation",
-                <AutomationCard p={x} onApply={() => applyAutomation(x)} onDiscard={() => updateAutomation(x.key, (y) => ({ ...y, status: "discarded" }))} />,
-              );
-            case "proposal":
-              return card(
-                i,
-                `p${x.key}`,
-                "proposal",
-                <ProposalCard
-                  p={x}
-                  slotContext={target.context}
-                  onApply={() => apply(x)}
-                  onDiscard={() => update(x.key, (y) => ({ ...y, status: "discarded" }))}
-                  onChange={(draft) => update(x.key, (y) => ({ ...y, draft, adjusted: true }))}
-                  onQuery={(q, err) => diagnose(x, q, err)}
-                />,
-                x.proposalId,
-              );
-          }
-        })}
-        {busy && (
-          <div className="bq-msg-bot bq-typing" role="status">
-            <span className="bq-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className="bq-muted">{t(locale, "thinking")}</span>
-            {elapsed >= 3 && <span className="bq-muted bq-small">{elapsed}s</span>}
-          </div>
+          })}
+          {busy && (
+            <div className="bq-msg-bot bq-typing" role="status">
+              <span className="bq-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="bq-muted">{t(locale, "thinking")}</span>
+              {elapsed >= 3 && <span className="bq-muted bq-small">{elapsed}s</span>}
+            </div>
+          )}
+        </div>
+        {!atBottom && (
+          <button
+            type="button"
+            className="bq-jump"
+            onClick={() => {
+              setAtBottom(true);
+              scrollToEnd();
+            }}
+          >
+            ↓ {t(locale, "latest")}
+          </button>
         )}
       </div>
-      {!atBottom && (
-        <button
-          type="button"
-          className="bq-jump"
-          onClick={() => {
-            setAtBottom(true);
-            scrollToEnd();
-          }}
-        >
-          ↓ {t(locale, "latest")}
-        </button>
-      )}
       <div className="bq-sheet-foot">
         <form
           onSubmit={(e) => {
