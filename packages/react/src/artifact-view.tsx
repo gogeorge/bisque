@@ -131,6 +131,7 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
   const R = { ...DEFAULT_RENDERERS, ...renderers }[spec.component] as (p: RendererProps) => ReactNode;
   return (
     <>
+      {spec.caption && <p className="bq-caption">{localize(spec.caption, locale, manifest.defaultLocale)}</p>}
       <ParamControls spec={spec} values={q.params} onChange={(n, v) => setOverrides((o) => ({ ...o, [n]: v }))} />
       {q.result.rows.length === 0 ? (
         <p className="bq-muted bq-small">{t(locale, "empty")}</p>
@@ -155,6 +156,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   const me = b.identity();
   const [menu, setMenu] = useState(false);
   const [explain, setExplain] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const validation = useMemo(() => validateDraft(artifact.draft, manifest, { role: me.role }), [artifact.draft, manifest, me.role]);
   const d = describeDraft(artifact.draft, manifest, { locale, context });
   const mine = artifact.owner === me.user;
@@ -169,6 +171,9 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
 
   const items: [string, () => void][] = [];
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
+  if (mine) items.push([t(locale, "rename"), () => setRenaming(d.title)]);
+  // Anyone who can see a view may copy it for themselves; the copy is checked against their own role.
+  if (!broken) items.push([t(locale, "duplicate"), () => void b.duplicate(artifact)]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
   if (mine && canWorkspace(manifest, me.role))
     items.push(
@@ -194,9 +199,39 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   return (
     <section className={`bq-card${broken ? " bq-warn" : ""}`} data-bisque-artifact={artifact.id}>
       <div className="bq-card-head">
-        <h3 className="bq-card-title" title={d.title}>
-          {d.title}
-        </h3>
+        {renaming === null ? (
+          <h3 className="bq-card-title" title={d.title}>
+            {d.title}
+          </h3>
+        ) : (
+          <form
+            className="bq-rename"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await b.rename(artifact, renaming)) setRenaming(null);
+            }}
+          >
+            <input
+              value={renaming}
+              maxLength={80}
+              aria-label={t(locale, "rename")}
+              // biome-ignore lint/a11y/noAutofocus: the user just chose Rename; the field is what they act on next.
+              autoFocus
+              onChange={(e) => setRenaming(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return;
+                e.stopPropagation();
+                setRenaming(null);
+              }}
+            />
+            <button type="submit" className="bq-btn" disabled={!renaming.trim()}>
+              {t(locale, "save")}
+            </button>
+            <button type="button" className="bq-link" onClick={() => setRenaming(null)}>
+              {t(locale, "cancel")}
+            </button>
+          </form>
+        )}
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
           {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}

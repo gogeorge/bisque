@@ -4,20 +4,21 @@
  * prompt.
  */
 export const CATALOG_LINE =
-  "catalog: sankey(source,target,value,otherBucket) bar(x,y,series,stacked) line(x,y,series) area(x,y,series) table(columns) kpi(value) grid(rowKey,columns[edit→intent]) actionTable(rowKey,columns,inputs,action→intent) params(bind host.context.*|slider|select|toggle)";
+  "catalog: sankey(source,target,value,otherBucket) bar(x,y,series,stacked) line(x,y,series) area(x,y,series) pie(label,value,donut,otherBucket) scatter(x,y,label,series) heatmap(x,y,value) table(columns[highlight,bar],totals) kpi(value) stats(items) grid(rowKey,columns[edit→intent]) actionTable(rowKey,columns,inputs,action→intent) params(bind host.context.*|slider|select|toggle) caption";
 
 export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
 
 {
   "kind": "spec",
   "body": {
-    "component": "sankey" | "bar" | "line" | "area" | "table" | "kpi" | "grid" | "actionTable",
+    "component": "sankey" | "bar" | "line" | "area" | "pie" | "scatter" | "heatmap" | "table" | "kpi" | "stats" | "grid" | "actionTable",
     "title": { "<locale>": "≤80 chars", ... one entry per host locale },
+    "caption": { "<locale>": "≤200 chars" },   // optional: a short plain-text note under the title, only when the user asks for one
     "data": <query>,
     "encode": <per component, below>,
     "params": { "<name>": { "bind": "host.context.<key>" } | { "control": "slider", "label": {..}, "min": n, "max": n, "step": n, "default": n } | { "control": "select", "label": {..}, "options": [{ "value": v, "label": {..} }], "default": v } | { "control": "toggle", "label": {..}, "default": bool } },
     "onClick": { "navigate": "<navigation name>", "args": { "<arg>": <argExpr> } },
-    "otherBucket": { "maxTargets": n }   // sankey only; bar uses { "maxCategories": n }
+    "otherBucket": { "maxTargets": n }   // sankey; bar uses { "maxCategories": n }, pie { "maxSlices": 2-12 }
   },
   "manifest": { "reads": [exactly the resources the query touches], "acts": [exactly the intents the spec invokes] },
   "placement": { "slot": "<slot id>", "label": { "<locale>": "≤40 chars" } }   // label only for page slots such as nav.primary
@@ -27,6 +28,7 @@ export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
 {
   "scan": "<resource>",
   "join": [{ "on": "<field of scan, or resource.field of an already joined resource>", "to": "<the resource that field references>" }],
+  "bucket": [{ "field": "<date field>", "by": "day" | "week" | "month" | "quarter" | "year", "as": "<new column name>" }],   // optional, ≤3: e.g. "per month" from a date; use "as" in groupBy/select/where/orderBy
   "where": [["<field>", "=" | "!=" | "<" | "<=" | ">" | ">=", <one value>], ["<field>", "in" | "notIn", [<value>, ...]], ["<field>", "match", ["Name", ...]], ["<field>", "isNull" | "notNull"]],
   "groupBy": ["<field>", ...],
   "measures": [{ "sum" | "avg" | "min" | "max" | "count" | "countDistinct": "<field>" | "*" (count only), "as": "<name>" }],
@@ -44,8 +46,13 @@ encode by component (every referenced name must be an output column):
 - sankey: { "source": col, "target": col, "value": number col, "label": "value" | "share-of-source" | "share-of-total" }
 - bar: { "x": col, "y": number col | [number cols], "series": col?, "stacked": bool?, "horizontal": bool? }
 - line, area: { "x": col, "y": number col | [number cols], "series": col? }
-- table: { "columns": [{ "field": col, "label": {..}?, "format": "number"|"money"|"percent"|"date"|"month"|"text"? }] }
+- pie: { "label": col, "value": number col, "donut": bool? } — shares of a whole; one groupBy, one measure; add otherBucket for many labels
+- scatter: { "x": number col, "y": number col, "label": col?, "series": col? } — two measures per group
+- heatmap: { "x": col, "y": col, "value": number col } — two groupBy columns, one measure
+- table: { "columns": [{ "field": col, "label": {..}?, "format": "number"|"money"|"percent"|"date"|"month"|"text"?, "highlight": [{ "op": "<"|"<="|">"|">="|"="|"!=", "value": v, "tone": "good"|"bad"|"warn" }]?, "bar": bool? }], "totals": bool? }
+  highlight marks cells (first matching rule wins; at most 3); bar draws an in-cell bar for a number column; totals adds a sum row. Use them only when the user asks.
 - kpi: { "value": number col } — query has measures and no groupBy
+- stats: { "items": [{ "value": number col, "label": {..}?, "format"? }] } — 1-6 headline numbers from measures, no groupBy
 - grid: { "rowKey": col, "columns": [{ "field": col, "label"?, "format"?, "edit": { "intent": "<intent>", "value": "<arg that receives the edited value>", "args": { "<arg>": <argExpr> } }? }] }
 - actionTable: { "rowKey": col, "columns": [...], "inputs": [{ "name": id, "label": {..}, "type": "number"|"text", "default"?, "min"?, "max"? }], "action": { "intent": "<intent>", "label": {..}, "args": { "<arg>": <argExpr> } } }
   One intent call per selected row; the host shows one confirmation for the whole batch.

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { own, type Identity, type IntentHandler, type NavigationHandler } from "@bisque/core";
 import { canAutomate, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisque/contract";
 import type { Executor } from "@bisque/ir";
-import { mergeTheme, type Artifact, type Automation, type Draft } from "@bisque/spec";
+import { localize, mergeTheme, validateDraft, type Artifact, type Automation, type Draft } from "@bisque/spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
@@ -108,6 +108,10 @@ type Ctx = {
   setVisibility: (a: Artifact, v: Artifact["visibility"]) => Promise<void>;
   remove: (a: Artifact) => Promise<void>;
   hide: (a: Artifact) => Promise<void>;
+  /** The user renames their own view, without the model. Refused (with a toast) unless the result passes validation. */
+  rename: (a: Artifact, title: string) => Promise<boolean>;
+  /** A private copy for the current user, validated with their own role; another owner's prompts stay behind. */
+  duplicate: (a: Artifact) => Promise<Artifact | null>;
   refresh: () => void;
   /** Current theme token values (only declared, well-typed ones). */
   theme: Record<string, string>;
@@ -308,6 +312,52 @@ export function BisqueProvider(p: BisqueProviderProps) {
     [p.store, identity, guarded],
   );
 
+  /** Saves a user-made change only when the host's validator accepts it, as for any proposal (Invariant 3). */
+  const checked = useCallback(
+    (draft: Draft): boolean => {
+      const v = validateDraft(draft, manifest, { role: identity().role });
+      if (!v.ok) toast(`${t(identity().locale, "rejected")}: ${v.problems[0]?.message ?? ""}`);
+      return v.ok;
+    },
+    [manifest, identity, toast],
+  );
+
+  const rename = useCallback(
+    async (a: Artifact, title: string) => {
+      const me = identity();
+      const text = title.replace(/\s+/g, " ").trim().slice(0, 80);
+      if (!text || a.owner !== me.user) return false;
+      const draft: Draft = { ...a.draft, body: { ...a.draft.body, title: { ...a.draft.body.title, [me.locale]: text } } };
+      if (!checked(draft)) return false;
+      let ok = false;
+      await guarded(async () => {
+        await p.store.saveRevision({ ...a, draft, updatedAt: new Date().toISOString(), updatedBy: me.user }, a.rev);
+        ok = true;
+        toast(`${t(me.locale, "renamed")}: ${text}`);
+      });
+      return ok;
+    },
+    [identity, checked, guarded, p.store, toast],
+  );
+
+  const duplicate = useCallback(
+    async (a: Artifact) => {
+      const me = identity();
+      const suffix = ` (${t(me.locale, "copyOf")})`;
+      const title = Object.fromEntries(Object.entries(a.draft.body.title).map(([l, x]) => [l, `${x.slice(0, 80 - suffix.length)}${suffix}`]));
+      const draft: Draft = { ...a.draft, body: { ...a.draft.body, title } };
+      if (!checked(draft)) return null;
+      let saved: Artifact | null = null;
+      await guarded(async () => {
+        // The conversation that made someone else's view holds their words; a copy for another user starts without it.
+        saved = await apply(draft, { history: a.owner === me.user ? a.history : undefined });
+        toast(`${t(me.locale, "duplicated")}: ${localize(title, me.locale, manifest.defaultLocale)}`);
+      });
+      return saved;
+    },
+    [identity, checked, guarded, apply, toast, manifest.defaultLocale],
+  );
+
   const remove = useCallback((a: Artifact) => guarded(() => p.store.archive(a.id, identity().user)), [p.store, identity, guarded]);
 
   const hide = useCallback((a: Artifact) => guarded(() => p.store.setHidden(a.id, identity().user, true)), [p.store, identity, guarded]);
@@ -379,6 +429,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
       setVisibility,
       remove,
       hide,
+      rename,
+      duplicate,
       refresh,
       theme,
       canTheme,
@@ -411,6 +463,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
       setVisibility,
       remove,
       hide,
+      rename,
+      duplicate,
       refresh,
       theme,
       canTheme,

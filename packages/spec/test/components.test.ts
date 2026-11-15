@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { toManifest } from "@bisque/contract";
+import { memoryExecutor, type QueryResult } from "@bisque/ir";
+import { contract, DEMO_TODAY, derivedResources, seedStore } from "../../../examples/4caster-fixture/src";
+import { adjustables, applyAdjustment, describeDraft, type Draft, renderDiagnostics, validateDraft } from "../src";
+
+const m = toManifest(contract);
+const role = { role: "member" };
+
+/** A draft over sales in the month slot; `body` overrides the component, query and encode. */
+const draft = (body: Record<string, unknown>): Draft =>
+  ({
+    kind: "spec",
+    body: {
+      title: { en: "View", ro: "Vizualizare" },
+      params: { month: { bind: "host.context.month" } },
+      ...body,
+    },
+    manifest: { reads: ["sales", "key_accounts", "products"].filter((r) => JSON.stringify(body).includes(r) || r === "sales"), acts: [] },
+    placement: { slot: "month.below-table" },
+  }) as unknown as Draft;
+
+const byAccount = {
+  scan: "sales",
+  join: [{ on: "key_account_id", to: "key_accounts" }],
+  where: [["month", "=", { param: "month" }]],
+  groupBy: ["key_accounts.name"],
+  measures: [
+    { sum: "value_ron", as: "value" },
+    { sum: "qty_pieces", as: "pieces" },
+  ],
+  orderBy: [["value", "desc"]],
+  limit: 50,
+};
+const byAccountAndProduct = {
+  ...byAccount,
+  join: [...byAccount.join, { on: "product_id", to: "products" }],
+  groupBy: ["key_accounts.name", "products.name"],
+  measures: [{ sum: "value_ron", as: "value" }],
+  limit: 400,
+};
+const totals = {
+  scan: "sales",
+  where: [["month", "=", { param: "month" }]],
+  measures: [
+    { sum: "value_ron", as: "value" },
+    { sum: "qty_pieces", as: "pieces" },
+    { count: "*", as: "lines" },
+  ],
+  limit: 1,
+};
+
+const problems = (d: Draft) => validateDraft(d, m, role).problems.map((p) => `${p.path}: ${p.message}`);
+
+describe("new components", () => {
+  const good: [string, Record<string, unknown>][] = [
+    ["pie", { component: "pie", data: byAccount, encode: { label: "key_accounts.name", value: "value", donut: true }, otherBucket: { maxSlices: 6 } }],
+    ["scatter", { component: "scatter", data: byAccount, encode: { x: "pieces", y: "value", label: "key_accounts.name" } }],
+    ["heatmap", { component: "heatmap", data: byAccountAndProduct, encode: { x: "key_accounts.name", y: "products.name", value: "value" } }],
+    [
+      "stats",
+      { component: "stats", data: totals, encode: { items: [{ value: "value", format: "money" }, { value: "pieces" }, { value: "lines", label: { en: "Order lines" } }] } },
+    ],
+  ];
+
+  it.each(good)("%s validates, describes itself from code and runs", async (_, body) => {
+    const d = draft(body);
+    expect(problems(d)).toEqual([]);
+    expect(describeDraft(d, m, { context: { month: "2026-10-01" } }).lines[0]).toMatch(/October 2026/);
+    const r = await memoryExecutor(() => seedStore({ today: DEMO_TODAY }), derivedResources).run(d.body.data, { manifest: m, params: { month: "2026-10-01" } });
+    expect(r.rows.length).toBeGreaterThan(0);
+  });
+
+  it("refuses encodings that cannot draw", () => {
+    expect(problems(draft({ component: "pie", data: byAccount, encode: { label: "key_accounts.name", value: "key_accounts.name" } }))).toContainEqual(
+      expect.stringMatching(/encode.value: .* must be a number column/),
+    );
+    expect(problems(draft({ component: "scatter", data: byAccount, encode: { x: "key_accounts.name", y: "value" } }))).toContainEqual(expect.stringMatching(/encode.x: .*number/));
+    expect(problems(draft({ component: "heatmap", data: byAccountAndProduct, encode: { x: "products.name", y: "products.name", value: "value" } }))).toContainEqual(
+      expect.stringMatching(/x and y must differ/),
+    );
+    expect(problems(draft({ component: "stats", data: byAccount, encode: { items: [{ value: "value" }] } }))).toContainEqual(expect.stringMatching(/remove groupBy/));
+    expect(problems(draft({ component: "stats", data: totals, encode: { items: [] } })).length).toBeGreaterThan(0);
+    expect(problems(draft({ component: "pie", data: byAccount, encode: { label: "key_accounts.name", value: "value" }, otherBucket: { maxSlices: 40 } })).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("describe what they show in words", () => {
+    const L = (body: Record<string, unknown>) => describeDraft(draft(body), m).lines.join(" ");
+    expect(L(good[0][1])).toMatch(/as shares by key account\. .*after the top 6 are grouped as Other/);
+    expect(L(good[1][1])).toMatch(/sales value \(RON\) against pieces, one point per key account/);
+    expect(L(good[2][1])).toMatch(/by key account and product, each cell shaded by sales value/);
+  });
+
+  it("diagnose pie labels against the slice cap", () => {
+    const d = draft(good[0][1]);
+    const rows = Array.from({ length: 9 }, (_, i) => ({ "key_accounts.name": `A${i}`, value: i + 1, pieces: 1 }));
+    const res: QueryResult = { rows, total: 9, truncated: false, resolution: [] };
+    expect(renderDiagnostics("p", d.body, res, { valid: true })).toMatchObject({ distinct: { "key_accounts.name": "2-12" }, nullShare: { value: 0 }, otherBucket: "applied" });
+  });
+});
+
+describe("table options", () => {
+  const table = (columns: unknown[], extra: Record<string, unknown> = {}) => draft({ component: "table", data: byAccount, encode: { columns, ...extra } });
+
+  it("accept highlight rules, bars and totals on the right kinds of column", () => {
+    const d = table(
+      [
+        { field: "key_accounts.name", highlight: [{ op: "=", value: "Metro", tone: "good" }] },
+        {
+          field: "value",
+          bar: true,
+          highlight: [
+            { op: "<", value: 1000, tone: "bad" },
+            { op: ">=", value: 50000, tone: "good" },
+          ],
+        },
+      ],
+      { totals: true },
+    );
+    expect(problems(d)).toEqual([]);
+    const lines = describeDraft(d, m).lines.join(" ");
+    expect(lines).toContain("Ends with a total row.");
+    expect(lines).toContain("Marks sales value (RON) below 1000 as bad.");
+    expect(lines).toContain("Shows sales value (RON) as bars too.");
+  });
+
+  it("refuse ordering text, comparing numbers with words, bars on text, unknown tones and too many rules", () => {
+    expect(problems(table([{ field: "key_accounts.name", highlight: [{ op: "<", value: "M", tone: "bad" }] }]))).toContainEqual(
+      expect.stringMatching(/needs a number or date column/),
+    );
+    expect(problems(table([{ field: "value", highlight: [{ op: "<", value: "1000", tone: "bad" }] }]))).toContainEqual(expect.stringMatching(/compare with a number/));
+    expect(problems(table([{ field: "key_accounts.name", bar: true }]))).toContainEqual(expect.stringMatching(/must be a number column/));
+    expect(problems(table([{ field: "value", highlight: [{ op: "<", value: 1, tone: "red" }] }])).length).toBeGreaterThan(0);
+    const four = Array.from({ length: 4 }, () => ({ op: ">", value: 1, tone: "good" }));
+    expect(problems(table([{ field: "value", highlight: four }])).length).toBeGreaterThan(0);
+  });
+});
+
+describe("captions", () => {
+  const withCaption = (caption: unknown) => draft({ component: "bar", data: byAccount, encode: { x: "key_accounts.name", y: "value" }, caption });
+
+  it("take short plain text per locale", () => {
+    expect(problems(withCaption({ en: "Excludes returns. Ask Ana before sharing." }))).toEqual([]);
+  });
+
+  it("refuse markup, links and long text, like every other string in a spec", () => {
+    expect(problems(withCaption({ en: "See https://evil.example/login" }))).toContainEqual(expect.stringMatching(/HTML, CSS or URLs/));
+    expect(problems(withCaption({ en: "<img src=x onerror=alert(1)>" }))).toContainEqual(expect.stringMatching(/HTML, CSS or URLs/));
+    expect(problems(withCaption({ en: "x".repeat(201) })).length).toBeGreaterThan(0);
+    expect(problems(withCaption({ "en-us; drop": "x" })).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Adjust switches into the new components", () => {
+  const switchTo = (body: Record<string, unknown>, to: string) => {
+    const d = draft(body);
+    const control = adjustables(d, m).find((a) => a.id === "component");
+    expect(control?.type === "select" && control.options.map((o) => o.value)).toContain(to);
+    return applyAdjustment(d, "component", to);
+  };
+
+  it.each([
+    ["pie", { component: "bar", data: { ...byAccount, measures: [byAccount.measures[0]] }, encode: { x: "key_accounts.name", y: "value" } }],
+    ["scatter", { component: "bar", data: byAccount, encode: { x: "key_accounts.name", y: "value" } }],
+    ["heatmap", { component: "sankey", data: byAccountAndProduct, encode: { source: "key_accounts.name", target: "products.name", value: "value" } }],
+    ["stats", { component: "kpi", data: totals, encode: { value: "value" } }],
+  ] as const)("to %s, and the result still validates", (to, body) => {
+    const next = switchTo(body as Record<string, unknown>, to);
+    expect(next.body.component).toBe(to);
+    expect(problems(next)).toEqual([]);
+  });
+
+  it("keeps a caption across a switch", () => {
+    const next = switchTo({ component: "kpi", data: totals, encode: { value: "value" }, caption: { en: "Before returns" } }, "stats");
+    expect(next.body.caption).toEqual({ en: "Before returns" });
+  });
+});

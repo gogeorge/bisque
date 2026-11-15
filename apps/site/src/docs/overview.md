@@ -26,7 +26,14 @@ The model never receives a record. Neither does the conductor, apart from the tw
 
 ## What people can make
 
-Specs use a fixed catalog: Sankey, bar, line, area, table, KPI, editable grid and action table. Views can appear in a slot on a page, or as a page of their own in your navigation.
+Specs use a fixed catalog: Sankey, bar, line, area, pie and donut, scatter, heatmap, table, KPI, a row of headline numbers, editable grid and action table. Views can appear in a slot on a page, or as a page of their own in your navigation.
+
+- **Over time.** A query can group by the day, week, month, quarter or year of a date field, so "pieces delivered per week" needs no date column of its own.
+- **Tables.** Cells can be marked good, bad or watch by up to three rules each, show an in-cell bar, and end with a total row. The tones map to the renderer's own colours, and each marked cell carries the word for screen readers.
+- **Captions.** A short plain-text note under the title, such as "Excludes returns".
+- **Without the assistant.** Users rename their own views, and duplicate any view they can see into a private copy of their own. Both are saved as revisions, after the same validation as a proposal, with the user's own role. A copy of someone else's view leaves that person's conversation behind.
+
+Everything here is data the host validates: chart types, rounding units and tones are fixed words, captions and titles are scanned for markup and links, and nothing becomes CSS, HTML or a URL.
 
 ## Not in this version
 

@@ -83,7 +83,27 @@ export function encodeColumns(spec: Spec): { path: string; col: string; numeric?
     case "kpi":
       return [{ path: "encode.value", col: spec.encode.value, numeric: true }];
     case "table":
-      return spec.encode.columns.map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }));
+      return spec.encode.columns.map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field, numeric: c.bar || undefined }));
+    case "pie":
+      return [
+        { path: "encode.label", col: spec.encode.label },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "scatter":
+      return [
+        { path: "encode.x", col: spec.encode.x, numeric: true },
+        { path: "encode.y", col: spec.encode.y, numeric: true },
+        ...(spec.encode.label ? [{ path: "encode.label", col: spec.encode.label }] : []),
+        ...(spec.encode.series ? [{ path: "encode.series", col: spec.encode.series }] : []),
+      ];
+    case "heatmap":
+      return [
+        { path: "encode.x", col: spec.encode.x },
+        { path: "encode.y", col: spec.encode.y },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "stats":
+      return spec.encode.items.map((x, i) => ({ path: `encode.items.${i}.value`, col: x.value, numeric: true }));
     case "grid":
     case "actionTable":
       return [{ path: "encode.rowKey", col: e.rowKey as string }, ...(e.columns as { field: string }[]).map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }))];
@@ -163,6 +183,21 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
       else if (numeric && c.type !== "number") P.push(problem(`body.${path}`, "encode", `"${col}" must be a number column`));
     }
     if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "a KPI shows one number; remove groupBy"));
+    if (spec.component === "stats" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "stats show one row of measures; remove groupBy"));
+    if (spec.component === "heatmap" && spec.encode.x === spec.encode.y) P.push(problem("body.encode.y", "encode", "x and y must differ"));
+    if (spec.component === "scatter" && spec.encode.x === spec.encode.y) P.push(problem("body.encode.y", "encode", "x and y must differ"));
+    // Highlight rules compare like a filter: order only on numbers and dates, and a value of the column's kind.
+    const columnsWithRules = spec.component === "table" || spec.component === "grid" || spec.component === "actionTable" ? spec.encode.columns : [];
+    columnsWithRules.forEach((col, i) =>
+      (col.highlight ?? []).forEach((h, j) => {
+        const c = own(v.columns, col.field);
+        if (!c) return;
+        const path = `body.encode.columns.${i}.highlight.${j}`;
+        const ordered = ["<", "<=", ">", ">="].includes(h.op);
+        if (ordered && !["number", "date", "datetime"].includes(c.type)) P.push(problem(`${path}.op`, "type", `${col.field} is ${c.type}; ${h.op} needs a number or date column`));
+        if (c.type === "number" && typeof h.value !== "number") P.push(problem(`${path}.value`, "type", `${col.field} is a number column; compare with a number`));
+      }),
+    );
     if (spec.component === "sankey" && spec.encode.source === spec.encode.target) P.push(problem("body.encode.target", "encode", "source and target must differ"));
   }
 

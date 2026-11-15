@@ -155,7 +155,14 @@ function groupingPhrase(c: Ctx): string {
     case "area":
       return `over ${L(s.encode.x)}${s.encode.series ? `, one line per ${L(s.encode.series)}` : ""}`;
     case "kpi":
+    case "stats":
       return "";
+    case "pie":
+      return `as shares by ${L(s.encode.label)}`;
+    case "scatter":
+      return `${L(s.encode.y)} against ${L(s.encode.x)}${s.encode.label ? `, one point per ${L(s.encode.label)}` : ""}${s.encode.series ? `, coloured by ${L(s.encode.series)}` : ""}`;
+    case "heatmap":
+      return `by ${L(s.encode.x)} and ${L(s.encode.y)}, each cell shaded by ${L(s.encode.value)}`;
     default: {
       const g = withoutKeys(c, s.data.groupBy ?? []);
       return g.length
@@ -216,6 +223,14 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     lines.push(`Each flow is labelled with its share of the ${columnLabel(c, spec.encode.source)}'s total.`);
   if (spec.component === "sankey" && spec.otherBucket)
     lines.push(`${capitalize(plural(columnLabel(c, spec.encode.target)))} after the top ${spec.otherBucket.maxTargets} are grouped as Other.`);
+  if (spec.component === "pie" && spec.otherBucket)
+    lines.push(`${capitalize(plural(columnLabel(c, spec.encode.label)))} after the top ${spec.otherBucket.maxSlices} are grouped as Other.`);
+  if (spec.component === "table" && spec.encode.totals) lines.push("Ends with a total row.");
+  if (spec.component === "table" || spec.component === "grid" || spec.component === "actionTable")
+    for (const col of spec.encode.columns) {
+      for (const h of col.highlight ?? []) lines.push(`Marks ${columnLabel(c, col.field)} ${HIGHLIGHT_WORDS[h.op]} ${formatValue(h.value, locale)} as ${h.tone}.`);
+      if (col.bar) lines.push(`Shows ${columnLabel(c, col.field)} as bars too.`);
+    }
   if (spec.component === "bar" && spec.otherBucket)
     lines.push(`${capitalize(plural(columnLabel(c, spec.encode.x)))} after the top ${spec.otherBucket.maxCategories} are grouped as Other.`);
   const order = ir.orderBy?.[0];
@@ -245,6 +260,8 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     placed: placedText(m, d, locale),
   };
 }
+
+const HIGHLIGHT_WORDS: Record<string, string> = { "<": "below", "<=": "at most", ">": "above", ">=": "at least", "=": "equal to", "!=": "other than" };
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (s: string) => (s.endsWith("s") ? s : s.endsWith("y") ? `${s.slice(0, -1)}ies` : `${s}s`);
@@ -278,7 +295,8 @@ export function diffDrafts(a: Draft, b: Draft, m: ContractManifest, opts: Descri
   const ta = localize(a.body.title, locale, m.defaultLocale),
     tb = localize(b.body.title, locale, m.defaultLocale);
   if (ta !== tb) out.push(`Title: ${ta} → ${tb}`);
-  const ob = (s: Spec) => (s.component === "sankey" ? s.otherBucket?.maxTargets : s.component === "bar" ? s.otherBucket?.maxCategories : undefined);
+  const ob = (s: Spec) =>
+    s.component === "sankey" ? s.otherBucket?.maxTargets : s.component === "bar" ? s.otherBucket?.maxCategories : s.component === "pie" ? s.otherBucket?.maxSlices : undefined;
   if (ob(a.body) !== ob(b.body)) out.push(`Top: ${ob(a.body) ?? "all"} → ${ob(b.body) ?? "all"}`);
   if (a.body.data.limit !== b.body.data.limit) out.push(`Rows: at most ${a.body.data.limit} → ${b.body.data.limit}`);
   if (a.placement.slot !== b.placement.slot) out.push(`Placed: ${placedText(m, a, locale)} → ${placedText(m, b, locale)}`);

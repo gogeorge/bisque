@@ -96,7 +96,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if (f.desc.type !== "date" && f.desc.type !== "datetime") return P.push(problem(`${path}.field`, "type", `${b.field} is ${f.desc.type}; buckets round date fields`));
     if (own(own(m.resources, ir.scan)?.fields, b.as) || buckets.has(b.as))
       return P.push(problem(`${path}.as`, "schema", `"${b.as}" is already a field or bucket; name the bucket something else, such as ${b.by}_of_${f.field}`));
-    buckets.set(b.as, { type: "date", nullable: f.desc.nullable, label: `${b.by} of ${f.desc.label ?? f.field.replace(/_/g, " ")}` });
+    buckets.set(b.as, { type: "date", nullable: f.desc.nullable, label: `${b.by} of ${f.desc.label ?? f.field.replace(/_/g, " ")}`, unit: b.by });
   });
   scope.buckets = buckets;
 

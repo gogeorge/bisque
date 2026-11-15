@@ -57,7 +57,27 @@ export function niceMax(v: number): number {
   return [1, 2, 2.5, 5, 10].map((m) => m * e).find((x) => x >= v)!;
 }
 
-export type Col = { field: string; label?: Record<string, string>; format?: Fmt };
+export type Col = {
+  field: string;
+  label?: Record<string, string>;
+  format?: Fmt;
+  highlight?: { op: "<" | "<=" | ">" | ">=" | "=" | "!="; value: number | string; tone: "good" | "bad" | "warn" }[];
+  bar?: boolean;
+};
+
+/** The first highlight rule a value meets. Numbers compare as numbers, everything else as text. */
+export function toneOf(v: unknown, rules: Col["highlight"]): "good" | "bad" | "warn" | undefined {
+  if (v == null || !rules) return undefined;
+  for (const r of rules) {
+    const numeric = typeof r.value === "number";
+    const a = numeric ? Number(v) : String(v);
+    const b = numeric ? r.value : String(r.value);
+    if (numeric && !Number.isFinite(a as number)) continue;
+    const hit = r.op === "<" ? a < b : r.op === "<=" ? a <= b : r.op === ">" ? a > b : r.op === ">=" ? a >= b : r.op === "=" ? a === b : a !== b;
+    if (hit) return r.tone;
+  }
+  return undefined;
+}
 
 export function isNumeric(p: RendererProps, c: Col) {
   const f = fmtOf(p, c.field, c.format);

@@ -58,7 +58,10 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
     </div>
   );
   const click = (c: string) => (p.onItemClick && model.firstRow.has(c) ? () => p.onItemClick!(model.firstRow.get(c)!) : undefined);
-  const tip = (c: string, s: string) => `${c}${seriesKeys.length > 1 ? ` · ${series ? s : colLabel(p, s)}` : ""}: ${formatCell(get(c, s), fmt, p.locale)}`;
+  // Dates and months on the category axis read as dates ("29 Jun", "Jul 2026"), as they do in tables.
+  const xFmt = fmtOf(p, x);
+  const cat = (c: string) => (xFmt === "date" || xFmt === "month" ? formatCell(c, xFmt, p.locale) : c);
+  const tip = (c: string, s: string) => `${cat(c)}${seriesKeys.length > 1 ? ` · ${series ? s : colLabel(p, s)}` : ""}: ${formatCell(get(c, s), fmt, p.locale)}`;
 
   if (horizontal) {
     const rowH = 22,
@@ -75,7 +78,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             return (
               <g key={c} {...clickProps(click(c))}>
                 <text x={left - 8} y={y + rowH / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
-                  {truncate(c, 24)}
+                  {truncate(cat(c), 24)}
                 </text>
                 {seriesKeys.map((s, j) => {
                   const w = sx(get(c, s));
@@ -129,7 +132,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             textAnchor={rotate ? "end" : "middle"}
             transform={rotate ? `rotate(-35 ${m.l + band * (i + 0.5)} ${H - m.b + 14})` : undefined}
           >
-            {truncate(c, 16)}
+            {truncate(cat(c), 16)}
           </text>
         ))}
         {kind === "bar" &&

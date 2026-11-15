@@ -79,6 +79,30 @@ export const STYLES = `
 .bq-adjust{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:12px;padding:8px;background:var(--bq-soft);border-radius:var(--bq-radius-d)}
 .bq-adjust input,.bq-adjust select{font:inherit;font-size:12px}
 .bq-discarded{opacity:.55}
+.bq-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.bq-pie{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.bq-pie svg{flex:0 0 auto;max-width:200px;height:auto}
+.bq-pie-legend{list-style:none;margin:0;padding:0;font-size:12px;display:grid;grid-template-columns:auto minmax(0,auto) auto auto;justify-content:start;gap:3px 12px;align-items:center;min-width:0;flex:0 1 auto}
+.bq-pie-legend li{display:contents}
+.bq-pie-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bq-pie-total{font-size:18px;font-weight:650}
+.bq-heat td{min-width:44px;font-size:12px}
+.bq-heat-strong{color:var(--bq-surface-d);font-weight:600}
+.bq-heat th[scope=row]{font-weight:500;color:var(--bq-ink-d);white-space:nowrap}
+.bq-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.bq-stat{padding:6px 2px;min-width:0}
+.bq-stat .bq-kpi{font-size:26px}
+.bq-tone-good{background:color-mix(in srgb,#1e7a46 12%,transparent)}
+.bq-tone-bad{background:color-mix(in srgb,#c0392b 12%,transparent);color:#9f2a1e}
+.bq-tone-warn{background:color-mix(in srgb,#d9a400 16%,transparent)}
+.bq-has-bar{position:relative}
+.bq-cellbar{position:absolute;left:0;top:20%;bottom:20%;background:color-mix(in srgb,var(--bq-accent-d) 18%,transparent);border-radius:2px;pointer-events:none}
+.bq-cell{position:relative}
+.bq-total td{font-weight:650;border-top:1px solid var(--bq-border);border-bottom:0}
+.bq-caption{margin:2px 0 8px;font-size:13px;color:var(--bq-muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.bq-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.bq-rename{display:flex;gap:6px;align-items:center;flex:1;min-width:0}
+.bq-rename input{font:inherit;font-size:14px;flex:1;min-width:0;padding:3px 6px;border:1px solid var(--bq-border);border-radius:4px;background:var(--bq-surface-d);color:var(--bq-ink-d)}
 .bq-head-actions{display:flex;align-items:center;gap:4px;flex-shrink:0;white-space:nowrap}
 .bq-close{font-size:20px;line-height:1;padding:0 6px}
 .bq-turn{display:flex;flex-direction:column;gap:4px;min-width:0}

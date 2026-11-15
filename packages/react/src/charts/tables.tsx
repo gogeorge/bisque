@@ -3,7 +3,8 @@ import type { Row } from "@bisque/ir";
 import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { formatCell } from "../format";
-import { colLabel, type Col, fmtOf, isNumeric, type RendererProps } from "./shared";
+import { colLabel, type Col, fmtOf, isNumeric, num, type RendererProps, toneOf } from "./shared";
+import { t } from "../i18n";
 
 // ── KPI ───────────────────────────────────────────────────────────────────
 
@@ -20,7 +21,7 @@ export function Kpi(p: RendererProps<Extract<Spec, { component: "kpi" }>>) {
 // ── Table, grid, action table ──────────────────────────────────────────────
 
 export function Table(p: RendererProps<Extract<Spec, { component: "table" }>>) {
-  return <DataTable p={p} columns={p.spec.encode.columns} />;
+  return <DataTable p={p} columns={p.spec.encode.columns} totals={p.spec.encode.totals} />;
 }
 
 function DataTable({
@@ -30,14 +31,33 @@ function DataTable({
   cell,
   lead,
   trail,
+  totals,
 }: {
   p: RendererProps;
   columns: Col[];
+  totals?: boolean;
   rowKey?: string;
   cell?: (row: Row, c: Col) => ReactNode | undefined;
   lead?: { head: ReactNode; cell: (row: Row, i: number) => ReactNode };
   trail?: { head: ReactNode[]; cell: (row: Row, i: number) => ReactNode[] };
 }) {
+  // Bars are scaled to the column's largest absolute value among the rows shown.
+  const peaks = new Map(columns.filter((c) => c.bar).map((c) => [c.field, Math.max(0, ...p.rows.map((r) => Math.abs(num(r[c.field]))))]));
+  const sums = totals ? new Map(columns.filter((c) => isNumeric(p, c)).map((c) => [c.field, p.rows.reduce((a, r) => a + num(r[c.field]), 0)])) : undefined;
+  const firstText = columns.find((c) => !isNumeric(p, c))?.field;
+  const content = (row: Row, c: Col) => {
+    const shown = cell?.(row, c) ?? formatCell(row[c.field], fmtOf(p, c.field, c.format), p.locale);
+    const peak = peaks.get(c.field);
+    const tone = toneOf(row[c.field], c.highlight);
+    const width = peak ? Math.round((Math.abs(num(row[c.field])) / peak) * 100) : 0;
+    return (
+      <>
+        {peak !== undefined && <span className="bq-cellbar" style={{ width: `${width}%` }} aria-hidden="true" />}
+        <span className="bq-cell">{shown}</span>
+        {tone && <span className="bq-sr"> ({t(p.locale, `tone_${tone}`)})</span>}
+      </>
+    );
+  };
   return (
     <div className="bq-scroll">
       <table className="bq-table">
@@ -62,17 +82,40 @@ function DataTable({
               onClick={p.onItemClick && !lead ? () => p.onItemClick!(row) : undefined}
             >
               {lead && <td>{lead.cell(row, i)}</td>}
-              {columns.map((c) => (
-                <td key={c.field} className={isNumeric(p, c) ? "bq-num" : undefined}>
-                  {cell?.(row, c) ?? formatCell(row[c.field], fmtOf(p, c.field, c.format), p.locale)}
-                </td>
-              ))}
+              {columns.map((c) => {
+                const tone = toneOf(row[c.field], c.highlight);
+                const cls = [isNumeric(p, c) && "bq-num", tone && `bq-tone-${tone}`, c.bar && "bq-has-bar"].filter(Boolean).join(" ");
+                return (
+                  <td key={c.field} className={cls || undefined}>
+                    {content(row, c)}
+                  </td>
+                );
+              })}
               {trail?.cell(row, i).map((x, j) => (
                 <td key={`t${j}`}>{x}</td>
               ))}
             </tr>
           ))}
         </tbody>
+        {sums && p.rows.length > 0 && (
+          <tfoot>
+            <tr className="bq-total">
+              {lead && <td />}
+              {columns.map((c) => (
+                <td key={c.field} className={sums.has(c.field) ? "bq-num" : undefined}>
+                  {sums.has(c.field)
+                    ? formatCell(Math.round(sums.get(c.field)! * 1e6) / 1e6, fmtOf(p, c.field, c.format), p.locale)
+                    : c.field === firstText
+                      ? t(p.locale, "total")
+                      : ""}
+                </td>
+              ))}
+              {trail?.head.map((_, i) => (
+                <td key={`t${i}`} />
+              ))}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

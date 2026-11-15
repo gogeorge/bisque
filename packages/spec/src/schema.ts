@@ -55,12 +55,35 @@ export const ParamSchema = z.union([
 ]);
 export type Param = z.infer<typeof ParamSchema>;
 
-const Column = z.object({ field: z.string(), label: Label.optional(), format: Format.optional() }).strict();
+/**
+ * A rule that marks a cell: when the column's value compares true, the cell
+ * takes one of three tones. Tones are words the renderer maps to its own
+ * colours, never CSS (Invariant 7).
+ */
+export const TONES = ["good", "bad", "warn"] as const;
+export const Highlight = z.object({ op: z.enum(["<", "<=", ">", ">=", "=", "!="]), value: z.union([z.number(), z.string().max(80)]), tone: z.enum(TONES) }).strict();
+export type Highlight = z.infer<typeof Highlight>;
+
+const Column = z
+  .object({
+    field: z.string(),
+    label: Label.optional(),
+    format: Format.optional(),
+    /** Up to three rules; the first that matches wins. */
+    highlight: z.array(Highlight).max(3).optional(),
+    /** A bar in the cell, as long as the value's share of the column's largest. Number columns only. */
+    bar: z.boolean().optional(),
+  })
+  .strict();
 
 const OnClick = z.object({ navigate: z.string(), args: Args }).strict();
 
+/** A short note shown under the title: the author's own words, plain text. */
+export const Caption = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(200));
+
 const common = {
   title: Title,
+  caption: Caption.optional(),
   data: IRSchema,
   params: z.record(z.string().regex(/^[A-Za-z_]\w*$/), ParamSchema).optional(),
   onClick: OnClick.optional(),
@@ -102,12 +125,66 @@ export const BarSpec = z
   .strict();
 export const LineSpec = z.object({ component: z.literal("line"), ...common, encode: XY }).strict();
 export const AreaSpec = z.object({ component: z.literal("area"), ...common, encode: XY }).strict();
-export const TableSpec = z.object({ component: z.literal("table"), ...common, encode: z.object({ columns: z.array(Column).min(1).max(12) }).strict() }).strict();
+export const TableSpec = z
+  .object({
+    component: z.literal("table"),
+    ...common,
+    /** `totals`: a last row summing each number column, over the rows shown. */
+    encode: z.object({ columns: z.array(Column).min(1).max(12), totals: z.boolean().optional() }).strict(),
+  })
+  .strict();
 export const KpiSpec = z
   .object({
     component: z.literal("kpi"),
     ...common,
     encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional() }).strict(),
+  })
+  .strict();
+
+/** Share of a whole: one slice per label. `donut` leaves the middle open. */
+export const PieSpec = z
+  .object({
+    component: z.literal("pie"),
+    ...common,
+    encode: z.object({ label: z.string(), value: z.string(), donut: z.boolean().optional(), format: Format.optional() }).strict(),
+    otherBucket: z
+      .object({ maxSlices: z.number().int().min(2).max(12) })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** Two numbers against each other, one point per row. */
+export const ScatterSpec = z
+  .object({
+    component: z.literal("scatter"),
+    ...common,
+    encode: z.object({ x: z.string(), y: z.string(), label: z.string().optional(), series: z.string().optional() }).strict(),
+  })
+  .strict();
+
+/** A grid of two groupings, each cell shaded by a number. */
+export const HeatmapSpec = z
+  .object({
+    component: z.literal("heatmap"),
+    ...common,
+    encode: z.object({ x: z.string(), y: z.string(), value: z.string(), format: Format.optional() }).strict(),
+  })
+  .strict();
+
+/** Several headline numbers side by side, from one row of measures. */
+export const StatsSpec = z
+  .object({
+    component: z.literal("stats"),
+    ...common,
+    encode: z
+      .object({
+        items: z
+          .array(z.object({ value: z.string(), label: Label.optional(), format: Format.optional() }).strict())
+          .min(1)
+          .max(6),
+      })
+      .strict(),
   })
   .strict();
 
@@ -151,7 +228,20 @@ export const ActionTableSpec = z
   })
   .strict();
 
-export const SpecBody = z.discriminatedUnion("component", [SankeySpec, BarSpec, LineSpec, AreaSpec, TableSpec, KpiSpec, GridSpec, ActionTableSpec]);
+export const SpecBody = z.discriminatedUnion("component", [
+  SankeySpec,
+  BarSpec,
+  LineSpec,
+  AreaSpec,
+  TableSpec,
+  KpiSpec,
+  GridSpec,
+  ActionTableSpec,
+  PieSpec,
+  ScatterSpec,
+  HeatmapSpec,
+  StatsSpec,
+]);
 export type Spec = z.infer<typeof SpecBody>;
 export type ComponentName = Spec["component"];
 

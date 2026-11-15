@@ -4,6 +4,7 @@ import { SankeyChart } from "./charts/sankey";
 import type { RendererProps } from "./charts/shared";
 import { ActionTable, Grid, Kpi, Table } from "./charts/tables";
 import { XYChart } from "./charts/xy";
+import { Heatmap, PieChart, ScatterChart, Stats } from "./charts/more";
 
 /**
  * The vetted L1 catalog (§4.3). Plain SVG and tables rendered by React, so
@@ -12,7 +13,7 @@ import { XYChart } from "./charts/xy";
  * `renderers` on <BisqueSlot> (issue I4).
  */
 export type { RendererProps } from "./charts/shared";
-export { SankeyChart, XYChart, Kpi, Table, Grid, ActionTable };
+export { SankeyChart, XYChart, Kpi, Table, Grid, ActionTable, PieChart, ScatterChart, Heatmap, Stats };
 
 export type RendererMap = { [K in Spec["component"]]?: (p: RendererProps<Extract<Spec, { component: K }>>) => ReactNode };
 
@@ -25,4 +26,8 @@ export const DEFAULT_RENDERERS: Required<RendererMap> = {
   kpi: Kpi,
   grid: Grid,
   actionTable: ActionTable,
+  pie: PieChart,
+  scatter: ScatterChart,
+  heatmap: Heatmap,
+  stats: Stats,
 };

@@ -12,7 +12,7 @@ export { AutomationCard, useAutomationPreview, type AutomationTurn } from "./aut
 export { BisqueSlot, BisqueNav, BisquePage, useSlotArtifacts, type BisqueSlotProps, type BisqueNavProps } from "./slot";
 export { ArtifactView, ArtifactBody, ParamControls } from "./artifact-view";
 export { Composer } from "./composer";
-export { DEFAULT_RENDERERS, SankeyChart, XYChart, Table, Grid, ActionTable, Kpi, type RendererMap, type RendererProps } from "./renderers";
+export { DEFAULT_RENDERERS, SankeyChart, XYChart, Table, Grid, ActionTable, Kpi, PieChart, ScatterChart, Heatmap, Stats, type RendererMap, type RendererProps } from "./renderers";
 export { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome, type IntentRunner } from "./intents";
 export { memoryArtifactStore, localStorageArtifactStore, supabaseArtifactStore, RevisionConflict, type ArtifactStore } from "./store";
 export { httpConductorClient, type ConductorClient, type HttpConductorOptions } from "./client";
