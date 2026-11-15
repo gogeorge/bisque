@@ -63,8 +63,8 @@ export function createIntentRunner(d: IntentRunnerDeps) {
       parsed.push(r.data as Record<string, unknown>);
     }
     if (decl.rate) {
-      // One batch is one rate unit (issue I12).
-      const key = `${req.artifactId ?? "host"}|${intent}`;
+      // One batch is one rate unit (issue I12), counted per user and intent across every view, so more views do not mean a higher limit.
+      const key = `${id.tenant}\u0000${id.user}\u0000${intent}`;
       const recent = (buckets.get(key) ?? []).filter((t) => now() - t < 60_000);
       if (recent.length >= decl.rate.perMinute) return { ok: false, error: "rate", message: "Too many requests; try again in a minute." };
       recent.push(now());
