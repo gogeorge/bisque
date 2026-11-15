@@ -20,6 +20,21 @@ export function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Names containing `n`, best tier first: those that start with it, then those
+ * with a word that starts with it, then any. A later tier is used only when
+ * the earlier ones find nothing, so "met" means "Metro", not "Metro" or
+ * "Kometa", and "tab" means "TABAC" even when "Stable" exists.
+ */
+function closest(known: string[], n: string): string[] {
+  const norm = known.map((k) => [k, normalize(k)] as const);
+  const contains = norm.filter(([, k]) => k.includes(n));
+  const starts = contains.filter(([, k]) => k.startsWith(n));
+  if (starts.length) return starts.map(([k]) => k);
+  const wordStarts = contains.filter(([, k]) => k.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(n)));
+  return (wordStarts.length ? wordStarts : contains).map(([k]) => k);
+}
+
 export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractManifest): { ir: IR; resolution: MatchResolution[] } {
   if (!ir.where?.some((c) => c[1] === "match")) return { ir, resolution: [] };
   const resolution: MatchResolution[] = [];
@@ -47,7 +62,7 @@ export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractMan
         resolution.push({ field: c[0], literal: lit, status: "exact", values: exact });
         continue;
       }
-      const partial = known.filter((k) => normalize(k).includes(n));
+      const partial = closest(known, n);
       if (partial.length === 1) {
         chosen.push(partial[0]);
         resolution.push({ field: c[0], literal: lit, status: "unique", values: partial });
