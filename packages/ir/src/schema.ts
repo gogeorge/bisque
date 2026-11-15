@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Compute } from "./compute";
 
 /**
  * The query algebra Q (§4.4) as JSON:
@@ -59,6 +60,8 @@ export const IRSchema = z
     measures: z.array(Measure).max(8).optional(),
     select: z.array(z.string()).max(24).optional(),
     orderBy: z.array(OrderKey).max(4).optional(),
+    /** Calculated columns over the rows returned: ratio, share, running total, change, % change. */
+    compute: z.array(Compute).max(6).optional(),
     limit: z.number().int(),
   })
   .strict();

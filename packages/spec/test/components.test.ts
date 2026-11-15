@@ -177,3 +177,25 @@ describe("Adjust switches into the new components", () => {
     expect(next.body.caption).toEqual({ en: "Before returns" });
   });
 });
+
+describe("calculated columns in a view", () => {
+  it("validate, run and read as plain sentences", async () => {
+    const d = draft({
+      component: "table",
+      data: {
+        ...byAccount,
+        compute: [
+          { share: "value", as: "share" },
+          { ratio: ["value", "pieces"], as: "per_piece" },
+        ],
+      },
+      encode: { columns: [{ field: "key_accounts.name" }, { field: "value" }, { field: "share", bar: true }, { field: "per_piece" }] },
+    });
+    expect(problems(d)).toEqual([]);
+    const lines = describeDraft(d, m).lines.join(" ");
+    expect(lines).toContain("Adds each row's share of the sales value (RON) shown.");
+    expect(lines).toContain("Adds the sales value (RON) per pieces.");
+    const r = await memoryExecutor(() => seedStore({ today: DEMO_TODAY }), derivedResources).run(d.body.data, { manifest: m, params: { month: "2026-10-01" } });
+    expect(Math.round(r.rows.reduce((a, x) => a + Number(x.share), 0))).toBe(100);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineBisque, toManifest, z } from "@bisque/contract";
-import { bucketDate, compileSql, resolveMatches, runIR, scopedTable, validateIR } from "../src";
+import { applyCompute, bucketDate, compileSql, resolveMatches, runIR, scopedTable, validateIR } from "../src";
 it("sums and averages numbers that arrive as strings, and skips what is not a number", () => {
   const m = toManifest(defineBisque({ app: "a", version: "1.0.0", resources: { t: { fields: { id: z.string(), v: z.number() } } }, slots: { s: { accepts: ["spec"] } } }));
   const rows = [
@@ -132,5 +132,90 @@ describe("date buckets", () => {
     });
     expect(q.text).toContain(`to_char(date_trunc('week', (t0."at")::timestamp), 'YYYY-MM-DD') as "wk"`);
     expect(q.text).toContain(`group by to_char(date_trunc('week', (t0."at")::timestamp), 'YYYY-MM-DD')`);
+  });
+});
+
+describe("calculated columns", () => {
+  it("work out ratio, share, running total, change and % change over the rows shown, in order", () => {
+    const rows = [
+      { w: "a", sales: 100, pieces: 10 },
+      { w: "b", sales: 300, pieces: 20 },
+      { w: "c", sales: 0, pieces: 0 },
+      { w: "d", sales: null, pieces: 5 },
+    ];
+    const out = applyCompute(rows, [
+      { ratio: ["sales", "pieces"], as: "per_piece" },
+      { share: "sales", as: "share" },
+      { running: "sales", as: "cum" },
+      { change: "sales", as: "delta" },
+      { pctChange: "sales", as: "pct" },
+      { ratio: ["delta", "sales"], as: "of_sales", percent: true },
+    ]);
+    expect(out.map((r) => [r.per_piece, r.share, r.cum, r.delta, r.pct])).toEqual([
+      [10, 25, 100, null, null],
+      [15, 75, 400, 200, 200],
+      [null, 0, 400, -300, -100],
+      [null, null, 400, null, null],
+    ]);
+    expect(out[1].of_sales).toBe(66.666667);
+    expect(rows[0]).not.toHaveProperty("share");
+  });
+
+  const m = toManifest(
+    defineBisque({
+      app: "a",
+      version: "1.0.0",
+      resources: { t: { fields: { id: z.string(), g: z.string(), n: z.number(), at: z.iso.date() } } },
+      slots: { s: { accepts: ["spec"] } },
+    }),
+  );
+  const base = {
+    scan: "t",
+    groupBy: ["g"],
+    measures: [
+      { sum: "n", as: "total" },
+      { count: "*", as: "rows" },
+    ],
+    limit: 10,
+  };
+
+  it("validate as number columns that later steps and encodings can use", () => {
+    const v = validateIR(
+      {
+        ...base,
+        compute: [
+          { share: "total", as: "pct" },
+          { running: "pct", as: "cum_pct" },
+        ],
+      },
+      m,
+      { role: "member" },
+    );
+    expect(v.problems).toEqual([]);
+    expect(v.columns.pct).toMatchObject({ type: "number", unit: "%", label: "share of total" });
+  });
+
+  it("refuse text inputs, unknown or later columns, name clashes and ordering by a calculated column", () => {
+    const msgs = (compute: unknown, extra: object = {}) => validateIR({ ...base, ...extra, compute }, m, { role: "member" }).problems.map((p) => p.message);
+    expect(msgs([{ share: "g", as: "x" }])).toContainEqual(expect.stringMatching(/needs number columns/));
+    expect(
+      msgs([
+        { running: "later", as: "x" },
+        { share: "total", as: "later" },
+      ]),
+    ).toContainEqual(expect.stringMatching(/not an output column/));
+    expect(msgs([{ share: "total", as: "rows" }])).toContainEqual(expect.stringMatching(/already a column/));
+    expect(msgs([{ share: "total", as: "pct" }], { orderBy: [["pct", "desc"]] })).toContainEqual(expect.stringMatching(/calculated after the rows are ordered/));
+    expect(validateIR({ ...base, compute: [{ formula: "total*2", as: "x" }] }, m, { role: "member" }).ok).toBe(false);
+  });
+
+  it("give the same rows in memory as the query returns, limit included", () => {
+    const rows = [
+      { id: "1", g: "x", n: 5, at: "2026-01-01" },
+      { id: "2", g: "y", n: 15, at: "2026-01-02" },
+      { id: "3", g: "z", n: 30, at: "2026-01-03" },
+    ];
+    const r = runIR({ ...base, orderBy: [["total", "desc"]], limit: 2, compute: [{ share: "total", as: "pct" }] } as never, () => rows as never, { manifest: m });
+    expect(r.rows.map((x) => x.pct)).toEqual([66.666667, 33.333333]);
   });
 });

@@ -1,6 +1,6 @@
 import type { ContractManifest } from "@bisque/contract";
 import { fieldLabel, resourceLabel } from "@bisque/contract";
-import { measureOf, type IR, type IRCond, type IRScalar } from "@bisque/ir";
+import { computeOf, measureOf, type IR, type IRCond, type IRScalar } from "@bisque/ir";
 import type { Draft, Spec } from "./schema";
 import { invoked } from "./validate";
 
@@ -41,6 +41,11 @@ function columnLabel(c: Ctx, col: string): string {
   for (const raw of ir.measures ?? []) {
     const { agg, field, as } = measureOf(raw);
     if (as === col) return measurePhrase(c, agg, field, true);
+  }
+  const calc = col.includes(".") ? undefined : ir.compute?.find((x) => x.as === col);
+  if (calc) {
+    const { kind, inputs } = computeOf(calc);
+    return `${COMPUTE_WORDS[kind]} ${inputs.map((x) => columnLabel(c, x)).join(kind === "ratio" ? " per " : ", ")}`;
   }
   const b = col.includes(".") ? undefined : ir.bucket?.find((x) => x.as === col);
   if (b) return `${b.by} of ${columnLabel(c, b.field)}`;
@@ -235,6 +240,17 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     lines.push(`${capitalize(plural(columnLabel(c, spec.encode.x)))} after the top ${spec.otherBucket.maxCategories} are grouped as Other.`);
   const order = ir.orderBy?.[0];
   if (order && ir.limit <= 50 && spec.component !== "sankey") lines.push(`Top ${ir.limit} by ${columnLabel(c, order[0])}${order[1] === "asc" ? ", lowest first" : ""}.`);
+  for (const x of ir.compute ?? []) {
+    const { kind } = computeOf(x);
+    const what = columnLabel(c, x.as).trim();
+    lines.push(
+      kind === "share"
+        ? `Adds each row's ${what.replace(/^share of /, "share of the ")} shown.`
+        : kind === "change" || kind === "pctChange"
+          ? `Adds the ${what} from the row before.`
+          : `Adds the ${what}.`,
+    );
+  }
   for (const [, p] of Object.entries(spec.params ?? {})) if (!("bind" in p)) lines.push(`Adjustable: ${localize(p.label, locale, m.defaultLocale)}.`);
   for (const f of follows) lines.push(`Follows ${f}.`);
   if (spec.onClick) {
@@ -260,6 +276,8 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     placed: placedText(m, d, locale),
   };
 }
+
+const COMPUTE_WORDS = { ratio: "", share: "share of", running: "running total of", change: "change in", pctChange: "% change in" } as const;
 
 const HIGHLIGHT_WORDS: Record<string, string> = { "<": "below", "<=": "at most", ">": "above", ">=": "at least", "=": "equal to", "!=": "other than" };
 

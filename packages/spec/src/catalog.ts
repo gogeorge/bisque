@@ -34,6 +34,7 @@ export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
   "measures": [{ "sum" | "avg" | "min" | "max" | "count" | "countDistinct": "<field>" | "*" (count only), "as": "<name>" }],
   "select": ["<field>", ...],          // instead of groupBy/measures, for plain row lists
   "orderBy": [["<output column>", "asc" | "desc"]],
+  "compute": [{ "ratio": [num col, num col], "as": name, "percent": bool? } | { "share" | "running" | "change" | "pctChange": num col, "as": name }],   // optional, ≤6: worked out over the rows shown, in order; never order by them
   "limit": <integer, required, ≤ the resource's row cap>
 }
 Field names: unqualified = field of scan; fields of joined resources are qualified ("products.name").

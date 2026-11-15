@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { MAX_ROWS, own, problem, type Problem, type Role } from "@bisque/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisque/contract";
+import { computeOf } from "./compute";
 import { COMPARE_OPS, IRSchema, measureOf, type IR, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {
@@ -171,7 +172,30 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   out.columns = columns;
 
   (ir.orderBy ?? []).forEach(([col], i) => {
-    if (!columns[col]) P.push(problem(`orderBy.${i}.0`, "unknown_field", `order by an output column (${Object.keys(columns).join(", ") || "none"})`));
+    if ((ir.compute ?? []).some((c) => c.as === col))
+      P.push(problem(`orderBy.${i}.0`, "unknown_field", `${col} is calculated after the rows are ordered; order by the column it comes from`));
+    else if (!columns[col]) P.push(problem(`orderBy.${i}.0`, "unknown_field", `order by an output column (${Object.keys(columns).join(", ") || "none"})`));
+  });
+
+  // Calculated columns: inputs are number output columns, or calculated columns before them.
+  const COMPUTE_LABEL = { ratio: "ratio of", share: "share of", running: "running total of", change: "change in", pctChange: "% change in" } as const;
+  (ir.compute ?? []).forEach((raw, i) => {
+    const { kind, inputs, as, percent } = computeOf(raw);
+    const path = `compute.${i}`;
+    if (columns[as]) return P.push(problem(`${path}.as`, "schema", `"${as}" is already a column`));
+    for (const x of inputs) {
+      const c = columns[x];
+      if (!c) P.push(problem(`${path}.${kind}`, "unknown_field", `"${x}" is not an output column (columns: ${Object.keys(columns).join(", ")})`));
+      else if (c.type !== "number") P.push(problem(`${path}.${kind}`, "type", `${kind} needs number columns; ${x} is ${c.type}`));
+    }
+    const first = columns[inputs[0]];
+    columns[as] = {
+      type: "number",
+      nullable: true,
+      label: `${COMPUTE_LABEL[kind]} ${inputs.map((x) => columns[x]?.label ?? x).join(" to ")}`,
+      unit: percent ? "%" : kind === "ratio" ? undefined : first?.unit,
+      measure: { agg: kind, of: inputs.join(",") },
+    };
   });
 
   const cap = Math.min(scanRes.cap ?? MAX_ROWS, MAX_ROWS, opts.maxLimit ?? MAX_ROWS);

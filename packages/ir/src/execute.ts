@@ -2,6 +2,7 @@ import { BisqueError, MAX_ROWS, canonicalJson, own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import { bucketDate, measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
+import { applyCompute } from "./compute";
 
 export type Source = (resource: string) => Row[];
 
@@ -186,7 +187,7 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   }
   const total = out.length;
   const n = Math.min(ir.limit, scanRes.cap ?? MAX_ROWS, MAX_ROWS);
-  return { rows: out.slice(0, n), total, truncated: total > n, resolution };
+  return { rows: applyCompute(out.slice(0, n), ir.compute), total, truncated: total > n, resolution };
 }
 
 /** Anything that can run IR: the in-memory executor in v1; a server executor after it. */

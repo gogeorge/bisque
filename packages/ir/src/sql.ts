@@ -1,5 +1,6 @@
 import { BisqueError, MAX_ROWS, own, type Role } from "@bisque/core";
 import { canRead, sharedFieldKeys, type ContractManifest, type FieldType } from "@bisque/contract";
+import { applyCompute } from "./compute";
 import { addDaysIso, type QueryResult } from "./execute";
 import { resolveMatches } from "./match";
 import { type BucketUnit, measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
@@ -308,7 +309,8 @@ export async function serveSql(input: unknown, o: SqlServeOptions): Promise<Quer
     for (const [name, c] of Object.entries(v.columns) as [string, Column][]) out[name] = normalize(r[name], c.type);
     return out;
   });
-  return { rows, total, truncated: total > rows.length, resolution };
+  // Calculated columns are worked out here, over the rows returned, exactly as runIR does.
+  return { rows: applyCompute(rows, ir.compute), total, truncated: total > rows.length, resolution };
 }
 
 async function distinctSql(o: Pick<SqlServeOptions, "manifest" | "from" | "query" | "dialect">, resource: string, field: string): Promise<string[]> {

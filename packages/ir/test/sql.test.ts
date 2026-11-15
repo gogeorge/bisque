@@ -156,6 +156,26 @@ const cases: [string, Record<string, unknown>, Record<string, unknown>?][] = [
       limit: 500,
     },
   ],
+  [
+    "calculated columns: share, running total and week-on-week change",
+    {
+      scan: "order_lines",
+      bucket: [{ field: "delivery_date", by: "week", as: "week" }],
+      groupBy: ["week"],
+      measures: [
+        { sum: "qty_pieces", as: "pieces" },
+        { count: "*", as: "lines" },
+      ],
+      orderBy: [["week", "asc"]],
+      limit: 10,
+      compute: [
+        { share: "pieces", as: "share" },
+        { running: "pieces", as: "cumulative" },
+        { pctChange: "pieces", as: "wow" },
+        { ratio: ["pieces", "lines"], as: "per_line" },
+      ],
+    },
+  ],
   ["a limit below the match count reports the total and truncation", { scan: "order_lines", select: ["id", "qty_pieces"], orderBy: [["id", "asc"]], limit: 7 }],
 ];
 
