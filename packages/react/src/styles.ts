@@ -108,6 +108,12 @@ export const STYLES = `
 .bq-progress-track{height:6px;border-radius:3px;background:var(--bq-soft);overflow:hidden}
 .bq-progress-fill{height:100%;background:var(--bq-accent-d);border-radius:3px}
 .bq-progress-fill.bq-done{background:#1e7a46}
+.bq-history{margin-top:10px;border-top:1px solid var(--bq-border);padding-top:8px;font-size:13px}
+.bq-history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.bq-history ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.bq-history li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.bq-history li .bq-muted{grid-column:1}
+.bq-history li .bq-btn{grid-column:2;grid-row:1 / span 2}
 .bq-caption{margin:2px 0 8px;font-size:13px;color:var(--bq-muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .bq-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .bq-rename{display:flex;gap:6px;align-items:center;flex:1;min-width:0}

@@ -1,7 +1,8 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { canWorkspace } from "@bisque/contract";
 import type { Row } from "@bisque/ir";
-import { describeDraft, evalArgs, localize, validateDraft, type Artifact, type Draft, type Spec } from "@bisque/spec";
+import { describeDraft, evalArgs, localize, validateDraft, type Artifact, type ArtifactRevision, type Draft, type Spec } from "@bisque/spec";
+import { csvColumns, download, fileName, svgFile, toCsv } from "./export";
 import { DEFAULT_RENDERERS, type RendererMap, type RendererProps } from "./renderers";
 import { missingContext, useDraftQuery, type QueryState } from "./run";
 import { useBisque } from "./provider";
@@ -178,6 +179,10 @@ export function ArtifactView({
   const [menu, setMenu] = useState(false);
   const [explain, setExplain] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<ArtifactRevision[] | null>(null);
+  const shown = useRef<QueryState | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const openHistory = async () => setRevisions((await b.store.history(artifact.id)).slice().reverse());
   const validation = useMemo(() => validateDraft(artifact.draft, manifest, { role: me.role }), [artifact.draft, manifest, me.role]);
   const d = describeDraft(artifact.draft, manifest, { locale, context });
   const mine = artifact.owner === me.user;
@@ -196,6 +201,31 @@ export function ArtifactView({
   // Anyone who can see a view may copy it for themselves; the copy is checked against their own role.
   if (!broken) items.push([t(locale, "duplicate"), () => void b.duplicate(artifact)]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
+  if (mine) items.push([t(locale, "history"), () => void openHistory()]);
+  // Downloads come from what this card shows, in this browser: rows the user already has.
+  if (!broken)
+    items.push([
+      t(locale, "downloadCsv"),
+      () => {
+        const q = shown.current;
+        if (!q?.result) return;
+        download(fileName(d.title, "csv"), "text/csv;charset=utf-8", `\ufeff${toCsv(q.result.rows, csvColumns(q.result.rows, q.columns))}`);
+      },
+    ]);
+  if (
+    !broken &&
+    artifact.draft.body.component !== "table" &&
+    artifact.draft.body.component !== "grid" &&
+    artifact.draft.body.component !== "actionTable" &&
+    artifact.draft.body.component !== "heatmap"
+  )
+    items.push([
+      t(locale, "downloadImage"),
+      () => {
+        const svg = bodyRef.current?.querySelector<SVGSVGElement>("svg.bq-chart");
+        if (svg) download(fileName(d.title, "svg"), "image/svg+xml", svgFile(svg));
+      },
+    ]);
   if (ar) {
     items.push([t(locale, ar.pinned ? "unpin" : "pin"), () => ar.toggle("pinned")]);
     if (ar.canMoveUp) items.push([t(locale, "moveUp"), () => ar.move(-1)]);
@@ -334,7 +364,43 @@ export function ArtifactView({
           )}
         </div>
       ) : ar?.collapsed ? null : (
-        <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} />
+        <div ref={bodyRef}>
+          <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} onQuery={(q) => void (shown.current = q)} />
+        </div>
+      )}
+      {revisions && (
+        <section className="bq-history" aria-label={t(locale, "history")}>
+          <div className="bq-history-head">
+            <b>{t(locale, "history").replace("…", "")}</b>
+            <button type="button" className="bq-link" onClick={() => setRevisions(null)} aria-label={t(locale, "close")}>
+              ×
+            </button>
+          </div>
+          <ol>
+            {revisions.map((r) => (
+              <li key={r.rev}>
+                <span>
+                  {t(locale, "version")} {r.rev}
+                  {r.rev === artifact.rev ? ` (${t(locale, "current")})` : ""} · {localize(r.draft.body.title, locale, manifest.defaultLocale)}
+                </span>
+                <span className="bq-muted bq-small">
+                  {r.updatedAt ? new Date(r.updatedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : ""} · {r.updatedBy}
+                </span>
+                {r.rev < artifact.rev && (
+                  <button
+                    type="button"
+                    className="bq-btn bq-small-btn"
+                    onClick={async () => {
+                      if (await b.restore(artifact, r.rev)) setRevisions(null);
+                    }}
+                  >
+                    {t(locale, "restore")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
       {explain && (
         <div className="bq-card-foot">

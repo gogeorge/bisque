@@ -113,6 +113,8 @@ type Ctx = {
   hide: (a: Artifact) => Promise<void>;
   /** The user renames their own view, without the model. Refused (with a toast) unless the result passes validation. */
   rename: (a: Artifact, title: string) => Promise<boolean>;
+  /** Brings back an earlier revision's content and visibility as a new revision (history is never rewritten). Owner only. */
+  restore: (a: Artifact, rev: number) => Promise<boolean>;
   /** A private copy for the current user, validated with their own role; another owner's prompts stay behind. */
   duplicate: (a: Artifact) => Promise<Artifact | null>;
   refresh: () => void;
@@ -351,6 +353,24 @@ export function BisqueProvider(p: BisqueProviderProps) {
     [identity, checked, guarded, p.store, toast],
   );
 
+  const restore = useCallback(
+    async (a: Artifact, rev: number) => {
+      const me = identity();
+      if (a.owner !== me.user || rev >= a.rev) return false;
+      const old = (await p.store.history(a.id)).find((r) => r.rev === rev);
+      // Saved under an older contract, it may no longer fit: the same check as any change decides.
+      if (!old || !checked(old.draft)) return false;
+      let ok = false;
+      await guarded(async () => {
+        await p.store.saveRevision({ ...a, draft: old.draft, visibility: old.visibility ?? a.visibility, updatedAt: new Date().toISOString(), updatedBy: me.user }, a.rev);
+        ok = true;
+        toast(`${t(me.locale, "restored")} ${rev}`);
+      });
+      return ok;
+    },
+    [identity, checked, guarded, p.store, toast],
+  );
+
   const duplicate = useCallback(
     async (a: Artifact) => {
       const me = identity();
@@ -443,6 +463,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       remove,
       hide,
       rename,
+      restore,
       duplicate,
       refresh,
       theme,
@@ -478,6 +499,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       remove,
       hide,
       rename,
+      restore,
       duplicate,
       refresh,
       theme,
