@@ -133,7 +133,8 @@ npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 unt
   - unbounded or unconfirmed intents;
   - quality;
   - derived fixture totals;
-  - whether the review is signed for _this_ contract hash.
+  - whether the review is signed for _this_ contract hash;
+  - whether the Supabase artifacts table is scoped to the tenant. Projects set up before 0.3 are not: `init` writes the upgrade migration.
 - **`push`** refuses an unsigned or stale review, then sends names and schemas only.
 
 ## Invariants (C.6) and where they are tested

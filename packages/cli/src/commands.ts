@@ -7,9 +7,22 @@ import { files, loadConfig, readIntrospected, readJson, readLock, readReview, wr
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";
 import { parseMigrations } from "./sql";
-import { artifactsMigration, cspSnippet, tokenRoute, configStub } from "./templates";
+import { artifactsMigration, artifactsUpgradeMigration, cspSnippet, tokenRoute, configStub, TENANT_MARKER } from "./templates";
 
 export type Result = { code: number; out: string[] };
+
+/**
+ * Whether the project's Supabase migrations create the artifacts table, and
+ * whether one of them scopes it to the tenant (the policies before 0.3 did not).
+ */
+export function artifactsScoping(root: string): "none" | "scoped" | "unscoped" {
+  const dir = join(root, "supabase/migrations");
+  if (!existsSync(dir)) return "none";
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql"));
+  const texts = files.map((f) => readFileSync(join(dir, f), "utf8"));
+  if (!texts.some((x) => x.includes(`create table if not exists public.${PRODUCT.artifactsTable}`))) return "none";
+  return texts.some((x) => x.includes(TENANT_MARKER)) ? "scoped" : "unscoped";
+}
 const ok = (out: string[]): Result => ({ code: 0, out });
 const fail = (out: string[]): Result => ({ code: 1, out });
 
@@ -63,8 +76,16 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
   });
   if (d.supabase) {
     const dir = "supabase/migrations";
-    const exists = existsSync(join(root, dir)) && readdirSync(join(root, dir)).some((f) => f.includes(PRODUCT.artifactsTable));
-    if (!exists)
+    const scoping = artifactsScoping(root);
+    if (scoping === "unscoped")
+      steps.push({
+        id: "artifacts-tenant",
+        action: "write",
+        path: `${dir}/${stamp()}_${PRODUCT.artifactsTable}_tenant.sql`,
+        content: artifactsUpgradeMigration(),
+        note: "scopes the artifacts table to the tenant; earlier migrations let every tenant read shared artifacts",
+      });
+    if (scoping === "none")
       steps.push({
         id: "artifacts-table",
         action: "write",
@@ -237,6 +258,11 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
     .map(([r]) => `⚠ derived '${r}' has no fixture check`);
   out.push(`quality   ${quality.score}/100${dq}   ${[...dtext, ...noFixture].join("   ")}`.trimEnd());
   for (const c of derived.filter((x) => !x.ok)) errors.push(`derived '${c.resource}' ${c.label} does not match the host screen`);
+
+  if (artifactsScoping(root) === "unscoped") {
+    out.push("artifacts ✗ the artifacts table is not scoped to the tenant");
+    errors.push(`the ${PRODUCT.artifactsTable} policies let every tenant read shared artifacts; run \`${PRODUCT.cli} init\` to write the upgrade migration, then apply it`);
+  }
 
   const signed = readReview(root);
   if (!signed || signed.contractHash !== l.hash)

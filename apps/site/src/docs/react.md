@@ -128,6 +128,7 @@ import { localStorageArtifactStore, memoryArtifactStore, supabaseArtifactStore }
 
 - **`supabaseArtifactStore(client)`** uses the table from the migration `init` generates, with row-level security. Use this in production.
   - **Set the tenant.** The migration's `{{artifactsTable}}_tenant()` function decides whose workspace a user belongs to. By default it reads `app_metadata.tenant` from the user's JWT, and a user without one is a tenant of their own. Replace its body with your own lookup, such as a memberships table, and make your token route return the same tenant.
+  - **Set up before 0.3?** Those policies didn't check the tenant. Run `{{cli}} init` again: it writes a migration that replaces them. `{{cli}} check` fails until it is in place.
   - **What the policies allow.** Users read their own artifacts and their tenant's workspace ones, never another tenant's. Content only changes as a new revision. Only the owner archives an artifact, and anyone else may only hide it for themselves.
 - **`localStorageArtifactStore()`** is for prototypes and demos.
 - **`memoryArtifactStore()`** is for tests.
