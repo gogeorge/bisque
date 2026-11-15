@@ -17,6 +17,7 @@ export type RendererProps<S extends Spec = Spec> = {
   onItemClick?: (row: Row) => void;
   onEdit?: (row: Row, column: string, value: unknown) => Promise<boolean>;
   /** Runs the view's action; resolves false when the host refused or the call failed. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: action tables resolve with nothing; only forms report an outcome.
   onAction?: (rows: { row: Row; inputs: Record<string, unknown> }[]) => Promise<boolean | void>;
 };
 

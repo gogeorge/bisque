@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { t } from "../i18n";
@@ -15,7 +15,8 @@ export function EntryForm(p: RendererProps<Extract<Spec, { component: "form" }>>
   const initial = useMemo(() => Object.fromEntries(fields.map((f) => [f.name, f.default ?? ""])), [fields]);
   const [values, setValues] = useState<Record<string, unknown>>(initial);
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
-  const L = (x: Record<string, string>) => localize(x, p.locale, p.defaultLocale);
+  const uid = useId();
+  const loc = (x: Record<string, string>) => localize(x, p.locale, p.defaultLocale);
   const options = (f: (typeof fields)[number]) => {
     if (!f.options) return [];
     const seen = new Map<string, string>();
@@ -43,13 +44,13 @@ export function EntryForm(p: RendererProps<Extract<Spec, { component: "form" }>>
       }}
     >
       {fields.map((f) => (
-        <label key={f.name} className="bq-form-field">
-          <span>
-            {L(f.label)}
+        <div key={f.name} className="bq-form-field">
+          <label htmlFor={`${uid}-${f.name}`}>
+            {loc(f.label)}
             {f.required ? " *" : ""}
-          </span>
+          </label>
           {f.type === "select" ? (
-            <select required={f.required} value={String(values[f.name] ?? "")} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}>
+            <select id={`${uid}-${f.name}`} required={f.required} value={String(values[f.name] ?? "")} onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}>
               <option value="">—</option>
               {options(f).map(([v, l]) => (
                 <option key={v} value={v}>
@@ -59,6 +60,7 @@ export function EntryForm(p: RendererProps<Extract<Spec, { component: "form" }>>
             </select>
           ) : (
             <input
+              id={`${uid}-${f.name}`}
               type={f.type}
               required={f.required}
               min={f.min}
@@ -67,11 +69,11 @@ export function EntryForm(p: RendererProps<Extract<Spec, { component: "form" }>>
               onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
             />
           )}
-        </label>
+        </div>
       ))}
       <div className="bq-actions">
         <button type="submit" className="bq-btn bq-primary" disabled={!p.onAction || state === "busy"}>
-          {L(submit)}
+          {loc(submit)}
         </button>
         {state === "done" && (
           <span className="bq-muted bq-small" role="status">
