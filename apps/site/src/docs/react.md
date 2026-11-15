@@ -48,6 +48,21 @@ The composer is the side sheet where users ask for views. Beyond sending a promp
 
 A custom `ConductorClient` can take `{ signal }` as a second argument to `propose`, so Stop cancels the request. It can also implement `forget()` to drop a cached session token when the signed-in user changes.
 
+## Personalisation
+
+Each user's settings live in a `PreferenceStore`: by default this browser's localStorage, per tenant and user. Pass `preferences` to keep them with the account instead. Every key has a schema, so a value is checked when it is written and again when it is read.
+
+- **Their views.** Pin, reorder, narrow and fold the views in a slot, from each view's menu. This is an arrangement, not a revision, so the views and everyone else's order stay as they are.
+- **The assistant.** In the composer's settings, users write standing instructions ("use pieces, not RON") and keep saved prompts. Pass `glossary` and `onGlossaryChange` to let workspace admins define terms. Both travel with prompts, labelled as preferences the contract still overrides, and both appear under "What was sent to the assistant".
+- **Display.** Compact density, larger text, reduced motion and a colour-blind-safe chart palette, for Bisque's own chrome only. `DisplaySettings` shows the controls, also found in the composer's settings.
+- **Your screens, if you opt in.** These hooks keep the choices and you render your own markup:
+  - `usePersonalNav(listId, items)` (and `NavCustomizer`) hides, reorders and renames menu entries.
+  - `useTableColumns(tableId, columns)` and `sortRows` choose, order and sort a table's columns.
+  - `useSavedFilters(listId, resource)` keeps filters on a list as query conditions. They are validated against the contract and the user's role when saved and when applied, so one that stops fitting stops applying.
+  - `useDefault(name, fallback)` keeps a default such as the landing page.
+
+None of this reaches the conductor except the assistant's instructions and glossary.
+
 ## Slots, navigation and pages
 
 ```tsx

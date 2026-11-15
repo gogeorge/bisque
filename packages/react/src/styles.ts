@@ -115,6 +115,7 @@ export const STYLES = `
 .bq-history li .bq-muted{grid-column:1}
 .bq-history li .bq-btn{grid-column:2;grid-row:1 / span 2}
 .bq-settings{border-bottom:1px solid var(--bq-border);padding:10px 16px;display:flex;flex-direction:column;gap:8px;font-size:13px;max-height:45vh;overflow:auto;background:var(--bq-soft)}
+.bq-settings>.bq-btn,.bq-settings .bq-actions .bq-btn{align-self:flex-start}
 .bq-settings-head{display:flex;justify-content:space-between;align-items:center}
 .bq-settings-field{display:flex;flex-direction:column;gap:4px}
 .bq-settings-field textarea,.bq-term input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--bq-border);border-radius:6px;background:var(--bq-surface-d);color:var(--bq-ink-d);resize:vertical}
