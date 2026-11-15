@@ -145,6 +145,19 @@ export function localStoragePreferenceStore(prefix = `${PRODUCT.slug}.prefs`): P
   };
 }
 
+const queues = new WeakMap<PreferenceStore, Map<string, Promise<void>>>();
+
+/** Runs `job` after every earlier job for the same store and key has settled. */
+function queued(store: PreferenceStore, key: string, job: () => Promise<void>): Promise<void> {
+  let m = queues.get(store);
+  if (!m) queues.set(store, (m = new Map()));
+  const run = (m.get(key) ?? Promise.resolve()).catch(() => {}).then(job);
+  m.set(key, run);
+  return run.finally(() => {
+    if (m.get(key) === run) m.delete(key);
+  });
+}
+
 /** Reads a preference, re-reading whenever the store changes; `set` validates before it writes. */
 export function usePreferenceIn<K extends PreferenceKind>(
   store: PreferenceStore,
@@ -166,12 +179,14 @@ export function usePreferenceIn<K extends PreferenceKind>(
     return () => void (live = false);
   }, [store, sc, key, kind, version]);
   const set = useCallback(
-    async (next: Preference<K> | ((cur: Preference<K>) => Preference<K>)) => {
-      const cur = readPreference(kind, await store.get(sc, key));
-      const v = typeof next === "function" ? (next as (c: Preference<K>) => Preference<K>)(cur) : next;
-      setValue(readPreference(kind, v));
-      await store.set(sc, key, v);
-    },
+    (next: Preference<K> | ((cur: Preference<K>) => Preference<K>)) =>
+      // One write after another per store and key: two quick changes must not both start from the old value.
+      queued(store, `${sc.tenant}\u0000${sc.user}\u0000${key}`, async () => {
+        const cur = readPreference(kind, await store.get(sc, key));
+        const v = typeof next === "function" ? (next as (c: Preference<K>) => Preference<K>)(cur) : next;
+        setValue(readPreference(kind, v));
+        await store.set(sc, key, v);
+      }),
     [store, sc, key, kind],
   );
   return [value, set];

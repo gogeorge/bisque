@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { usePreference, useBisque } from "./provider";
 import { t } from "./i18n";
+import { DisplaySettings } from "./personalize";
 
 /**
  * The assistant's settings, inside the composer: the user's standing
@@ -47,6 +48,11 @@ export function ComposerSettings({ onClose }: { onClose: () => void }) {
       >
         {t(locale, "save")}
       </button>
+
+      <div className="bq-settings-field">
+        <span>{t(locale, "display")}</span>
+        <DisplaySettings />
+      </div>
 
       {assistant.prompts.length > 0 && (
         <div className="bq-settings-field">

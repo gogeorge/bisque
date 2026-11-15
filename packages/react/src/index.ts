@@ -34,3 +34,5 @@ export {
   type PreferenceStore,
 } from "./prefs";
 export { csvCell, toCsv } from "./export";
+export { DisplaySettings, NavCustomizer, sortRows, useDefault, usePersonalNav, useSavedFilters, useTableColumns, type HostColumn, type NavItem } from "./personalize";
+export { COLORBLIND_PALETTE } from "./provider";

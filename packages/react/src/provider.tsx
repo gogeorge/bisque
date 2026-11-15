@@ -149,6 +149,9 @@ export function usePreference<K extends PreferenceKind>(kind: K, name?: string) 
   return usePreferenceIn(b.preferences, { tenant, user }, kind, name);
 }
 
+/** Okabe and Ito's eight colours, told apart with the common kinds of colour blindness. */
+export const COLORBLIND_PALETTE = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442", "#000000"];
+
 /** At most 30 terms of up to 40 characters, each defined in up to 200. */
 export function cleanGlossary(g: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
@@ -469,7 +472,14 @@ export function BisqueProvider(p: BisqueProviderProps) {
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: paletteKey is the palette's value.
-  const palette = useMemo(() => safePalette(p.palette), [paletteKey]);
+  const hostPalette = useMemo(() => safePalette(p.palette), [paletteKey]);
+  // The user's display choices for Bisque's own chrome (never the host's), read from their preferences.
+  const { tenant: dTenant, user: dUser } = identity();
+  const [display] = usePreferenceIn(preferences, { tenant: dTenant, user: dUser }, "display");
+  const palette = display.palette === "colorblind" ? COLORBLIND_PALETTE : hostPalette;
+  const rootClass = ["bq-root", display.density === "compact" && "bq-compact", display.text === "large" && "bq-large", display.motion === "reduced" && "bq-calm"]
+    .filter(Boolean)
+    .join(" ");
 
   // Memoized so re-rendering the provider (a toast, a confirm, a parent's state) leaves slots and artifacts alone.
   const ctx = useMemo<Ctx>(
@@ -557,7 +567,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
   return (
     <BisqueContext.Provider value={ctx}>
       <style>{STYLES}</style>
-      <div className="bq-root" style={p.chrome ? chromeVars(p.chrome) : themeVars(manifest, p.theme)}>
+      <div className={rootClass} style={p.chrome ? chromeVars(p.chrome) : themeVars(manifest, p.theme)}>
         {p.children}
         {composer && <Composer target={composer} onClose={() => setComposer(null)} />}
         {confirms[0] && (

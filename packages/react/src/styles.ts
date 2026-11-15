@@ -159,6 +159,17 @@ export const STYLES = `
 .bq-disclosure p{margin:6px 0 0}
 @keyframes bq-dot{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-3px);opacity:1}}
 @keyframes bq-in{from{transform:translateX(16px);opacity:0}to{transform:none;opacity:1}}
+.bq-compact .bq-slot{gap:8px;margin:8px 0}
+.bq-compact .bq-card{padding:8px 10px}
+.bq-compact .bq-table td,.bq-compact .bq-table th{padding:3px 6px}
+.bq-large .bq-slot,.bq-large .bq-sheet,.bq-large .bq-dialog,.bq-large .bq-toasts{zoom:1.15}
+.bq-calm *,.bq-calm *::before,.bq-calm *::after{animation:none!important;transition:none!important}
+.bq-customize{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.bq-customize li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.bq-customize-name{font:inherit;padding:3px 6px;border:1px solid var(--bq-border);border-radius:4px;background:var(--bq-surface-d);color:var(--bq-ink-d)}
+.bq-display{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px;font-size:13px}
+.bq-display label{display:flex;flex-direction:column;gap:2px}
+.bq-display select{font:inherit}
 @media (prefers-reduced-motion:reduce){.bq-sheet,.bq-dots i{animation:none}}
 @media (max-width:640px){.bq-sheet{width:100%}}
 `;
