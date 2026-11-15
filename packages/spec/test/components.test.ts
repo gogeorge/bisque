@@ -218,3 +218,39 @@ describe("targets", () => {
     );
   });
 });
+
+describe("entry forms", () => {
+  const form = (encode: Record<string, unknown>, acts = ["note.add"]): Draft =>
+    ({
+      kind: "spec",
+      body: { component: "form", title: { en: "Add a note" }, data: { scan: "products", select: ["id", "name"], orderBy: [["name", "asc"]], limit: 200 }, encode },
+      manifest: { reads: ["products"], acts },
+      placement: { slot: "month.below-table" },
+    }) as unknown as Draft;
+  const good = {
+    intent: "note.add",
+    label: { en: "Add note" },
+    fields: [
+      { name: "product", label: { en: "Product" }, type: "select", options: { value: "id", label: "name" }, required: true },
+      { name: "text", label: { en: "Note" }, type: "text", required: true },
+    ],
+    args: { productId: { input: "product" }, body: { input: "text" }, kind: { literal: "general" } },
+  };
+
+  it("validates against the intent's arguments and describes what submitting does", () => {
+    expect(problems(form(good))).toEqual([]);
+    const d = describeDraft(form(good), m);
+    expect(d.lines[0]).toBe("A form that calls Add note, choosing Product from products.");
+    expect(d.changes).toEqual(["Submitting calls Add note"]);
+  });
+
+  it("refuses row references, unknown arguments, missing ones, undeclared intents and options on the wrong fields", () => {
+    expect(problems(form({ ...good, args: { ...good.args, productId: { field: "id" } } }))).toContainEqual(expect.stringMatching(/a form has no row/));
+    expect(problems(form({ ...good, args: { ...good.args, owner: { literal: "x" } } }))).toContainEqual(expect.stringMatching(/unknown argument "owner"/));
+    expect(problems(form({ ...good, args: { productId: { input: "product" } } }))).toContainEqual(expect.stringMatching(/missing argument "body"/));
+    expect(problems(form(good, []))).toContainEqual(expect.stringMatching(/does not declare/));
+    expect(problems(form({ ...good, fields: [{ ...good.fields[0], options: undefined }, good.fields[1]] }))).toContainEqual(expect.stringMatching(/names the query column/));
+    expect(problems(form({ ...good, fields: [good.fields[0], { ...good.fields[1], options: { value: "id" } }] }))).toContainEqual(expect.stringMatching(/only select fields/));
+    expect(problems(form({ ...good, args: { ...good.args, body: { input: "missing" } } }))).toContainEqual(expect.stringMatching(/not a declared row input/));
+  });
+});

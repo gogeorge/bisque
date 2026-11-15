@@ -4,14 +4,14 @@
  * prompt.
  */
 export const CATALOG_LINE =
-  "catalog: sankey(source,target,value,otherBucket) bar(x,y,series,stacked) line(x,y,series) area(x,y,series) pie(label,value,donut,otherBucket) scatter(x,y,label,series) heatmap(x,y,value) table(columns[highlight,bar],totals) kpi(value) stats(items) grid(rowKey,columns[edit→intent]) actionTable(rowKey,columns,inputs,action→intent) params(bind host.context.*|slider|select|toggle) caption";
+  "catalog: sankey(source,target,value,otherBucket) bar(x,y,series,stacked) line(x,y,series) area(x,y,series) pie(label,value,donut,otherBucket) scatter(x,y,label,series) heatmap(x,y,value) table(columns[highlight,bar],totals) kpi(value) stats(items) grid(rowKey,columns[edit→intent]) actionTable(rowKey,columns,inputs,action→intent) form(fields,args→intent) params(bind host.context.*|slider|select|toggle) caption";
 
 export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
 
 {
   "kind": "spec",
   "body": {
-    "component": "sankey" | "bar" | "line" | "area" | "pie" | "scatter" | "heatmap" | "table" | "kpi" | "stats" | "grid" | "actionTable",
+    "component": "sankey" | "bar" | "line" | "area" | "pie" | "scatter" | "heatmap" | "table" | "kpi" | "stats" | "grid" | "actionTable" | "form",
     "title": { "<locale>": "≤80 chars", ... one entry per host locale },
     "caption": { "<locale>": "≤200 chars" },   // optional: a short plain-text note under the title, only when the user asks for one
     "data": <query>,
@@ -57,6 +57,9 @@ encode by component (every referenced name must be an output column):
 - grid: { "rowKey": col, "columns": [{ "field": col, "label"?, "format"?, "edit": { "intent": "<intent>", "value": "<arg that receives the edited value>", "args": { "<arg>": <argExpr> } }? }] }
 - actionTable: { "rowKey": col, "columns": [...], "inputs": [{ "name": id, "label": {..}, "type": "number"|"text", "default"?, "min"?, "max"? }], "action": { "intent": "<intent>", "label": {..}, "args": { "<arg>": <argExpr> } } }
   One intent call per selected row; the host shows one confirmation for the whole batch.
+
+- form: { "intent": "<intent>", "label": {..} (the submit button), "fields": [{ "name": id, "label": {..}, "type": "text"|"number"|"date"|"select", "options": { "value": col, "label": col? }? (select only: choices from the query's rows), "default"?, "min"?, "max"?, "required"? }], "args": { "<arg>": <argExpr> } }
+  An entry form: one call to the intent on submit. Args use { "input": "<field name>" }, params, literals or today, never { "field" } (a form has no row). The query lists the choices for select fields.
 
 <argExpr>: { "field": col } | { "input": "<row input name>" } | { "param": "<name>" } | { "literal": v | [v] } | { "today": days } | { "template": "text with {col} placeholders" } | { "list": [<argExpr>, ...] }
 

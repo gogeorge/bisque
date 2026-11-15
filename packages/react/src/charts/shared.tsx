@@ -16,7 +16,8 @@ export type RendererProps<S extends Spec = Spec> = {
   palette: string[];
   onItemClick?: (row: Row) => void;
   onEdit?: (row: Row, column: string, value: unknown) => Promise<boolean>;
-  onAction?: (rows: { row: Row; inputs: Record<string, unknown> }[]) => Promise<void>;
+  /** Runs the view's action; resolves false when the host refused or the call failed. */
+  onAction?: (rows: { row: Row; inputs: Record<string, unknown> }[]) => Promise<boolean | void>;
 };
 
 export const OTHER = "Other";

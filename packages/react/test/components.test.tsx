@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { Identity } from "@bisque/core";
 import { memoryExecutor } from "@bisque/ir";
 import type { Artifact, Draft } from "@bisque/spec";
-import { contract, DEMO_TODAY, derivedResources, seedStore } from "../../../examples/4caster-fixture/src";
+import { contract, createActions, createHostState, DEMO_TODAY, derivedResources, seedStore } from "../../../examples/4caster-fixture/src";
 import { BisqueProvider, BisqueSlot, memoryArtifactStore, type ArtifactStore } from "../src";
 
 afterEach(cleanup);
@@ -247,5 +247,46 @@ describe("targets", () => {
     // Far past a target of 1: the bar is full and done.
     expect(bar2.getAttribute("aria-valuenow")).toBe("100");
     expect(kpi.querySelector(".bq-progress-fill.bq-done")).toBeTruthy();
+  });
+});
+
+describe("entry forms", () => {
+  it("call the declared intent with the typed values, through the host's runner", async () => {
+    const host = createHostState(seedStore({ today: DEMO_TODAY }));
+    const s = memoryArtifactStore();
+    const d = {
+      kind: "spec",
+      body: {
+        component: "form",
+        title: { en: "Add a note" },
+        data: { scan: "products", select: ["id", "name"], orderBy: [["name", "asc"]], limit: 200 },
+        encode: {
+          intent: "note.add",
+          label: { en: "Add note" },
+          fields: [
+            { name: "product", label: { en: "Product" }, type: "select", options: { value: "id", label: "name" }, required: true },
+            { name: "text", label: { en: "Note" }, type: "text", required: true },
+          ],
+          args: { productId: { input: "product" }, body: { input: "text" }, kind: { literal: "supplier_delay" } },
+        },
+      },
+      manifest: { reads: ["products"], acts: ["note.add"] },
+      placement: { slot: "month.below-table" },
+    } as unknown as Draft;
+    await s.saveRevision(artifact(d), null);
+    render(
+      <BisqueProvider config={contract} executor={memoryExecutor(host.get, derivedResources)} store={s} intents={createActions(host) as never} identity={ana}>
+        <BisqueSlot id="month.below-table" context={{ month }} />
+      </BisqueProvider>,
+    );
+    const card = (await screen.findByText("Add a note")).closest("section")!;
+    const product = host.get().products[0];
+    const before = host.get().notes.length;
+    fireEvent.change(await within(card).findByRole("combobox", { name: /Product/ }), { target: { value: product.id } });
+    fireEvent.change(within(card).getByRole("textbox", { name: /Note/ }), { target: { value: "Supplier is late by a week" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Add note" }));
+    await waitFor(() => expect(host.get().notes.length).toBe(before + 1));
+    expect(host.get().notes.at(-1)).toMatchObject({ product_id: product.id, body: "Supplier is late by a week", kind: "supplier_delay" });
+    expect(await within(card).findByRole("status")).toBeTruthy();
   });
 });

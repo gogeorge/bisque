@@ -116,25 +116,31 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
           }
         : undefined,
     onAction:
-      live && spec.component === "actionTable"
-        ? async (selected) => {
-            const a = spec.encode.action;
-            await runIntent({
-              artifactId,
-              acts: draft.manifest.acts,
-              intent: a.intent,
-              calls: selected.map((s) => evalArgs(a.args, scope(s.row, s.inputs))),
-              artifactTitle: title,
-            });
+      live && spec.component === "form"
+        ? async ([s]) => {
+            const f = spec.encode;
+            const out = await runIntent({ artifactId, acts: draft.manifest.acts, intent: f.intent, calls: [evalArgs(f.args, scope(undefined, s.inputs))], artifactTitle: title });
+            return out.ok;
           }
-        : undefined,
+        : live && spec.component === "actionTable"
+          ? async (selected) => {
+              const a = spec.encode.action;
+              await runIntent({
+                artifactId,
+                acts: draft.manifest.acts,
+                intent: a.intent,
+                calls: selected.map((s) => evalArgs(a.args, scope(s.row, s.inputs))),
+                artifactTitle: title,
+              });
+            }
+          : undefined,
   };
   const R = { ...DEFAULT_RENDERERS, ...renderers }[spec.component] as (p: RendererProps) => ReactNode;
   return (
     <>
       {spec.caption && <p className="bq-caption">{localize(spec.caption, locale, manifest.defaultLocale)}</p>}
       <ParamControls spec={spec} values={q.params} onChange={(n, v) => setOverrides((o) => ({ ...o, [n]: v }))} />
-      {q.result.rows.length === 0 ? (
+      {q.result.rows.length === 0 && spec.component !== "form" ? (
         <p className="bq-muted bq-small">{t(locale, "empty")}</p>
       ) : (
         <RenderBoundary key={spec.component} onError={onRenderError}>

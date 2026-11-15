@@ -24,11 +24,12 @@ const COMPONENT_LABEL: Record<ComponentName, string> = {
   scatter: "Scatter plot",
   heatmap: "Heatmap",
   stats: "Numbers",
+  form: "Form",
 };
 
 /** Components a spec can switch to without changing its query. */
 export function compatibleComponents(spec: Spec): ComponentName[] {
-  if (spec.component === "grid" || spec.component === "actionTable") return [spec.component];
+  if (spec.component === "grid" || spec.component === "actionTable" || spec.component === "form") return [spec.component];
   const groups = spec.data.groupBy?.length ?? 0;
   const measures = spec.data.measures?.length ?? 0;
   if (!measures) return ["table"];

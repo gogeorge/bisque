@@ -233,6 +233,34 @@ export const ActionTableSpec = z
   })
   .strict();
 
+/**
+ * An entry form: a few fields, one submit, one call to a declared intent.
+ * The query supplies the choices for select fields (products, accounts);
+ * arguments are built from the fields, params, literals and today, never
+ * from rows, and the intent's own schema, role and confirm policy apply.
+ */
+export const FormField = z
+  .object({
+    name: z.string().regex(/^[A-Za-z_]\w*$/),
+    label: Label,
+    type: z.enum(["text", "number", "date", "select"]),
+    /** For select: the query column whose values are offered, and the one shown, if another. */
+    options: z.object({ value: z.string(), label: z.string().optional() }).strict().optional(),
+    default: z.union([z.string().max(200), z.number()]).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    required: z.boolean().optional(),
+  })
+  .strict();
+
+export const FormSpec = z
+  .object({
+    component: z.literal("form"),
+    ...common,
+    encode: z.object({ intent: z.string(), label: Label, fields: z.array(FormField).min(1).max(8), args: Args }).strict(),
+  })
+  .strict();
+
 export const SpecBody = z.discriminatedUnion("component", [
   SankeySpec,
   BarSpec,
@@ -246,6 +274,7 @@ export const SpecBody = z.discriminatedUnion("component", [
   ScatterSpec,
   HeatmapSpec,
   StatsSpec,
+  FormSpec,
 ]);
 export type Spec = z.infer<typeof SpecBody>;
 export type ComponentName = Spec["component"];

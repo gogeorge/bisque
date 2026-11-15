@@ -161,6 +161,7 @@ function groupingPhrase(c: Ctx): string {
       return `over ${L(s.encode.x)}${s.encode.series ? `, one line per ${L(s.encode.series)}` : ""}`;
     case "kpi":
     case "stats":
+    case "form":
       return "";
     case "pie":
       return `as shares by ${L(s.encode.label)}`;
@@ -222,7 +223,15 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
   const spec = d.body;
   const c: Ctx = { m, spec, opts, locale };
   const follows = new Set<string>();
-  const lines = [headline(c, follows)];
+  const lines =
+    spec.component === "form"
+      ? [
+          `A form that calls ${intentLabel(m, spec.encode.intent, locale)}${spec.encode.fields
+            .filter((f) => f.options)
+            .map((f) => `, choosing ${localize(f.label, locale, m.defaultLocale)} from ${resourceLabel(m, spec.data.scan)}`)
+            .join("")}.`,
+        ]
+      : [headline(c, follows)];
   const ir = spec.data;
   if (spec.component === "sankey" && spec.encode.label === "share-of-source")
     lines.push(`Each flow is labelled with its share of the ${columnLabel(c, spec.encode.source)}'s total.`);
@@ -271,6 +280,10 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
   if (spec.component === "actionTable") {
     const i = m.intents[spec.encode.action.intent];
     changes.push(`${intentLabel(m, spec.encode.action.intent, locale)} for each selected row${i?.policy === "confirm" ? " (asks you first)" : ""}`);
+  }
+  if (spec.component === "form") {
+    const i = m.intents[spec.encode.intent];
+    changes.push(`Submitting calls ${intentLabel(m, spec.encode.intent, locale)}${i?.policy === "confirm" ? " (asks you first)" : ""}`);
   }
   if (spec.component === "grid")
     for (const col of spec.encode.columns)

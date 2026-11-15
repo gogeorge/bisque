@@ -104,6 +104,12 @@ export function encodeColumns(spec: Spec): { path: string; col: string; numeric?
       ];
     case "stats":
       return spec.encode.items.map((x, i) => ({ path: `encode.items.${i}.value`, col: x.value, numeric: true }));
+    case "form":
+      return spec.encode.fields.flatMap((f, i) =>
+        f.options
+          ? [{ path: `encode.fields.${i}.options.value`, col: f.options.value }, ...(f.options.label ? [{ path: `encode.fields.${i}.options.label`, col: f.options.label }] : [])]
+          : [],
+      );
     case "grid":
     case "actionTable":
       return [{ path: "encode.rowKey", col: e.rowKey as string }, ...(e.columns as { field: string }[]).map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }))];
@@ -123,6 +129,7 @@ export function invoked(spec: Spec): { intents: string[]; navigations: string[] 
   const intents = new Set<string>();
   if (spec.component === "actionTable") intents.add(spec.encode.action.intent);
   if (spec.component === "grid") for (const c of spec.encode.columns) if (c.edit) intents.add(c.edit.intent);
+  if (spec.component === "form") intents.add(spec.encode.intent);
   return { intents: [...intents], navigations: spec.onClick ? [spec.onClick.navigate] : [] };
 }
 
@@ -214,7 +221,7 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
       P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
 
   // Arguments: names must exist in the intent's schema; references must resolve.
-  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
+  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : spec.component === "form" ? spec.encode.fields.map((x) => x.name) : []);
   const checkArgs = (args: Record<string, ArgExpr>, schema: Record<string, unknown> | undefined, path: string, extra: string[] = []) => {
     const props = Object.keys((schema?.properties ?? {}) as Record<string, unknown>);
     const required = ((schema?.required ?? []) as string[]).filter((r) => !extra.includes(r));
@@ -232,6 +239,19 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   if (spec.component === "grid")
     spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, own(m.intents, c.edit.intent)?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
   if (spec.onClick) checkArgs(spec.onClick.args, own(m.navigation, spec.onClick.navigate)?.args, "body.onClick.args");
+  if (spec.component === "form") {
+    checkArgs(spec.encode.args, own(m.intents, spec.encode.intent)?.args, "body.encode.args");
+    // A form has no row: its arguments come from its fields, params, literals and today.
+    const refs: Parameters<typeof argRefs>[2] = [];
+    for (const [k, e] of Object.entries(spec.encode.args)) argRefs(e, `body.encode.args.${k}`, refs);
+    for (const r of refs) if (r.kind === "field") P.push(problem(r.path, "encode", "a form has no row; use { input } for a field of the form"));
+    spec.encode.fields.forEach((f, i) => {
+      if (f.type === "select" && !f.options) P.push(problem(`body.encode.fields.${i}.options`, "schema", "a select field names the query column it offers"));
+      if (f.type !== "select" && f.options) P.push(problem(`body.encode.fields.${i}.options`, "schema", "only select fields take options"));
+    });
+    const names = spec.encode.fields.map((f) => f.name);
+    if (new Set(names).size !== names.length) P.push(problem("body.encode.fields", "schema", "field names must differ"));
+  }
 
   // Locales (I16): the default locale is required by the card; missing others fall back.
   if (!spec.title[m.defaultLocale]) P.push(problem("body.title", "locale", `title needs a ${m.defaultLocale} entry`));
