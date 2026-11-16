@@ -3,7 +3,7 @@ import type { Row } from "@bisque/ir";
 import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { formatCell } from "../format";
-import { colLabel, type Col, fmtOf, isNumeric, num, type RendererProps, TargetProgress, toneOf } from "./shared";
+import { colLabel, type Col, fmtOf, isNumeric, num, PeriodChange, type RendererProps, TargetProgress, toneOf } from "./shared";
 import { t } from "../i18n";
 
 // ── KPI ───────────────────────────────────────────────────────────────────
@@ -14,6 +14,16 @@ export function Kpi(p: RendererProps<Extract<Spec, { component: "kpi" }>>) {
     <div>
       <div className="bq-kpi">{formatCell(v, fmtOf(p, p.spec.encode.value, p.spec.encode.format), p.locale)}</div>
       {p.spec.encode.label && <div className="bq-muted bq-small">{localize(p.spec.encode.label, p.locale, p.defaultLocale)}</div>}
+      {p.spec.encode.compare && p.previous && (
+        <PeriodChange
+          value={v}
+          previous={p.previous[0]?.[p.spec.encode.value]}
+          compare={p.spec.encode.compare}
+          fmt={fmtOf(p, p.spec.encode.value, p.spec.encode.format)}
+          locale={p.locale}
+          defaultLocale={p.defaultLocale}
+        />
+      )}
       {p.spec.encode.target && (
         <TargetProgress value={v} target={p.spec.encode.target} fmt={fmtOf(p, p.spec.encode.value, p.spec.encode.format)} locale={p.locale} defaultLocale={p.defaultLocale} />
       )}

@@ -10,6 +10,8 @@ import { inferFormat, type Fmt } from "../format";
 export type RendererProps<S extends Spec = Spec> = {
   spec: S;
   rows: Row[];
+  /** For a number with `compare`: the rows of the same query one period earlier. */
+  previous?: Row[];
   columns: Record<string, Column>;
   locale: string;
   defaultLocale: string;
@@ -115,6 +117,58 @@ export function TargetProgress({
       </div>
       <span className="bq-muted bq-small">
         {Math.round(share)}% {target.label ? `· ${name}` : t(locale, "ofTarget")} {formatCell(target.value, fmt, locale)}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * "▲ 12% vs previous month": the change from the previous period's value.
+ * Percent values (42 is 42%) change in points, not in percent of a percent. A change
+ * in the direction `better` names is good; the other way is bad. Nothing
+ * to compare with (no row, not a number): the previous value says so.
+ */
+export function PeriodChange({
+  value,
+  previous,
+  compare,
+  fmt,
+  locale,
+  defaultLocale,
+}: {
+  value: unknown;
+  previous: unknown;
+  compare: { by: "day" | "week" | "month" | "quarter" | "year"; label?: Record<string, string>; better?: "up" | "down" };
+  fmt: Fmt;
+  locale: string;
+  defaultLocale: string;
+}) {
+  const name = compare.label ? localize(compare.label, locale, defaultLocale) : t(locale, `vs_${compare.by}`);
+  const was = typeof previous === "number" ? previous : previous == null || previous === "" ? null : Number(previous);
+  if (was === null || !Number.isFinite(was))
+    return (
+      <div className="bq-delta bq-muted bq-small">
+        {name}: {t(locale, "noPrevious")}
+      </div>
+    );
+  const now = num(value);
+  const diff = now - was;
+  const dir = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
+  const tone = dir === "flat" ? "" : dir === (compare.better ?? "up") ? " bq-good" : " bq-bad";
+  const arrow = dir === "up" ? "▲" : dir === "down" ? "▼" : "▬";
+  const nf = (n: number, digits: number) => n.toLocaleString(locale, { maximumFractionDigits: digits });
+  const change =
+    fmt === "percent"
+      ? `${nf(Math.abs(diff), 1)} ${t(locale, "points")}`
+      : was === 0
+        ? formatCell(Math.abs(diff), fmt, locale)
+        : `${nf(Math.abs((diff / Math.abs(was)) * 100), Math.abs(diff / was) < 0.1 ? 1 : 0)}%`;
+  return (
+    <div className={`bq-delta bq-small${tone}`}>
+      <span aria-hidden="true">{arrow}</span> <span className="bq-sr">{t(locale, dir === "up" ? "rose" : dir === "down" ? "fell" : "unchanged")} </span>
+      {dir === "flat" ? t(locale, "unchanged") : change}{" "}
+      <span className="bq-muted">
+        {name} · {formatCell(was, fmt, locale)}
       </span>
     </div>
   );

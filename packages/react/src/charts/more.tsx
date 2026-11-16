@@ -4,7 +4,7 @@ import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { compact, formatCell } from "../format";
 import { t } from "../i18n";
-import { clickProps, colLabel, fmtOf, label, niceMax, num, type RendererProps, TargetProgress, truncate } from "./shared";
+import { clickProps, colLabel, fmtOf, label, niceMax, num, PeriodChange, type RendererProps, TargetProgress, truncate } from "./shared";
 
 // ── Pie and donut ──────────────────────────────────────────────────────────
 
@@ -220,6 +220,16 @@ export function Stats(p: RendererProps<Extract<Spec, { component: "stats" }>>) {
         <div key={it.value} className="bq-stat">
           <div className="bq-kpi">{formatCell(row[it.value], fmtOf(p, it.value, it.format), p.locale)}</div>
           <div className="bq-muted bq-small">{it.label ? localize(it.label, p.locale, p.defaultLocale) : colLabel(p, it.value)}</div>
+          {p.spec.encode.compare && p.previous && (
+            <PeriodChange
+              value={row[it.value]}
+              previous={p.previous[0]?.[it.value]}
+              compare={p.spec.encode.compare}
+              fmt={fmtOf(p, it.value, it.format)}
+              locale={p.locale}
+              defaultLocale={p.defaultLocale}
+            />
+          )}
           {it.target && <TargetProgress value={row[it.value]} target={it.target} fmt={fmtOf(p, it.value, it.format)} locale={p.locale} defaultLocale={p.defaultLocale} />}
         </div>
       ))}

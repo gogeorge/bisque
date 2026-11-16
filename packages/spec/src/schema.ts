@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IRSchema, Literal } from "@bisque/ir";
+import { BUCKETS, IRSchema, Literal } from "@bisque/ir";
 
 /** Display strings, per locale. Length caps are part of P6 (chrome integrity). */
 export const Title = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(80));
@@ -104,6 +104,21 @@ export const SankeySpec = z
 /** A goal the user set: a number saved in the view, never host data. */
 export const Target = z.object({ value: z.number().finite(), label: Label.optional() }).strict();
 
+/**
+ * "Vs last month" under a headline number: the same query one period
+ * earlier, found by moving the query's filter on `field` back one `by`.
+ * `better: "down"` when a fall is good news (costs, returns, days late).
+ */
+export const Compare = z
+  .object({
+    field: z.string(),
+    by: z.enum(BUCKETS),
+    label: Label.optional(),
+    better: z.enum(["up", "down"]).optional(),
+  })
+  .strict();
+export type Compare = z.infer<typeof Compare>;
+
 const XY = z
   .object({
     /** A dashed line across the chart at this value. */
@@ -142,7 +157,7 @@ export const KpiSpec = z
   .object({
     component: z.literal("kpi"),
     ...common,
-    encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional(), target: Target.optional() }).strict(),
+    encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional(), target: Target.optional(), compare: Compare.optional() }).strict(),
   })
   .strict();
 
@@ -188,6 +203,8 @@ export const StatsSpec = z
           .array(z.object({ value: z.string(), label: Label.optional(), format: Format.optional(), target: Target.optional() }).strict())
           .min(1)
           .max(6),
+        /** One previous-period query for every number in the row. */
+        compare: Compare.optional(),
       })
       .strict(),
   })

@@ -259,6 +259,13 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
         : [];
   for (const [what, value] of targets)
     lines.push(what ? `Compares ${what} with a target of ${value.toLocaleString(locale)}.` : `Shows a target line at ${value.toLocaleString(locale)}.`);
+  const cmp = spec.component === "kpi" || spec.component === "stats" ? spec.encode.compare : undefined;
+  if (cmp) {
+    const { res, f } = fieldOf(c, cmp.field);
+    lines.push(
+      `Compares with the previous ${cmp.by}, from the same filters with ${fieldLabel(m, res, f)} moved back a ${cmp.by}${cmp.better === "down" ? "; a fall shows as good" : ""}.`,
+    );
+  }
   for (const x of ir.compute ?? []) {
     const { kind } = computeOf(x);
     const what = columnLabel(c, x.as).trim();

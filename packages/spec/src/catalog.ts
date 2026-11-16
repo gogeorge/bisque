@@ -4,7 +4,7 @@
  * prompt.
  */
 export const CATALOG_LINE =
-  "catalog: sankey(source,target,value,otherBucket) bar(x,y,series,stacked) line(x,y,series) area(x,y,series) pie(label,value,donut,otherBucket) scatter(x,y,label,series) heatmap(x,y,value) table(columns[highlight,bar],totals) kpi(value) stats(items) grid(rowKey,columns[edit→intent]) actionTable(rowKey,columns,inputs,action→intent) form(fields,args→intent) params(bind host.context.*|slider|select|toggle) caption";
+  "catalog: sankey(source,target,value,otherBucket) bar(x,y,series,stacked) line(x,y,series) area(x,y,series) pie(label,value,donut,otherBucket) scatter(x,y,label,series) heatmap(x,y,value) table(columns[highlight,bar],totals) kpi(value,target,compare) stats(items,compare) grid(rowKey,columns[edit→intent]) actionTable(rowKey,columns,inputs,action→intent) form(fields,args→intent) params(bind host.context.*|slider|select|toggle) caption";
 
 export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
 
@@ -52,8 +52,9 @@ encode by component (every referenced name must be an output column):
 - heatmap: { "x": col, "y": col, "value": number col } — two groupBy columns, one measure
 - table: { "columns": [{ "field": col, "label": {..}?, "format": "number"|"money"|"percent"|"date"|"month"|"text"?, "highlight": [{ "op": "<"|"<="|">"|">="|"="|"!=", "value": v, "tone": "good"|"bad"|"warn" }]?, "bar": bool? }], "totals": bool? }
   highlight marks cells (first matching rule wins; at most 3); bar draws an in-cell bar for a number column; totals adds a sum row. Use them only when the user asks.
-- kpi: { "value": number col, "target": { "value": n }? } — query has measures and no groupBy; target shows progress toward the user's goal
-- stats: { "items": [{ "value": number col, "label": {..}?, "format"?, "target": { "value": n }? }] } — 1-6 headline numbers from measures, no groupBy
+- kpi: { "value": number col, "target": { "value": n }?, "compare": <compare>? } — query has measures and no groupBy; target shows progress toward the user's goal
+- stats: { "items": [{ "value": number col, "label": {..}?, "format"?, "target": { "value": n }? }], "compare": <compare>? } — 1-6 headline numbers from measures, no groupBy
+  <compare>: { "field": "<date field the query filters on>", "by": "day" | "week" | "month" | "quarter" | "year", "better": "up" | "down"? } — "vs last month": the host reruns the query with that field's filter values moved back one "by" and shows the change. Only when the user asks for a comparison; the query must filter on the field (e.g. ["month", "=", { "param": "month" }] or ["date", ">=", { "today": -30 }]). better "down" when a fall is good news (costs, returns).
 - grid: { "rowKey": col, "columns": [{ "field": col, "label"?, "format"?, "edit": { "intent": "<intent>", "value": "<arg that receives the edited value>", "args": { "<arg>": <argExpr> } }? }] }
 - actionTable: { "rowKey": col, "columns": [...], "inputs": [{ "name": id, "label": {..}, "type": "number"|"text", "default"?, "min"?, "max"? }], "action": { "intent": "<intent>", "label": {..}, "args": { "<arg>": <argExpr> } } }
   One intent call per selected row; the host shows one confirmation for the whole batch.

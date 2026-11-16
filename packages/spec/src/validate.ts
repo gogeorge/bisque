@@ -1,6 +1,6 @@
 import { nest, own, problem, type Problem, type Role } from "@bisque/core";
 import { canAct, type ContractManifest, type FieldType } from "@bisque/contract";
-import { validateIR, zodProblems, type Column } from "@bisque/ir";
+import { periodProblems, validateIR, zodProblems, type Column } from "@bisque/ir";
 import { DraftSchema, type ArgExpr, type Draft, type Spec } from "./schema";
 
 export type DraftValidation = {
@@ -191,6 +191,9 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
     }
     if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "a KPI shows one number; remove groupBy"));
     if (spec.component === "stats" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "stats show one row of measures; remove groupBy"));
+    // "Vs last month": the previous period must be findable by moving one of the query's own date filters.
+    const cmp = spec.component === "kpi" || spec.component === "stats" ? spec.encode.compare : undefined;
+    if (cmp) P.push(...nest("body.encode.compare", periodProblems(v.ir, cmp.field, m)));
     if (spec.component === "heatmap" && spec.encode.x === spec.encode.y) P.push(problem("body.encode.y", "encode", "x and y must differ"));
     if (spec.component === "scatter" && spec.encode.x === spec.encode.y) P.push(problem("body.encode.y", "encode", "x and y must differ"));
     // Highlight rules compare like a filter: order only on numbers and dates, and a value of the column's kind.
