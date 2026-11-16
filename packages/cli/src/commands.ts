@@ -7,7 +7,7 @@ import { files, loadConfig, readIntrospected, readJson, readLock, readReview, wr
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";
 import { parseMigrations } from "./sql";
-import { artifactsMigration, artifactsUpgradeMigration, cspSnippet, tokenRoute, configStub, TENANT_MARKER } from "./templates";
+import { artifactsMigration, artifactsUpgradeMigration, cspSnippet, tokenRoute, configStub, templatesMigration, TENANT_MARKER } from "./templates";
 
 export type Result = { code: number; out: string[] };
 
@@ -22,6 +22,14 @@ export function artifactsScoping(root: string): "none" | "scoped" | "unscoped" {
   const texts = files.map((f) => readFileSync(join(dir, f), "utf8"));
   if (!texts.some((x) => x.includes(`create table if not exists public.${PRODUCT.artifactsTable}`))) return "none";
   return texts.some((x) => x.includes(TENANT_MARKER)) ? "scoped" : "unscoped";
+}
+/** Whether a migration already creates the templates table. */
+export function hasTemplatesTable(root: string): boolean {
+  const dir = join(root, "supabase/migrations");
+  if (!existsSync(dir)) return false;
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .some((f) => readFileSync(join(dir, f), "utf8").includes(`create table if not exists public.${PRODUCT.templatesTable}`));
 }
 const ok = (out: string[]): Result => ({ code: 0, out });
 const fail = (out: string[]): Result => ({ code: 1, out });
@@ -93,6 +101,14 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
         content: artifactsMigration(),
         note: "artifact store in your own database (decision D1)",
       });
+    if (!hasTemplatesTable(root))
+      steps.push({
+        id: "templates-table",
+        action: "write",
+        path: `${dir}/${stamp()}_${PRODUCT.templatesTable}.sql`,
+        content: templatesMigration(),
+        note: "workspace templates, reviewed by admins (optional: pass supabaseTemplateStore to the provider)",
+      });
   }
   steps.push({ id: "csp", action: "manual", content: cspSnippet(d.name), note: `Add to your CSP: ${cspSnippet(d.name)}` });
   steps.push({ id: "next", action: "manual", command: `npx --no ${PRODUCT.cli} introspect --from supabase`, note: "draft the contract from your schema" });
@@ -136,7 +152,7 @@ export function introspect(root: string, opts: { from: string; out?: string; dry
   if (opts.from !== "supabase") return fail([`--from ${opts.from} is not supported in v1 (supabase only)`]);
   const dir = join(root, "supabase/migrations");
   if (!existsSync(dir)) return fail([`no supabase/migrations in ${root}`]);
-  const sqlFiles = readdirSync(dir).filter((f) => f.endsWith(".sql") && !f.includes(PRODUCT.artifactsTable));
+  const sqlFiles = readdirSync(dir).filter((f) => f.endsWith(".sql") && !f.includes(PRODUCT.artifactsTable) && !f.includes(PRODUCT.templatesTable));
   const tables = parseMigrations(sqlFiles.map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") })));
   const plans = planTables(tables);
   const score = scorePlans(plans);

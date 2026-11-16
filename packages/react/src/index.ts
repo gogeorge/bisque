@@ -51,3 +51,14 @@ export {
 export { csvCell, toCsv } from "./export";
 export { DisplaySettings, NavCustomizer, sortRows, useDefault, usePersonalNav, useSavedFilters, useTableColumns, type HostColumn, type NavItem } from "./personalize";
 export { COLORBLIND_PALETTE } from "./provider";
+export {
+  memoryTemplateStore,
+  localStorageTemplateStore,
+  supabaseTemplateStore,
+  TemplateConflict,
+  type TemplateStore,
+  type TemplateChange,
+} from "./template-store";
+export type { TemplateEvent } from "./template-actions";
+export { BisqueTemplates, PublishTemplate, useTemplates, type BisqueTemplatesProps } from "./templates";
+export { compareOf } from "./run";

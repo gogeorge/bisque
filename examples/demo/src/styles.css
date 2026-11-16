@@ -307,3 +307,15 @@ main {
   margin-top: 8px;
   flex-wrap: wrap;
 }
+.sidebar nav .badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #2f7d4f;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}

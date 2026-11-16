@@ -28,7 +28,14 @@ jobs:
       # Lint, formatting and import order, all read-only.
       - run: pnpm check
       - run: pnpm typecheck
+      # The runner ships Postgres stopped; the templates migration's policies are tested in it.
+      - name: Start Postgres
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "alter user postgres password 'postgres'"
       - run: pnpm test
+        env:
+          BISQUE_PG_URL: postgresql://postgres:postgres@localhost:5432/postgres
       - run: pnpm build
       - run: pnpm smoke:pack
 

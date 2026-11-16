@@ -10,6 +10,8 @@ import { chromeVars, safePalette, themeVars, type ChromeTheme } from "./theme";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
 import { localStoragePreferenceStore, type PreferenceKind, type PreferenceStore, usePreferenceIn } from "./prefs";
 import { Composer } from "./composer";
+import type { TemplateStore } from "./template-store";
+import { useTemplateActions, type TemplateActions, type TemplateEvent } from "./template-actions";
 import { STYLES } from "./styles";
 import { t } from "./i18n";
 
@@ -79,6 +81,14 @@ export type BisqueProviderProps = {
   glossary?: Record<string, string>;
   /** Lets workspace admins edit `glossary` in the composer's settings; the host saves it for the workspace. */
   onGlossaryChange?: (glossary: Record<string, string>) => Promise<ThemeApplyResult> | ThemeApplyResult;
+  /**
+   * Turns on workspace templates: members offer their views, workspace admins
+   * approve them, and everyone adds approved ones from the gallery. Absent:
+   * no Publish as template, no gallery.
+   */
+  templates?: TemplateStore;
+  /** Each submission, decision and withdrawal, so the host can tell the admins or the author in its own way. */
+  onTemplateEvent?: (e: TemplateEvent) => void;
   /** Where each user's settings live (arrangement, display, assistant, personalised host screens). Default: this browser. */
   preferences?: PreferenceStore;
   palette?: string[];
@@ -89,7 +99,8 @@ export type BisqueProviderProps = {
   children: ReactNode;
 };
 
-type Ctx = {
+type Ctx = TemplateActions & {
+  templates?: TemplateStore;
   config: Contract;
   manifest: ContractManifest;
   hash: string | null;
@@ -462,6 +473,18 @@ export function BisqueProvider(p: BisqueProviderProps) {
     },
     [manifest, identity],
   );
+  const templateEventRef = useRef(p.onTemplateEvent);
+  templateEventRef.current = p.onTemplateEvent;
+  const onTemplateEvent = useCallback((e: TemplateEvent) => templateEventRef.current?.(e), []);
+  const { templateList, canReviewTemplates, submitTemplate, reviewTemplate, withdrawTemplate, installTemplate, templateDraft } = useTemplateActions({
+    store: p.templates,
+    manifest,
+    identity,
+    toast,
+    apply,
+    onEvent: onTemplateEvent,
+  });
+
   const [defaultPrefs] = useState(() => localStoragePreferenceStore());
   const preferences = p.preferences ?? defaultPrefs;
   const feedbackRef = useRef(p.onFeedback);
@@ -522,6 +545,14 @@ export function BisqueProvider(p: BisqueProviderProps) {
       glossary,
       canEditGlossary,
       saveGlossary,
+      templates: p.templates,
+      templateList,
+      canReviewTemplates,
+      submitTemplate,
+      reviewTemplate,
+      withdrawTemplate,
+      installTemplate,
+      templateDraft,
     }),
     [
       p.config,
@@ -561,6 +592,14 @@ export function BisqueProvider(p: BisqueProviderProps) {
       glossary,
       canEditGlossary,
       saveGlossary,
+      p.templates,
+      templateList,
+      canReviewTemplates,
+      submitTemplate,
+      reviewTemplate,
+      withdrawTemplate,
+      installTemplate,
+      templateDraft,
     ],
   );
 

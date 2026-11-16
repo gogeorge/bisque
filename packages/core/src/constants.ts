@@ -22,6 +22,7 @@ export const PRODUCT = {
   reviewFile: "bisque.review.json",
   lockFile: ".bisque/contract.lock.json",
   artifactsTable: "bisque_artifacts",
+  templatesTable: "bisque_templates",
   usageTable: "bisque_usage",
 } as const;
 

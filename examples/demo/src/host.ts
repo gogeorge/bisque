@@ -3,7 +3,7 @@ import type { Identity, IntentHandler } from "@bisque/core";
 import { toManifest } from "@bisque/contract";
 import { memoryExecutor, type Row } from "@bisque/ir";
 import { pauseAutomation, runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@bisque/spec";
-import { localStorageArtifactStore, httpConductorClient } from "@bisque/react";
+import { localStorageArtifactStore, localStorageTemplateStore, httpConductorClient } from "@bisque/react";
 import { contract, createActions, createHostState, derivedResources, seedStore, DEMO_TODAY, type Store } from "@bisque/fixture-4caster";
 import { recordingFetch, recordIntents, recordStore } from "./inspector/bus";
 
@@ -24,6 +24,9 @@ export const allRecords = () => {
 export const bisqueIntents = recordIntents(actions);
 export const ARTIFACTS_KEY = "bisque.demo.artifacts";
 export const artifactStore = recordStore(localStorageArtifactStore(ARTIFACTS_KEY));
+export const TEMPLATES_KEY = "bisque.demo.templates";
+/** Workspace templates: Ana sends one, Mihai (admin) approves it, both can add it. */
+export const templateStore = localStorageTemplateStore(TEMPLATES_KEY);
 /** A conductor client with its own token cache; make a new one when the signed-in user changes. */
 export const makeConductor = () => httpConductorClient({ url: __CONDUCTOR_URL__, tokenUrl: "/api/bisque/token", fetch: recordingFetch() });
 export const conductor = makeConductor();

@@ -92,3 +92,45 @@ export function fromTemplate(input: unknown, m: ContractManifest, opts: { role: 
   const v = validateDraft(migrated ?? t.draft, m, { role: opts.role });
   return { ok: v.ok, problems: v.problems, draft: v.draft, migrated: !!migrated };
 }
+
+/**
+ * A template published inside one workspace: a member offers one of their
+ * views, a workspace admin approves it, and then everyone in the workspace
+ * can add it from the gallery. What is offered is a snapshot of the view at
+ * the time, as a {@link Template}; later edits to the view do not change it
+ * until its author offers it again.
+ *
+ * - `pending`: waiting for an admin. Seen by its author and by admins.
+ * - `published`: in the gallery, for everyone in the workspace.
+ * - `rejected`: not approved; `reason` tells the author why.
+ * - `withdrawn`: taken back by its author, unpublished by an admin, or
+ *   replaced by a newer version of the same view.
+ */
+export type TemplateStatus = "pending" | "published" | "rejected" | "withdrawn";
+
+export type WorkspaceTemplate = {
+  id: string;
+  tenant: string;
+  template: Template;
+  status: TemplateStatus;
+  /** What it is for, in the author's words. Plain text, at most 200 characters. */
+  note?: string;
+  submittedBy: string;
+  /** Display name for attribution. Stored with the host, never sent to the conductor. */
+  submittedByName?: string;
+  submittedAt: string;
+  /** The view it was taken from, and that view's revision then. */
+  source?: { artifact: string; rev: number };
+  /** The published template this one takes the place of once approved: an earlier version of the same view. */
+  replaces?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  /** Why an admin did not approve it, for the author. At most 200 characters. */
+  reason?: string;
+};
+
+/** The note and reason fields: one line of plain text each. */
+export function cleanTemplateText(s: string | undefined): string | undefined {
+  const out = (s ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  return out || undefined;
+}

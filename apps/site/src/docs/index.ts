@@ -24,6 +24,7 @@ const NAMES: Record<string, string> = {
   secretKey: ENV.secretKey,
   publishableKey: ENV.publishableKey,
   artifactsTable: PRODUCT.artifactsTable,
+  templatesTable: PRODUCT.templatesTable,
 };
 
 export const fillNames = (source: string) =>

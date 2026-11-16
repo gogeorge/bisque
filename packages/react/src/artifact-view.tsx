@@ -7,6 +7,7 @@ import { DEFAULT_RENDERERS, type RendererMap, type RendererProps } from "./rende
 import { missingContext, useDraftQuery, type QueryState } from "./run";
 import { useBisque } from "./provider";
 import { t } from "./i18n";
+import { PublishTemplate } from "./templates";
 
 class RenderBoundary extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean }> {
   state = { failed: false };
@@ -100,6 +101,7 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
   const props: RendererProps = {
     spec,
     rows: q.result.rows,
+    previous: q.previous?.rows,
     columns: q.columns,
     locale,
     defaultLocale: manifest.defaultLocale,
@@ -187,6 +189,7 @@ export function ArtifactView({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<ArtifactRevision[] | null>(null);
   const [subscribing, setSubscribing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const shown = useRef<QueryState | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const openHistory = async () => setRevisions((await b.store.history(artifact.id)).slice().reverse());
@@ -247,6 +250,7 @@ export function ArtifactView({
         ? [t(locale, "shareTeam"), () => void b.setVisibility(artifact, "workspace")]
         : [t(locale, "makePrivate"), () => void b.setVisibility(artifact, "private")],
     );
+  if (mine && !broken && b.templates) items.push([t(locale, "publishTemplate"), () => setPublishing(true)]);
   if (mine && artifact.rev > 1) items.push([t(locale, "undo"), () => void b.revert(artifact)]);
   if (!mine) items.push([t(locale, "hideForMe"), () => void b.hide(artifact)]);
   if (mine)
@@ -378,6 +382,7 @@ export function ArtifactView({
         </div>
       )}
       {subscribing && <SubscribeForm artifact={artifact} channels={channels} onDone={() => setSubscribing(false)} />}
+      {publishing && <PublishTemplate artifact={artifact} onDone={() => setPublishing(false)} />}
       {revisions && (
         <section className="bq-history" aria-label={t(locale, "history")}>
           <div className="bq-history-head">

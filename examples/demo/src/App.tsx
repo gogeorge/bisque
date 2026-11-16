@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
+import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, BisqueTemplates, useBisque, useTemplates } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
 import { describeAutomation } from "@bisque/spec";
 import {
@@ -20,6 +20,8 @@ import {
   saveAutomation,
   setAutomationPaused,
   signInAs,
+  TEMPLATES_KEY,
+  templateStore,
   useAutomations,
   useHost,
   USERS,
@@ -27,7 +29,7 @@ import {
 import { recordFeedback } from "./inspector/bus";
 import { Inspector } from "./inspector/Inspector";
 
-type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "bisque"; id: string };
+type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "templates" } | { page: "bisque"; id: string };
 
 const ron = (n: number) => n.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
 const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
@@ -52,6 +54,7 @@ export function App() {
       config={contract}
       executor={executor}
       store={artifactStore}
+      templates={templateStore}
       conductor={conductor}
       onFeedback={recordFeedback}
       intents={bisqueIntents as never}
@@ -84,6 +87,9 @@ export function App() {
             </button>
             <button type="button" className={route.page === "automations" ? "active" : ""} onClick={() => setRoute({ page: "automations" })}>
               Automations
+            </button>
+            <button type="button" className={route.page === "templates" ? "active" : ""} onClick={() => setRoute({ page: "templates" })}>
+              Templates <TemplatesBadge />
             </button>
             <div className="nav-sep">Added</div>
             <BisqueNav
@@ -118,7 +124,7 @@ export function App() {
               type="button"
               className="link"
               onClick={() => {
-                for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY]) localStorage.removeItem(k);
+                for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY, TEMPLATES_KEY]) localStorage.removeItem(k);
                 location.reload();
               }}
             >
@@ -133,6 +139,12 @@ export function App() {
           {route.page === "month" && <MonthView month={month} setMonth={setMonth} openProduct={setProductId} />}
           {route.page === "campaigns" && <Campaigns />}
           {route.page === "automations" && <Automations user={identity} />}
+          {route.page === "templates" && (
+            <section>
+              <h1>Templates</h1>
+              <BisqueTemplates context={{ month }} />
+            </section>
+          )}
           {route.page === "bisque" && <BisquePage slot="nav.primary" id={route.id} context={{ month }} />}
         </main>
         {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
@@ -458,4 +470,10 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
       )}
     </section>
   );
+}
+
+/** For admins: how many templates wait for their review. */
+function TemplatesBadge() {
+  const { pending, canReview } = useTemplates();
+  return canReview && pending.length > 0 ? <span className="badge">{pending.length}</span> : null;
 }

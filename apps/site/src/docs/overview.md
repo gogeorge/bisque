@@ -33,10 +33,12 @@ Specs use a fixed catalog: Sankey, bar, line, area, pie and donut, scatter, heat
 - **Captions.** A short plain-text note under the title, such as "Excludes returns".
 - **Calculated numbers.** Ratios, share of total, running totals, and change or % change from the row before, so "week on week" needs no new field. They are worked out over the rows shown, the same way in the browser and in the database.
 - **Targets.** A goal line on bar, line and area charts, and progress toward a goal under a number.
+- **Compared with last period.** A number or a row of numbers can show its change from the previous day, week, month, quarter or year: "▲ 12% vs previous month · 41,200". The host runs the same query again with the period filter moved back, so the comparison follows the month tab the user is on. When a fall is good news (costs, returns), the view says so and the colours flip.
 - **Entry forms.** A few fields and one submit that calls an action you declared, with that action's own checks and confirmation.
 - **Arranging and keeping.** Each user pins, reorders, narrows and folds the views in a slot for themselves, browses a view's revisions and restores one, and downloads a view as CSV or a chart as SVG. Spreadsheet formulas in the CSV are neutralised.
 - **Subscriptions.** "Send me this every Monday" turns a saved view into a digest automation, where you take automations. Owners pause, snooze and see the latest runs of their rules.
 - **Without the assistant.** Users rename their own views, and duplicate any view they can see into a private copy of their own. Both are saved as revisions, after the same validation as a proposal, with the user's own role. A copy of someone else's view leaves that person's conversation behind.
+- **Workspace templates.** A member offers one of their views to the workspace and sees exactly which words and filter values it carries. A workspace admin previews it on their own data and approves it, or declines it with a reason the author reads. Then anyone in the workspace adds a copy from the gallery, checked against their own role. An admin's own view is published at once. Sending a view again updates its template once approved.
 
 Everything here is data the host validates: chart types, rounding units and tones are fixed words, captions and titles are scanned for markup and links, and nothing becomes CSS, HTML or a URL.
 

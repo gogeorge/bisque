@@ -150,6 +150,28 @@ import { localStorageArtifactStore, memoryArtifactStore, supabaseArtifactStore }
 
 To use another database, implement `ArtifactStore`. Saving is compare-and-set: if another tab saved first, the save fails with `RevisionConflict`, and the user is told their version wasn't kept.
 
+## Workspace templates
+
+```tsx
+import { BisqueTemplates, supabaseTemplateStore } from "{{scope}}/react";
+
+<BisqueProvider templates={supabaseTemplateStore(supabase)} onTemplateEvent={notify} …>
+```
+
+Passing `templates` turns the feature on. Without it, there is no **Publish as template…** and no gallery.
+
+- **Publishing.** The owner of a view picks **Publish as template…** from its menu. The panel lists every title, label and filter value the template carries, since those can name your customers. A member's view waits for a workspace admin. An admin's view is published at once. What is published is a snapshot. Sending the view again replaces a request still waiting, and once approved it takes the place of the version in the gallery.
+- **Reviewing.** Workspace admins are the roles your contract marks `workspace: true`, or `owner` and `admin` by default. `<BisqueTemplates />` shows them what waits for review. They can preview each request on their own data, approve it, or reject it with a reason the author reads. Approval checks the template against the contract as it is now. `useTemplates()` returns the counts, for a badge in your own navigation.
+- **Adding.** Everyone in the workspace sees approved templates in `<BisqueTemplates />`, and in a **From templates** button in each slot they fit. Adding one saves a private view for the user, validated with their own role, without the author's conversation. A template that needs reads or actions the user's role lacks is shown but can't be added. This works without a conductor.
+- **Telling people.** `onTemplateEvent` receives each submission, decision and withdrawal, so you can email the admins or the author your own way.
+- **`supabaseTemplateStore(client)`** uses the `{{templatesTable}}` table from `{{cli}} init`'s migration. Its policies give the same rules as the UI:
+  - Everyone in a tenant reads published templates. Authors read their own requests. Admins read every request.
+  - A member can only send a request. Only an admin can approve, reject or publish directly.
+  - The author can withdraw their template, and an admin can unpublish one.
+  - Content never changes after it is sent, every change is stamped with who made it, and nothing is deleted.
+  - Replace the body of `{{templatesTable}}_admin()` if your roles aren't in the JWT's `app_metadata.role`.
+- **`localStorageTemplateStore()`** and **`memoryTemplateStore()`** are for demos and tests. To use another database, implement `TemplateStore`. Its `setStatus` is compare-and-set, so if two admins review the same request, the second gets `TemplateConflict`.
+
 ## Intents
 
 Keep writes in shared functions, called by both your own components and the intent:

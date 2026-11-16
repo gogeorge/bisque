@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider } from "@bisque/conductor";
 import { sankeyDraft } from "../../../examples/4caster-fixture/src";
 import { artifactsScoping, check, init, initPlan, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
-import { artifactsMigration, artifactsUpgradeMigration } from "../src/templates";
+import { artifactsMigration, artifactsUpgradeMigration, templatesMigration } from "../src/templates";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TMP = join(here, "../.tmp");
@@ -119,7 +119,7 @@ describe("init (S1)", () => {
       "supabase/migrations/.keep": "",
     });
     const plan = JSON.parse(init(root, { agent: true }).out[0]);
-    expect(plan.steps.map((s: { id: string }) => s.id)).toEqual(["install", "config", "token-route", "env", "artifacts-table", "csp", "next"]);
+    expect(plan.steps.map((s: { id: string }) => s.id)).toEqual(["install", "config", "token-route", "env", "artifacts-table", "templates-table", "csp", "next"]);
     const r = init(root);
     expect(r.out.join("\n")).toContain("Detected Next.js (App Router), Supabase");
     expect(existsSync(join(root, "src/bisque.config.ts"))).toBe(true);
@@ -317,5 +317,28 @@ describe("upgrading an unscoped artifacts table", () => {
     expect(sql).toContain("drop trigger if exists bisque_artifacts_guard");
     expect(sql).toContain("tenant = public.bisque_artifacts_tenant()");
     expect(sql).not.toContain("create table");
+  });
+});
+
+describe("templates migration", () => {
+  const sql = templatesMigration();
+
+  it("scopes every policy to the tenant and has no delete policy", () => {
+    for (const p of ["read", "insert", "update"])
+      expect(sql.slice(sql.indexOf(`create policy bisque_templates_${p}`)).split(";")[0]).toContain("tenant = public.bisque_artifacts_tenant()");
+    expect(sql).not.toMatch(/for delete/);
+  });
+
+  it("is written after the artifacts table, whose tenant function it uses, and only once", () => {
+    const root = join(TMP, `tpl-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(join(root, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "host", dependencies: { "@supabase/supabase-js": "2" } }));
+    const paths = initPlan(root)
+      .steps.filter((s) => s.path?.startsWith("supabase/"))
+      .map((s) => s.path!);
+    expect(paths.map((p) => p.replace(/^.*\d_/, ""))).toEqual(["bisque_artifacts.sql", "bisque_templates.sql"]);
+    expect([...paths].sort()).toEqual(paths);
+    writeFileSync(join(root, "supabase/migrations/1_bisque_templates.sql"), sql);
+    expect(initPlan(root).steps.some((s) => s.id === "templates-table")).toBe(false);
   });
 });
