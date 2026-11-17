@@ -48,6 +48,16 @@ export function ProposalCard({
         {d.lines.map((l, i) => (
           <p key={i}>{l}</p>
         ))}
+        {d.checks.length > 0 && (
+          <div className="bq-checks">
+            <b>{t(locale, "worthChecking")}</b>
+            <ul>
+              {d.checks.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {p.note && <p className="bq-muted">{p.note}</p>}
         {diff.length > 0 && (
           <ul className="bq-diff">

@@ -196,6 +196,7 @@ const STRINGS = {
     withdrawRequest: "Withdraw request",
     unpublish: "Unpublish",
     you: "you",
+    worthChecking: "Worth checking",
   },
   ro: {
     addView: "Adaugă o vizualizare",
@@ -393,6 +394,7 @@ const STRINGS = {
     withdrawRequest: "Retrage cererea",
     unpublish: "Retrage din galerie",
     you: "tine",
+    worthChecking: "De verificat",
   },
 } as const;
 

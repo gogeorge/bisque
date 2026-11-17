@@ -100,6 +100,9 @@ describe("describer (Fig. 8b, Invariant 4)", () => {
     expect(d).toMatchInlineSnapshot(`
       {
         "changes": [],
+        "checks": [
+          "Adds up sales value (RON), not pieces.",
+        ],
         "lines": [
           "Sum of sales value (RON) in October 2026, from each key account to each product.",
           "Each flow is labelled with its share of the key account's total.",
@@ -198,6 +201,8 @@ describe("args and migration", () => {
             fields: (({ value_ron, ...r }) => ({ ...r, value: z.number().meta({ renamedFrom: "value_ron" }) }))(contract.resources.sales.fields),
           },
         },
+        // A metric names fields too: the contract's author renames it there as well, or the contract is refused.
+        metrics: { ...contract.metrics, sales_value: { ...contract.metrics!.sales_value, field: "value" } as never },
       }),
     );
     const migrated = migrateDraft(sankeyDraft as unknown as Draft, contractDiff(m, next).renames)!;

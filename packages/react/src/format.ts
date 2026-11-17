@@ -8,6 +8,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export function inferFormat(col: Column | undefined): Fmt {
   if (!col) return "text";
+  // A metric's own format is the host's word on how to show it.
+  if (col.type === "number" && col.metric?.format && !col.metric.part) return col.metric.format;
   if (col.type === "number" && col.unit === "%") return "percent";
   if (col.type === "number") return col.unit && /ron|eur|usd|money|price/i.test(col.unit) ? "money" : "number";
   // A month or quarter bucket names a period, not a day: "Jul 2026".

@@ -1,5 +1,6 @@
 import type { Role } from "@bisque/core";
 import { canAct, canRead, type ContractManifest, type FieldDescriptor, type JsonSchema } from "./manifest";
+import { isRatio, metricDefinition } from "./metrics";
 
 /**
  * The text the model sees about the host (Fig. 3, §6.8). Generated from the
@@ -26,6 +27,22 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     if (r.cap) extras.push(`row cap ${r.cap}`);
     if (r.share.length) extras.push(`shared values: ${r.share.join(", ")} (listed below)`);
     if (extras.length) lines.push(`  ${extras.join("; ")}`);
+  }
+  const metrics = Object.keys(m.metrics ?? {})
+    .sort()
+    .filter((n) => {
+      const d = m.metrics![n];
+      const res = isRatio(d) ? (m.metrics![d.ratio[0]] as { resource?: string } | undefined)?.resource : d.resource;
+      return !opts.role || !res || canRead(m, opts.role, res);
+    });
+  if (metrics.length) {
+    lines.push("");
+    lines.push('metrics (the host\'s own definitions; measure them as { "metric": name, "as": col } instead of rebuilding them from fields):');
+    for (const n of metrics) {
+      const d = m.metrics![n];
+      const res = isRatio(d) ? (m.metrics![d.ratio[0]] as { resource?: string } | undefined)?.resource : d.resource;
+      lines.push(`metric ${n} = "${d.label}" on ${res ?? "?"}: ${metricDefinition(n, m.metrics!)}${d.format ? ` [${d.format}]` : ""}${d.describe ? ` — ${d.describe}` : ""}`);
+    }
   }
   if (Object.keys(m.glossary).length) {
     lines.push("");
@@ -110,15 +127,28 @@ function typeOf(p: Record<string, unknown>): string {
 
 export type SharedValues = Record<string, string[]>;
 
-/** `values(key_accounts.name): Metro, TABAC, …` — host-shared lookup values only (P1 exception a). */
+/**
+ * `values(key_accounts.name): ["Metro", "TABAC", …]` — host-shared lookup
+ * values only (P1 exception a). They come from records, which anyone who can
+ * type a customer name can write, so each one is a JSON string: a comma,
+ * quote or line break inside a name stays inside it, and cannot add a list
+ * entry or a line that reads like the reference. Control characters are
+ * removed and each name is cut at 120 characters.
+ */
 export function sharedValuesSection(values: SharedValues, maxPerField = 200): string {
   const keys = Object.keys(values).sort();
   if (!keys.length) return "";
+  const clean = (x: unknown) =>
+    String(x)
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point.
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+      .trim()
+      .slice(0, 120);
   return keys
     .map((k) => {
       const v = values[k];
-      const shown = v.slice(0, maxPerField).join(", ");
-      return `values(${k}): ${shown}${v.length > maxPerField ? `, … (${v.length - maxPerField} more)` : ""}`;
+      const shown = v.slice(0, maxPerField).map((x) => JSON.stringify(clean(x)));
+      return `values(${k}): [${shown.join(", ")}${v.length > maxPerField ? `, … (${v.length - maxPerField} more)` : ""}]`;
     })
     .join("\n");
 }

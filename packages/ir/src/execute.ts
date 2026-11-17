@@ -1,6 +1,7 @@
 import { BisqueError, MAX_ROWS, canonicalJson, own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
-import { bucketDate, measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
+import { expandMetrics } from "./metrics";
+import { bucketDate, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
 import { applyCompute } from "./compute";
 
@@ -124,7 +125,9 @@ function compareValues(a: unknown, b: unknown): number {
  */
 export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   const m = opts.manifest;
-  const { ir, resolution } = resolveMatches(input, src, m);
+  const expanded = expandMetrics(input, m);
+  if (expanded.problems.length) throw new BisqueError("query rejected", expanded.problems);
+  const { ir, resolution } = resolveMatches(expanded.ir, src, m);
   const scanRes = own(m.resources, ir.scan);
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
   const scanNumbers = numberFields(m, ir.scan);
@@ -146,11 +149,15 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
     const to = `${ir.scan}.${b.as}`;
     rows = rows.map((r) => ({ ...r, [to]: bucketDate(r[from], b.by) }));
   }
-  for (const c of ir.where ?? []) {
-    const f = qualify(ir.scan, c[0]);
-    const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
-    rows = rows.filter((r) => cmp(r[f], c[1], v));
-  }
+  const passes = (conds: IRCond[]) => {
+    const tests = conds.map((c) => {
+      const f = qualify(ir.scan, c[0]);
+      const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
+      return (r: Row) => cmp(r[f], c[1], v);
+    });
+    return (r: Row) => tests.every((t) => t(r));
+  };
+  if (ir.where?.length) rows = rows.filter(passes(ir.where));
   let out: Row[];
   if (ir.groupBy?.length || ir.measures?.length) {
     const groupBy = ir.groupBy ?? [];
@@ -162,13 +169,16 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
       else groups.set(k, [r]);
     }
     if (!groupBy.length && !groups.size) groups.set("[]", []);
+    const measures = (ir.measures ?? []).map((raw) => {
+      const x = measureOf(raw);
+      if (x.agg === "metric") throw new BisqueError(`metric ${x.field} was not expanded`);
+      return { agg: x.agg, field: x.field === "*" ? "*" : qualify(ir.scan, x.field), as: x.as, keep: x.where?.length ? passes(x.where) : null };
+    });
     out = [...groups.values()].map((g) => {
       const row: Row = {};
       for (const f of groupBy) row[f] = g[0]?.[qualify(ir.scan, f)] ?? null;
-      for (const raw of ir.measures ?? []) {
-        const { agg, field, as } = measureOf(raw);
-        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), g);
-      }
+      // A filtered measure ("returned pieces") counts only its own rows of the group; the group stays.
+      for (const x of measures) row[x.as] = aggregate(x.agg, x.field, x.keep ? g.filter(x.keep) : g);
       return row;
     });
   } else {

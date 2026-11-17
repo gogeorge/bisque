@@ -27,8 +27,16 @@ export const Join = z.object({ on: z.string(), to: z.string() }).strict();
 export const AGGREGATES = ["sum", "avg", "min", "max", "count", "countDistinct"] as const;
 export type Aggregate = (typeof AGGREGATES)[number];
 
-const measure = <K extends Aggregate>(k: K) => z.object({ [k]: z.string(), as: z.string() } as { [P in K]: z.ZodString } & { as: z.ZodString }).strict();
-export const Measure = z.union([measure("sum"), measure("avg"), measure("min"), measure("max"), measure("count"), measure("countDistinct")]);
+/**
+ * `where` on a measure counts only the rows that pass it ("returned pieces"
+ * next to "all pieces"), while the query's own `where` still applies to all.
+ */
+const MeasureWhere = z.array(Cond).min(1).max(5).optional();
+const measure = <K extends Aggregate>(k: K) =>
+  z.object({ [k]: z.string(), as: z.string(), where: MeasureWhere } as { [P in K]: z.ZodString } & { as: z.ZodString; where: typeof MeasureWhere }).strict();
+/** A metric the host defined in its contract, by name. The validator expands it into an ordinary measure (see expandMetrics). */
+export const MetricRef = z.object({ metric: z.string(), as: z.string() }).strict();
+export const Measure = z.union([measure("sum"), measure("avg"), measure("min"), measure("max"), measure("count"), measure("countDistinct"), MetricRef]);
 
 export const OrderKey = z.tuple([z.string(), z.enum(["asc", "desc"])]);
 
@@ -95,9 +103,15 @@ export function bucketDate(v: unknown, by: BucketUnit): string | null {
   return `${String(y).padStart(4, "0")}-${pad(m)}-${pad(day)}`;
 }
 
-export function measureOf(m: IRMeasure): { agg: Aggregate; field: string; as: string } {
+/**
+ * The parts of a measure. A metric reference comes back as `agg: "metric"`
+ * with the metric's name as `field`; executors only ever see expanded
+ * queries, where that cannot happen.
+ */
+export function measureOf(m: IRMeasure): { agg: Aggregate | "metric"; field: string; as: string; where?: IRCond[] } {
+  if ("metric" in m) return { agg: "metric", field: m.metric, as: m.as };
   const agg = AGGREGATES.find((a) => a in m)!;
-  return { agg, field: (m as Record<string, string>)[agg], as: m.as };
+  return { agg, field: (m as unknown as Record<string, string>)[agg], as: m.as, where: (m as { where?: IRCond[] }).where };
 }
 
 export type Row = Record<string, unknown>;

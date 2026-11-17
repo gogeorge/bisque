@@ -174,6 +174,8 @@ export const STYLES = `
 .bq-tpl-publish{display:flex;flex-direction:column;gap:6px;padding:8px;background:var(--bq-soft);border-radius:var(--bq-radius-d)}
 .bq-tpl-publish p,.bq-tpl-disclosure p{margin:0}
 .bq-tpl-publish label{display:flex;flex-direction:column;gap:2px}
+.bq-checks{font-size:12px;margin:6px 0;padding:6px 8px;border-left:3px solid #d9a400;background:color-mix(in srgb,#d9a400 8%,transparent)}
+.bq-checks ul{margin:2px 0 0;padding-left:16px}
 .bq-row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
 .bq-disclosure summary{cursor:pointer;font-size:12px;color:var(--bq-muted)}
 .bq-disclosure ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:2px;max-height:30vh;overflow:auto}

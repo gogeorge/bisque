@@ -119,6 +119,21 @@ export const contract = defineBisque({
       fields: { price: { format: "money" }, validFrom: { label: "valid from", format: "date" } },
     },
   },
+  // The numbers people ask for by name, defined once, so every view of "sales" agrees.
+  metrics: {
+    sales_value: {
+      label: "sales value",
+      resource: "sales",
+      agg: "sum",
+      field: "value_ron",
+      format: "money",
+      unit: "RON",
+      describe: "delivered orders at the price in force, RON excl. VAT",
+    },
+    pieces_sold: { label: "pieces sold", resource: "sales", agg: "sum", field: "qty_pieces", format: "number", unit: "pieces" },
+    avg_price: { label: "average price per piece", ratio: ["sales_value", "pieces_sold"], format: "money", unit: "RON" },
+    open_campaigns: { label: "open campaigns", resource: "campaigns", agg: "count", field: "*", where: [["status", "in", ["planned", "active"]]] },
+  },
   automations: {
     cadence: "day",
     timeZone: "Europe/Bucharest",

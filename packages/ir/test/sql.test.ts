@@ -55,6 +55,46 @@ const cases: [string, Record<string, unknown>, Record<string, unknown>?][] = [
     },
   ],
   [
+    "measures over only some rows, next to all of them",
+    {
+      scan: "sales",
+      join: [{ on: "key_account_id", to: "key_accounts" }],
+      groupBy: ["key_accounts.name"],
+      measures: [
+        { sum: "qty_pieces", as: "all_pieces" },
+        { sum: "qty_pieces", as: "big_lines", where: [["qty_pieces", ">=", 50]] },
+        { count: "*", as: "small_lines", where: [["qty_pieces", "<", 50]] },
+        { countDistinct: "product_id", as: "products_in", where: [["month", "in", ["2026-10-01", "2026-09-01"]]] },
+        {
+          avg: "value_ron",
+          as: "avg_big",
+          where: [
+            ["qty_pieces", ">=", 50],
+            ["value_ron", ">", 0],
+          ],
+        },
+        { max: "month", as: "last_big", where: [["qty_pieces", ">=", { param: "min" }]] },
+      ],
+      orderBy: [["key_accounts.name", "asc"]],
+      limit: 50,
+    },
+    { min: 50 },
+  ],
+  [
+    "metrics: a sum, a ratio and a filtered count",
+    {
+      scan: "sales",
+      groupBy: ["month"],
+      measures: [
+        { metric: "sales_value", as: "value" },
+        { metric: "avg_price", as: "price" },
+      ],
+      orderBy: [["month", "asc"]],
+      limit: 24,
+    },
+  ],
+  ["a filtered metric", { scan: "campaigns", measures: [{ metric: "open_campaigns", as: "open" }], limit: 1 }],
+  [
     "min and max of a date, without grouping",
     {
       scan: "stock_lots",

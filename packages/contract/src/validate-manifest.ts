@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { own, problem, type Problem } from "@bisque/core";
 import type { ContractManifest } from "./manifest";
+import { metricProblems } from "./metrics";
 
 /**
  * The shape of a manifest as the validators and the conductor read it. A
@@ -71,6 +72,7 @@ export const ManifestSchema = z.looseObject({
       timeZone: z.string().min(1),
     })
     .optional(),
+  metrics: record(z.looseObject({ label: z.string() })).optional(),
 });
 
 /**
@@ -98,6 +100,7 @@ export function validateManifest(input: unknown): Problem[] {
     if (Array.isArray(r.reads)) for (const x of r.reads) if (!own(m.resources, x)) P.push(problem(`roles.${role}.reads`, "unknown_resource", `${x} is not a resource`));
     if (Array.isArray(r.intents)) for (const x of r.intents) if (!own(m.intents, x)) P.push(problem(`roles.${role}.intents`, "unknown_intent", `${x} is not an intent`));
   }
+  P.push(...metricProblems(m.metrics, m.resources));
   for (const [i, d] of Object.entries(m.intents))
     if (d.automate && (d.policy === "confirm" || d.destructive || d.money))
       P.push(problem(`intents.${i}.automate`, "schema", "confirm, destructive and money intents cannot run unattended"));

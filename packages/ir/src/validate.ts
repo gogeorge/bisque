@@ -2,12 +2,16 @@ import type { z } from "zod";
 import { MAX_ROWS, own, problem, type Problem, type Role } from "@bisque/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisque/contract";
 import { computeOf } from "./compute";
-import { COMPARE_OPS, IRSchema, measureOf, type IR, type IRValue } from "./schema";
+import { expandMetrics } from "./metrics";
+import { COMPARE_OPS, IRSchema, measureOf, type IR, type IRCond, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {
   /** The resource and field the column comes from; absent for measures. */
   source?: { resource: string; field: string };
-  measure?: { agg: string; of: string };
+  /** `filtered`: the measure counts only the rows that pass its own filter. */
+  measure?: { agg: string; of: string; filtered?: boolean };
+  /** The contract metric this column measures, and for a ratio's parts which part. */
+  metric?: { name: string; label: string; format?: "number" | "money" | "percent"; part?: "numerator" | "denominator" };
 };
 
 export type IRValidation = {
@@ -65,9 +69,12 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     out.problems = zodProblems(parsed.error);
     return out;
   }
-  const ir = parsed.data;
+  // Metrics first: everything after checks the query as it will run.
+  const expanded = expandMetrics(parsed.data, m);
+  const ir = expanded.ir;
   out.ir = ir;
   const P = out.problems;
+  P.push(...expanded.problems);
   const scanRes = own(m.resources, ir.scan);
   if (!scanRes) {
     P.push(problem("scan", "unknown_resource", `unknown resource "${ir.scan}" (resources: ${Object.keys(m.resources).join(", ")})`));
@@ -115,8 +122,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     }
   };
 
-  (ir.where ?? []).forEach((c, i) => {
-    const path = `where.${i}`;
+  const checkCond = (c: IRCond, path: string, inMeasure = false) => {
     const f = resolveField(m, scope, c[0]);
     if (typeof f === "string") return P.push(problem(`${path}.0`, "unknown_field", f));
     const op = c[1];
@@ -126,6 +132,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if ((COMPARE_OPS as readonly string[]).includes(op) && Array.isArray(v)) P.push(problem(`${path}.2`, "type", `${op} compares with one value; use "in" for a list`));
     if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(f.desc.type))
       P.push(problem(`${path}.1`, "type", `${c[0]} is ${f.desc.type} and cannot be compared with ${op}`));
+    if (op === "match" && inMeasure) return void P.push(problem(`${path}.1`, "schema", 'a measure\'s filter compares with exact values; use "=" or "in"'));
     if (op === "match") {
       if (f.desc.type !== "string") P.push(problem(`${path}.1`, "type", "match works on text fields such as names"));
       const lits = Array.isArray(v) ? v : [v];
@@ -133,7 +140,8 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
       return;
     }
     checkValue(`${path}.2`, v, f.desc);
-  });
+  };
+  (ir.where ?? []).forEach((c, i) => checkCond(c, `where.${i}`));
 
   // No prototype: output names come from the query, and `columns["constructor"]` must not exist.
   const columns: Record<string, Column> = Object.create(null);
@@ -148,12 +156,16 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   (ir.groupBy ?? []).forEach((g, i) => addColumn(g, `groupBy.${i}`));
   (ir.select ?? []).forEach((s, i) => addColumn(s, `select.${i}`));
   (ir.measures ?? []).forEach((raw, i) => {
-    const { agg, field, as } = measureOf(raw);
+    const { agg, field, as, where } = measureOf(raw);
     const path = `measures.${i}`;
+    // Unknown metrics were reported by the expansion and left out.
+    if (agg === "metric") return;
+    (where ?? []).forEach((c, j) => checkCond(c, `${path}.where.${j}`, true));
+    const filtered = where?.length ? { filtered: true } : {};
     if (!/^[a-z_][a-z0-9_]*$/i.test(as)) P.push(problem(`${path}.as`, "schema", "measure names are simple identifiers like value"));
     if (columns[as]) P.push(problem(`${path}.as`, "schema", `"${as}" is already a column`));
     if (agg === "count" && field === "*") {
-      columns[as] = { type: "number", nullable: false, measure: { agg, of: "*" } };
+      columns[as] = { type: "number", nullable: false, measure: { agg, of: "*", ...filtered } };
       return;
     }
     const f = resolveField(m, scope, field);
@@ -166,7 +178,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
       nullable: agg === "min" || agg === "max" || agg === "avg",
       label: agg === "min" || agg === "max" ? f.desc.label : undefined,
       unit: agg === "sum" || agg === "avg" || agg === "min" || agg === "max" ? f.desc.unit : undefined,
-      measure: { agg, of: field },
+      measure: { agg, of: field, ...filtered },
     };
   });
   out.columns = columns;
@@ -197,6 +209,20 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
       measure: { agg: kind, of: inputs.join(",") },
     };
   });
+
+  // Metric columns carry the host's name for them, whatever the query called them.
+  for (const [col, x] of Object.entries(expanded.columns)) {
+    const def = own(m.metrics, x.metric);
+    const c = columns[col];
+    if (!def || !c) continue;
+    const ofLabel = x.part ? `${def.label} (${x.part === "numerator" ? "numerator" : "denominator"})` : def.label;
+    columns[col] = {
+      ...c,
+      label: ofLabel,
+      unit: def.format === "percent" || ("ratio" in def && def.percent) ? "%" : (def.unit ?? c.unit),
+      metric: { name: x.metric, label: def.label, ...(def.format ? { format: def.format } : {}), ...(x.part ? { part: x.part } : {}) },
+    };
+  }
 
   const cap = Math.min(scanRes.cap ?? MAX_ROWS, MAX_ROWS, opts.maxLimit ?? MAX_ROWS);
   if (ir.limit < 1 || ir.limit > cap) P.push(problem("limit", "limit", `limit must be between 1 and ${cap}`));

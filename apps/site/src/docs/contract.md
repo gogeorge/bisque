@@ -77,6 +77,27 @@ sales: derived({
 }),
 ```
 
+## Metrics
+
+Declare the numbers people ask for by name. Without metrics, every view rebuilds "sales" from fields, and two views of the same number can quietly disagree. With them, the model measures `{ "metric": "sales_value" }` and every view gets your definition.
+
+```ts
+metrics: {
+  sales_value: { label: "sales value", resource: "sales", agg: "sum", field: "value", format: "money" },
+  pieces_sold: { label: "pieces sold", resource: "sales", agg: "sum", field: "qty_pieces" },
+  avg_price: { label: "average price per piece", ratio: ["sales_value", "pieces_sold"], format: "money" },
+  open_orders: { label: "open orders", resource: "orders", agg: "count", field: "*", where: [["status", "in", ["new", "picking"]]] },
+},
+```
+
+- **An aggregate metric** is `sum`, `avg`, `min`, `max`, `count` or `countDistinct` of one field. `count` of `"*"` counts rows.
+- **`where`** narrows which rows count toward the metric, with plain values only, so the metric means the same on every page. The query's own filters (this month, this customer) still apply.
+- **A ratio** divides two aggregate metrics of the same resource. Each part also comes back as its own column (`<name>_numerator`, `<name>_denominator`).
+- **Where definitions are checked.** `defineBisque`, `bisque push` and the review sheet check every definition. The sheet lists each one for the signer.
+- **Cards say so.** A view's card says the number is "as the app defines it". When a view works a number out by hand on data you defined metrics for, its proposal card says so under **Worth checking**.
+
+Queries can also filter one measure on its own (`{ "sum": "qty", "as": "returned", "where": [["status", "=", "returned"]] }`), next to measures over all rows. Metrics use this underneath. It runs the same way in the browser and in SQL.
+
 ## Intents
 
 An intent is a write that a view may trigger. Each one calls a function that already exists in your app.

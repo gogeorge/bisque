@@ -3,7 +3,8 @@ import { canRead, sharedFieldKeys, type ContractManifest, type FieldType } from 
 import { applyCompute } from "./compute";
 import { addDaysIso, type QueryResult } from "./execute";
 import { resolveMatches } from "./match";
-import { type BucketUnit, measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
+import { expandMetrics } from "./metrics";
+import { type BucketUnit, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "./schema";
 import { ServerQueryRequestSchema } from "./server";
 import { type Column, validateIR, zodProblems } from "./validate";
 
@@ -106,8 +107,11 @@ class Builder {
  * SELECT. Use `serveSql`, which validates and resolves first, unless you
  * have done both yourself.
  */
-export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
+export function compileSql(input: IR, o: SqlCompileOptions): CompiledSql {
   const m = o.manifest;
+  const expanded = expandMetrics(input, m);
+  if (expanded.problems.length) throw new BisqueError("query rejected", expanded.problems);
+  const ir = expanded.ir;
   const dialect = o.dialect ?? "postgres";
   const scanRes = own(m.resources, ir.scan);
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
@@ -145,34 +149,8 @@ export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
   };
 
   const b = new Builder(dialect);
-  const grouped = !!(ir.groupBy?.length || ir.measures?.length);
-  const select: string[] = [];
-  if (grouped) {
-    for (const g of ir.groupBy ?? []) select.push(`${col(g)} as ${quote(g)}`);
-    for (const raw of ir.measures ?? []) {
-      const { agg, field, as } = measureOf(raw);
-      if (as === TOTAL) throw new BisqueError(`${TOTAL} is reserved`);
-      const c = field === "*" ? "*" : col(field);
-      const expr = agg === "sum" ? `coalesce(sum(${c}), 0)` : agg === "countDistinct" ? `count(distinct ${c})` : agg === "count" && field === "*" ? "count(*)" : `${agg}(${c})`;
-      select.push(`${expr} as ${quote(as)}`);
-    }
-  } else for (const s of ir.select ?? []) select.push(`${col(s)} as ${quote(s)}`);
-  select.push(`count(*) over () as ${quote(TOTAL)}`);
-
-  b.raw(`select ${select.join(", ")} from (`)
-    .fragment(o.from(ir.scan))
-    .raw(") as t0");
-  for (const { on, to, alias: a } of joins) {
-    const j = { on, to };
-    // Many-to-one along a declared reference, as in the in-memory executor: a row keeps its place without a partner.
-    b.raw(" left join (")
-      .fragment(o.from(j.to))
-      .raw(`) as ${a} on ${a}.${quote(own(m.resources, j.to)?.key ?? "id")} = ${col(j.on)}`);
-  }
-
-  const where = ir.where ?? [];
-  where.forEach((c, i) => {
-    b.raw(i ? " and " : " where ");
+  /** One condition, null-safe like the in-memory comparison; values are always bound. */
+  const cond = (c: IRCond) => {
     const f = col(c[0]);
     const op = c[1];
     if (op === "isNull" || op === "notNull") return void b.raw(`${f} is ${op === "isNull" ? "" : "not "}null`);
@@ -204,6 +182,62 @@ export function compileSql(ir: IR, o: SqlCompileOptions): CompiledSql {
     }
     if (v == null) return void b.raw("1 = 0");
     b.raw(`${f} ${op} `).bind(v);
+  };
+  const conds = (cs: IRCond[]) =>
+    cs.forEach((c, i) => {
+      if (i) b.raw(" and ");
+      b.raw("(");
+      cond(c);
+      b.raw(")");
+    });
+
+  const grouped = !!(ir.groupBy?.length || ir.measures?.length);
+  // Written through the builder in order, since a filtered measure binds values inside the select list.
+  const items: (() => void)[] = [];
+  if (grouped) {
+    for (const g of ir.groupBy ?? []) items.push(() => b.raw(`${col(g)} as ${quote(g)}`));
+    for (const raw of ir.measures ?? []) {
+      const { agg, field, as, where } = measureOf(raw);
+      if (agg === "metric") throw new BisqueError(`metric ${field} was not expanded`);
+      if (as === TOTAL) throw new BisqueError(`${TOTAL} is reserved`);
+      const star = field === "*";
+      const c = star ? "*" : col(field);
+      items.push(() => {
+        // A filtered measure aggregates "case when <filter> then <value> end": rows outside the filter add nothing.
+        const arg = () => {
+          if (!where?.length) return void b.raw(c);
+          b.raw("case when ");
+          conds(where);
+          b.raw(` then ${star ? "1" : c} end`);
+        };
+        if (agg === "count" && star && !where?.length) return void b.raw(`count(*) as ${quote(as)}`);
+        const open = agg === "sum" ? "coalesce(sum(" : agg === "countDistinct" ? "count(distinct " : `${agg}(`;
+        b.raw(open);
+        arg();
+        b.raw(agg === "sum" ? `), 0) as ${quote(as)}` : `) as ${quote(as)}`);
+      });
+    }
+  } else for (const s of ir.select ?? []) items.push(() => b.raw(`${col(s)} as ${quote(s)}`));
+  items.push(() => b.raw(`count(*) over () as ${quote(TOTAL)}`));
+
+  b.raw("select ");
+  items.forEach((write, i) => {
+    if (i) b.raw(", ");
+    write();
+  });
+  b.raw(" from (").fragment(o.from(ir.scan)).raw(") as t0");
+  for (const { on, to, alias: a } of joins) {
+    const j = { on, to };
+    // Many-to-one along a declared reference, as in the in-memory executor: a row keeps its place without a partner.
+    b.raw(" left join (")
+      .fragment(o.from(j.to))
+      .raw(`) as ${a} on ${a}.${quote(own(m.resources, j.to)?.key ?? "id")} = ${col(j.on)}`);
+  }
+
+  const where = ir.where ?? [];
+  where.forEach((c, i) => {
+    b.raw(i ? " and " : " where ");
+    cond(c);
   });
 
   if (ir.groupBy?.length) b.raw(` group by ${ir.groupBy.map(col).join(", ")}`);

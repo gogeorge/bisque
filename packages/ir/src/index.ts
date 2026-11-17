@@ -6,3 +6,4 @@ export * from "./server";
 export * from "./sql";
 export * from "./compute";
 export * from "./period";
+export * from "./metrics";

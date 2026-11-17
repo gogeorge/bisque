@@ -31,7 +31,9 @@ export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
   "bucket": [{ "field": "<date field>", "by": "day" | "week" | "month" | "quarter" | "year", "as": "<new column name>" }],   // optional, ≤3: e.g. "per month" from a date; use "as" in groupBy/select/where/orderBy
   "where": [["<field>", "=" | "!=" | "<" | "<=" | ">" | ">=", <one value>], ["<field>", "in" | "notIn", [<value>, ...]], ["<field>", "match", ["Name", ...]], ["<field>", "isNull" | "notNull"]],
   "groupBy": ["<field>", ...],
-  "measures": [{ "sum" | "avg" | "min" | "max" | "count" | "countDistinct": "<field>" | "*" (count only), "as": "<name>" }],
+  "measures": [{ "sum" | "avg" | "min" | "max" | "count" | "countDistinct": "<field>" | "*" (count only), "as": "<name>", "where": [<filter>, ...]? } | { "metric": "<metric name>", "as": "<name>" }],
+                                       // a listed metric is the host's own definition of a number: use it whenever the user asks for that number
+                                       // "where" on a measure counts only matching rows ("returned pieces" next to all pieces); use it rarely, exact values only
   "select": ["<field>", ...],          // instead of groupBy/measures, for plain row lists
   "orderBy": [["<output column>", "asc" | "desc"]],
   "compute": [{ "ratio": [num col, num col], "as": name, "percent": bool? } | { "share" | "running" | "change" | "pctChange": num col, "as": name }],   // optional, ≤6: worked out over the rows shown, in order; never order by them

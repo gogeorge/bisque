@@ -1,3 +1,4 @@
+import { own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import { fieldLabel, resourceLabel } from "@bisque/contract";
 import { computeOf, measureOf, type IR, type IRCond, type IRScalar } from "@bisque/ir";
@@ -19,6 +20,13 @@ export type Description = {
   reads: string[];
   changes: string[];
   placed: string;
+  /**
+   * Choices a reader can check without knowing how queries work: the number
+   * it adds up and the ones it does not, the date that picks the period, and
+   * whether it uses the app's own definitions. People miss wrong answers
+   * that look right; naming the alternative is what lets them notice.
+   */
+  checks: string[];
 };
 
 export type DescribeOptions = {
@@ -39,8 +47,8 @@ type Ctx = { m: ContractManifest; spec: Spec; opts: DescribeOptions; locale: str
 function columnLabel(c: Ctx, col: string): string {
   const ir = c.spec.data;
   for (const raw of ir.measures ?? []) {
-    const { agg, field, as } = measureOf(raw);
-    if (as === col) return measurePhrase(c, agg, field, true);
+    const x = measureOf(raw);
+    if (x.as === col) return measurePhrase(c, x, true);
   }
   const calc = col.includes(".") ? undefined : ir.compute?.find((x) => x.as === col);
   if (calc) {
@@ -57,7 +65,21 @@ function fieldOf(c: Ctx, name: string): { res: string; f: string } {
   return name.includes(".") ? { res: name.slice(0, name.indexOf(".")), f: name.slice(name.indexOf(".") + 1) } : { res: c.spec.data.scan, f: name };
 }
 
-function measurePhrase(c: Ctx, agg: string, field: string, short = false): string {
+type MeasureParts = ReturnType<typeof measureOf>;
+
+/** A measure in words: the host's name for a metric, otherwise the aggregate, with a measure's own filter after it. */
+function measurePhrase(c: Ctx, x: MeasureParts, short = false): string {
+  if (x.agg === "metric") {
+    const label = own(c.m.metrics, x.field)?.label ?? x.field.replace(/_/g, " ");
+    // Said to be the app's own definition, so the user knows it is the same number everywhere.
+    return short ? label : `${capitalize(label)} (as the app defines it)`;
+  }
+  const base = aggregatePhrase(c, x.agg, x.field, short);
+  const only = (x.where ?? []).map((w) => filterPhrase(c, w, new Set()).replace(/^(where|for|in) /, "")).filter(Boolean);
+  return only.length ? `${base}, counting only ${only.join(" and ")}` : base;
+}
+
+function aggregatePhrase(c: Ctx, agg: string, field: string, short = false): string {
   if (agg === "count" && field === "*") return short ? `number of ${resourceLabel(c.m, c.spec.data.scan)}` : `Number of ${resourceLabel(c.m, c.spec.data.scan)}`;
   const { res, f } = fieldOf(c, field);
   const label = fieldLabel(c.m, res, f);
@@ -192,10 +214,7 @@ function withoutKeys(c: Ctx, cols: string[]): string[] {
 
 function headline(c: Ctx, follows: Set<string>): string {
   const ir: IR = c.spec.data;
-  const measures = (ir.measures ?? []).map((raw) => {
-    const { agg, field } = measureOf(raw);
-    return measurePhrase(c, agg, field);
-  });
+  const measures = (ir.measures ?? []).map((raw) => measurePhrase(c, measureOf(raw)));
   const lead = measures.length
     ? [measures[0], ...measures.slice(1).map((x) => x.charAt(0).toLowerCase() + x.slice(1))].join(" and ")
     : `${resourceLabel(c.m, ir.scan).replace(/^./, (x) => x.toUpperCase())}`;
@@ -304,7 +323,51 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
     reads: d.manifest.reads.map((r) => resourceLabel(m, r)),
     changes: changes.length ? changes : invoked(spec).intents.length ? invoked(spec).intents.map((i) => intentLabel(m, i, locale)) : [],
     placed: placedText(m, d, locale),
+    checks: spec.component === "form" ? [] : checkLines(c),
   };
+}
+
+const sameMeasure = (a: { agg: string; field: string; where?: unknown }, b: { agg: string; field: string; where?: unknown }) =>
+  a.agg === b.agg && a.field === b.field && JSON.stringify(a.where ?? []) === JSON.stringify(b.where ?? []);
+
+function checkLines(c: Ctx): string[] {
+  const { m } = c;
+  const ir = c.spec.data;
+  const out: string[] = [];
+  const raw = (ir.measures ?? []).map(measureOf).filter((x) => x.agg !== "metric");
+  const used = new Set(raw.map((x) => x.field));
+  // 1. The number it adds up, and its siblings it does not ("pieces, not sales value").
+  for (const x of raw) {
+    if (x.field === "*" || x.agg === "count" || x.agg === "countDistinct") continue;
+    const { res, f } = fieldOf(c, x.field);
+    const fields = m.resources[res]?.fields ?? {};
+    if (fields[f]?.type !== "number") continue;
+    const others = Object.entries(fields)
+      .filter(([k, d]) => d.type === "number" && !d.ref && k !== f && !used.has(res === ir.scan ? k : `${res}.${k}`))
+      .map(([k]) => fieldLabel(m, res, k));
+    if (others.length && others.length <= 3)
+      out.push(`${x.agg === "sum" ? "Adds up" : x.agg === "avg" ? "Averages" : "Uses"} ${fieldLabel(m, res, f)}, not ${others.join(" or ")}.`);
+  }
+  // 2. The date that picks the period, when the data has another.
+  for (const w of ir.where ?? []) {
+    if (w.length !== 3) continue;
+    const { res, f } = fieldOf(c, w[0]);
+    const fields = m.resources[res]?.fields ?? {};
+    const datey = (k: string) => ["date", "datetime"].includes(fields[k]?.type ?? "") || k === "month" || k.endsWith("_month");
+    if (!datey(f)) continue;
+    const others = Object.keys(fields).filter((k) => k !== f && datey(k));
+    if (others.length && others.length <= 3) out.push(`Uses ${fieldLabel(m, res, f)} to pick the period, not ${others.map((k) => fieldLabel(m, res, k)).join(" or ")}.`);
+  }
+  // 3. A number worked out here, where the app defines its own numbers for the same data.
+  const defs = Object.entries(m.metrics ?? {}).filter(([, d]) => !("ratio" in d) && d.resource === ir.scan);
+  const own = raw.filter((x) => !defs.some(([, d]) => !("ratio" in d) && sameMeasure({ agg: d.agg, field: d.field, where: d.where }, x)));
+  if (own.length && defs.length) {
+    const names = Object.entries(m.metrics ?? {})
+      .filter(([, d]) => ("ratio" in d ? (m.metrics?.[d.ratio[0]] as { resource?: string } | undefined)?.resource : d.resource) === ir.scan)
+      .map(([, d]) => d.label);
+    out.push(`Worked out here, not from the app's defined numbers (${names.join(", ")}).`);
+  }
+  return out.slice(0, 4);
 }
 
 const COMPUTE_WORDS = { ratio: "", share: "share of", running: "running total of", change: "change in", pctChange: "% change in" } as const;
@@ -327,7 +390,7 @@ export function diffDrafts(a: Draft, b: Draft, m: ContractManifest, opts: Descri
   const ms = (c: Ctx) =>
     (c.spec.data.measures ?? []).map((raw) => {
       const x = measureOf(raw);
-      return measurePhrase(c, x.agg, x.field, true);
+      return measurePhrase(c, x, true);
     });
   const [ma, mb] = [ms(ca), ms(cb)];
   if (ma.join("|") !== mb.join("|")) out.push(`Measure: ${ma.join(", ") || "none"} → ${mb.join(", ") || "none"}`);

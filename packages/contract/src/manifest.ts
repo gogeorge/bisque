@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalJson, own, sha256Hex, type LocalizedText, type Role } from "@bisque/core";
+import type { MetricManifest } from "./metrics";
 import { findMeta, REF_META, themeTokenType, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
 
 /**
@@ -26,6 +27,8 @@ export type ContractManifest = {
   roles?: Record<Role, RoleInput>;
   /** Present only when the host declares automations, so older hashes hold. */
   automations?: AutomationsManifest;
+  /** The host's named numbers. Present only when declared, so older hashes hold. */
+  metrics?: Record<string, MetricManifest>;
 };
 
 export type AutomationsManifest = {
@@ -210,6 +213,7 @@ export function toManifest(c: Contract): ContractManifest {
           } satisfies AutomationsManifest,
         }
       : {}),
+    ...(c.metrics && Object.keys(c.metrics).length ? { metrics: c.metrics } : {}),
   });
 }
 

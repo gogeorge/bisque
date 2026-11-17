@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { describeField } from "./manifest";
+import { metricProblems, type MetricInput } from "./metrics";
 import { BisqueError, problem, type LocalizedText, type Problem, type Role } from "@bisque/core";
 
 export { z };
@@ -153,6 +155,11 @@ export type ContractInput = {
   roles?: Record<Role, RoleInput>;
   /** Scheduled rules users can create by asking. Absent: automations are off. */
   automations?: AutomationsInput;
+  /**
+   * The host's own definitions of its numbers ("net sales", "return rate"),
+   * used by name in every view, so two views of the same number agree.
+   */
+  metrics?: Record<string, MetricInput>;
 };
 
 /** The whole contract H as the host's bundle holds it: schemas included, no functions. */
@@ -245,6 +252,12 @@ function checkContract(c: Contract): Problem[] {
     const ok = type === "color" || type === "length" || (Array.isArray(type) && type.length > 0 && type.every((v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v)));
     if (!ok) out.push(problem(`theme.${name}`, "schema", 'a theme token is "color", "length" or a list of lower-case options'));
   }
+  out.push(
+    ...metricProblems(
+      c.metrics,
+      Object.fromEntries(Object.entries(c.resources).map(([n, r]) => [n, { fields: Object.fromEntries(Object.entries(r.fields).map(([f, z]) => [f, describeField(z)])) }])),
+    ),
+  );
   for (const [role, r] of Object.entries(c.roles ?? {})) {
     if (Array.isArray(r.reads)) for (const res of r.reads) if (!c.resources[res]) out.push(problem(`roles.${role}.reads`, "unknown_resource", `"${res}" is not a resource`));
     if (Array.isArray(r.intents)) for (const it of r.intents) if (!c.intents[it]) out.push(problem(`roles.${role}.intents`, "unknown_intent", `"${it}" is not an intent`));
