@@ -13,7 +13,7 @@ import {
 } from "@bisque/spec";
 import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
-import { systemBlocks, TOOLS } from "./prompt";
+import { REFERENCE_BUDGET, systemBlocks, TOOLS } from "./prompt";
 import { memoryProposals, type ProposalStore } from "./proposals";
 import { pushKeys, tokenKeys, type ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
@@ -33,6 +33,12 @@ export type ConductorOptions = {
   proposalTtlMs?: number;
   /** Where open proposals wait for diagnostics. Defaults to one process's memory; use a shared store on serverless hosts. See {@link ProposalStore}. */
   proposals?: ProposalStore;
+  /**
+   * Characters of contract reference sent whole (default 48,000, about 13k
+   * tokens). A larger contract is focused per request on the resources its
+   * words point at, with the rest named in one line.
+   */
+  referenceBudget?: number;
   /** Rate limits and token budgets. Defaults to `memoryLimiter()`; `false` turns them off. */
   limiter?: Limiter | false;
   now?: () => number;
@@ -76,6 +82,7 @@ export class Conductor {
       maxTokens: 16_000,
       proposalTtlMs: 30 * 60_000,
       now: Date.now,
+      referenceBudget: REFERENCE_BUDGET,
       ...opts,
       proposals: opts.proposals ?? memoryProposals(),
       limiter: opts.limiter ?? memoryLimiter(),
@@ -148,7 +155,14 @@ export class Conductor {
     const refused = await this.o.admit?.(claims, callType);
     if (refused) return { type: "error", message: refused };
 
-    const system = systemBlocks(m, req.sharedValues);
+    // The user's role decides what the model is told exists; a large contract is focused on what this request is about.
+    const reads = [...(req.current?.manifest.reads ?? []), ...(req.currentAutomation ? [req.currentAutomation.data.scan] : [])];
+    const system = systemBlocks(m, req.sharedValues, {
+      role: claims.role,
+      prompt: [req.prompt, ...req.history.filter((h) => h.role === "user").map((h) => h.text)].join("\n"),
+      reads,
+      budget: this.o.referenceBudget,
+    });
     const messages: ModelMessage[] = [];
     for (const h of req.history) messages.push({ role: h.role, content: [{ type: "text", text: h.text }] });
     if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: [{ type: "text", text: "(earlier conversation)" }] });

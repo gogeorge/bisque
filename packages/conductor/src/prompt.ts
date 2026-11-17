@@ -1,4 +1,4 @@
-import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisque/contract";
+import { buildReference, focusResources, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisque/contract";
 import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE } from "@bisque/spec";
 import type { ModelTool } from "./model";
 
@@ -101,10 +101,25 @@ export const TOOLS: ModelTool[] = [
   },
 ];
 
-export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues): { text: string; cache?: boolean }[] {
-  const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
+/** Characters of contract reference sent whole; past this, a request gets the resources its words point at. About 13k tokens. */
+export const REFERENCE_BUDGET = 48_000;
+
+export type ReferenceFocus = { role?: string; prompt?: string; reads?: string[]; budget?: number };
+
+/**
+ * The system prompt as cache blocks: the instructions every host shares,
+ * then this contract's reference for the user's role, then the tenant's
+ * shared values. A contract that fits the budget is sent whole and cached
+ * per role; a larger one is focused on each request, so its block is not.
+ */
+export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues, focus: ReferenceFocus = {}): { text: string; cache?: boolean }[] {
   const guides = m.automations ? `${SPEC_GUIDE}\n\n${AUTOMATION_GUIDE}` : SPEC_GUIDE;
-  const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${guides}\n\n${reference}`, cache: true }];
+  const detail = focusResources(m, { role: focus.role, prompt: focus.prompt ?? "", reads: focus.reads, budget: focus.budget ?? REFERENCE_BUDGET });
+  const reference = `# Host reference\n\n${buildReference(m, { role: focus.role, ...(detail ? { detail } : {}) })}\n\n${CATALOG_LINE}`;
+  const blocks: { text: string; cache?: boolean }[] = [
+    { text: `${INSTRUCTIONS}\n\n${guides}`, cache: true },
+    { text: reference, cache: !detail },
+  ];
   const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
   // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.
   if (shared)

@@ -1,3 +1,4 @@
+import { pickSharedValues } from "@bisque/contract";
 import { own } from "@bisque/core";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -210,7 +211,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
       const values = Object.fromEntries(
         Object.entries(target.context).filter(([k, v]) => own(manifest.context, k) && (v == null || ["string", "number", "boolean"].includes(typeof v))),
       ) as Record<string, string | number | boolean | null>;
-      const shared = await b.sharedValues();
+      // At most 200 names per field, the ones the user mentioned first: big tenants have thousands.
+      const shared = pickSharedValues(await b.sharedValues(), p);
       const req: ProposeRequest = {
         prompt: p,
         context: { page: b.page ?? (typeof location !== "undefined" ? location.pathname : undefined), slot: slotId, locale, values },
