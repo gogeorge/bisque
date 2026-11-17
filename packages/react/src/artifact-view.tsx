@@ -206,7 +206,10 @@ export function ArtifactView({
   }, [menu]);
 
   const items: [string, () => void][] = [];
-  if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
+  // Revising picks up the conversation that made the view: listing may have left it out.
+  const revise = async (prompt?: string) =>
+    b.openComposer({ slot: artifact.draft.placement.slot, context, artifact: (await b.store.get(artifact.id).catch(() => undefined)) ?? artifact, ...(prompt ? { prompt } : {}) });
+  if (b.conductor && mine) items.push([t(locale, "edit"), () => void revise()]);
   if (mine) items.push([t(locale, "rename"), () => setRenaming(d.title)]);
   // Anyone who can see a view may copy it for themselves; the copy is checked against their own role.
   if (!broken) items.push([t(locale, "duplicate"), () => void b.duplicate(artifact)]);
@@ -367,11 +370,7 @@ export function ArtifactView({
             ))}
           </ul>
           {b.conductor && mine && (
-            <button
-              type="button"
-              className="bq-btn"
-              onClick={() => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: "Fix this so it works with the app again." })}
-            >
+            <button type="button" className="bq-btn" onClick={() => void revise("Fix this so it works with the app again.")}>
               {t(locale, "edit")}
             </button>
           )}

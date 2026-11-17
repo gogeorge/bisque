@@ -413,12 +413,14 @@ export function BisqueProvider(p: BisqueProviderProps) {
       let saved: Artifact | null = null;
       await guarded(async () => {
         // The conversation that made someone else's view holds their words; a copy for another user starts without it.
-        saved = await apply(draft, { history: a.owner === me.user ? a.history : undefined });
+        // Listing may leave history out; the owner's own copy keeps it, read from the store.
+        const history = a.owner === me.user ? (a.history ?? (await p.store.get(a.id))?.history) : undefined;
+        saved = await apply(draft, { history });
         toast(`${t(me.locale, "duplicated")}: ${localize(title, me.locale, manifest.defaultLocale)}`);
       });
       return saved;
     },
-    [identity, checked, guarded, apply, toast, manifest.defaultLocale],
+    [identity, checked, guarded, apply, toast, manifest.defaultLocale, p.store],
   );
 
   const remove = useCallback((a: Artifact) => guarded(() => p.store.archive(a.id, identity().user)), [p.store, identity, guarded]);

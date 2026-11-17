@@ -8,7 +8,11 @@ import type { Artifact, ArtifactRevision } from "@bisque/spec";
  * implement the same interface later.
  */
 export interface ArtifactStore {
-  /** Live and broken artifacts the user can see: their private ones and the workspace's. */
+  /**
+   * Live and broken artifacts the user can see: their private ones and the
+   * workspace's. A store may leave out `history` here (the Supabase one does);
+   * `get` returns it, and saving a revision without it keeps the stored one.
+   */
   list(q: { tenant: string; user: string; slot?: string }): Promise<Artifact[]>;
   get(id: string): Promise<Artifact | undefined>;
   history(id: string): Promise<ArtifactRevision[]>;
@@ -165,10 +169,12 @@ const toArtifact = (r: Row): Artifact => ({
  * one transaction, so there is never more or less than one head.
  */
 export function supabaseArtifactStore(client: SupabaseLike, table: string = PRODUCT.artifactsTable): ArtifactStore {
-  const heads = () => client.from(table).select("*").eq("is_head", true);
+  // Listing leaves out each view's prompt history: a busy slot would otherwise send every conversation on every page view.
+  const LISTED = "id,rev,tenant,owner,owner_name,visibility,status,draft,contract_version,format,created_at,updated_at,updated_by,hidden_by,slot,is_head";
+  const heads = (columns = "*") => client.from(table).select(columns).eq("is_head", true);
   return {
     async list({ tenant, user, slot }) {
-      let q = heads()
+      let q = heads(LISTED)
         .eq("tenant", tenant)
         .in("status", ["live", "broken"])
         .or(`owner.eq.${pgrstQuote(user)},visibility.eq.workspace`);
@@ -188,6 +194,13 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
       return (data as Row[]).map((r) => ({ id: r.id, rev: r.rev, draft: r.draft, visibility: r.visibility, updatedAt: r.updated_at, updatedBy: r.updated_by }));
     },
     async saveRevision(a, expectedRev) {
+      // A listed artifact comes without its history; a new revision of it keeps the stored one.
+      let history = a.history;
+      if (history === undefined && expectedRev !== null) {
+        const { data, error } = await client.from(table).select("history").eq("id", a.id).eq("is_head", true).maybeSingle();
+        if (error) throw error;
+        history = (data as { history?: Artifact["history"] } | null)?.history ?? undefined;
+      }
       // rev and is_head are set by the database function.
       const row: Omit<Row, "rev" | "is_head"> = {
         id: a.id,
@@ -203,7 +216,7 @@ export function supabaseArtifactStore(client: SupabaseLike, table: string = PROD
         updated_at: a.updatedAt,
         updated_by: a.updatedBy,
         hidden_by: a.hiddenBy ?? [],
-        history: a.history ?? null,
+        history: history ?? null,
         slot: a.draft.placement.slot,
       };
       const { data, error } = await client.rpc(`${table}_save`, { p_row: row, p_expected_rev: expectedRev });

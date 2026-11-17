@@ -13,6 +13,17 @@ Limits are checked before any model call.
 
 The built-in limiter counts per process, so each instance of the conductor enforces these on its own. To limit across instances, implement the `Limiter` interface over a shared store.
 
+- **Model tokens** count uncached input, output and cache writes, the same way for Anthropic, OpenAI and Gemini. OpenAI and Gemini report cached tokens inside their prompt totals, so they're subtracted, and a cached contract doesn't use up a budget.
+- **Limits per tenant.** A large customer's plan can allow more than the defaults. Set `{{env}}TENANT_LIMITS` to JSON keyed by tenant id (or `app/tenant`), such as `{"bigco": {"tenantPerMinute": 1000, "tenantTokensPerDay": 50000000}}`. In code, pass `memoryLimiter` or `kvLimiter` a function from the token's claims to that tenant's limits. A misspelled key fails at startup.
+
+## Large contracts
+
+The model gets a reference to your contract with every request, scoped to the user's role, so it never hears of tables that role can't read. Up to 48,000 characters (about 13k tokens), the reference is sent whole and cached per role. A larger contract, such as hundreds of tables, is focused per request. Tables the user's words point at are described field by field: their names, labels, fields, and the metrics and glossary terms that name them. Tables those reference, or are referenced by, come too, and so does everything the view being revised reads. The rest are named in one line. Change the threshold with the `referenceBudget` option.
+
+## Many customer names
+
+Values you share (`values: "share"`) go with each request: at most 200 per field, the names the user's words mention first. Filters on names still match against every value in your app, so a customer outside those 200 is found all the same.
+
 ## Responses
 
 | Status | Meaning                                                               | What to do                                   |

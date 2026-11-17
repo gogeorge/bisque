@@ -84,15 +84,16 @@ npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
 
 Limits apply per session token's user and tenant, before any model call. Over a limit, the answer is a 429 with `Retry-After`. A failed model call is logged in the usage log (status and error class only) and answered with a 503. Request bodies over 1 MiB get a 413 (`maxBodyBytes`).
 
-| Variable                             | Default   |                                                |
-| ------------------------------------ | --------- | ---------------------------------------------- |
-| `BISQUE_LIMIT_USER_PER_MINUTE`       | 20        | requests per minute for one user               |
-| `BISQUE_LIMIT_TENANT_PER_MINUTE`     | 120       | requests per minute for one tenant             |
-| `BISQUE_LIMIT_TENANT_TOKENS_PER_DAY` | 5,000,000 | model tokens per UTC day for one tenant        |
-| `BISQUE_PROPOSALS_DIR`               | in memory | where open proposals wait, as owner-only files |
-| `BISQUE_PREVIOUS_SECRET_KEYS`        | none      | keys still accepted while rotating the secret  |
-| `BISQUE_PUSH_KEY`                    | none      | when set, the only key `bisque push` may use   |
-| `BISQUE_REDIS_REST_URL`, `_TOKEN`    | none      | a shared Redis for several instances           |
+| Variable                             | Default   |                                                          |
+| ------------------------------------ | --------- | -------------------------------------------------------- |
+| `BISQUE_LIMIT_USER_PER_MINUTE`       | 20        | requests per minute for one user                         |
+| `BISQUE_LIMIT_TENANT_PER_MINUTE`     | 120       | requests per minute for one tenant                       |
+| `BISQUE_LIMIT_TENANT_TOKENS_PER_DAY` | 5,000,000 | model tokens per UTC day for one tenant                  |
+| `BISQUE_PROPOSALS_DIR`               | in memory | where open proposals wait, as owner-only files           |
+| `BISQUE_TENANT_LIMITS`               | none      | JSON limits for named tenants (plans), over the defaults |
+| `BISQUE_PREVIOUS_SECRET_KEYS`        | none      | keys still accepted while rotating the secret            |
+| `BISQUE_PUSH_KEY`                    | none      | when set, the only key `bisque push` may use             |
+| `BISQUE_REDIS_REST_URL`, `_TOKEN`    | none      | a shared Redis for several instances                     |
 
 - **Several instances.** Set `BISQUE_REDIS_REST_URL` and `BISQUE_REDIS_REST_TOKEN` (or Upstash's `UPSTASH_REDIS_REST_*`, or Vercel's `KV_REST_API_*`) and both entry points keep contracts, open proposals and limit counts in that Redis, so every instance shares them. `BISQUE_KV_PREFIX` (default `bisque:`) namespaces the keys. Open proposals in Redis hold the user's prompts and shared values until they expire, as the proposal files do, so keep that database private. Shared limits use fixed one-minute windows, which can let up to twice a rate through across a window boundary. Without Redis, each instance counts on its own. `kvRegistry`, `kvProposals` and `kvLimiter` take any `KeyValue`, so another store needs only those four methods.
 - **Open proposals** only serve the diagnostics repair turn, so losing one costs that turn and nothing else. `BISQUE_PROPOSALS_DIR` keeps them across restarts, or across instances on a shared volume. Those files hold the user's prompts and shared values until the proposal expires. `ProposalStore` is the seam for anything else.

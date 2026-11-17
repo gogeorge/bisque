@@ -4,7 +4,7 @@ import { sankeyDraft } from "../../../examples/4caster-fixture/src";
 import { localStorageArtifactStore, memoryArtifactStore, RevisionConflict, supabaseArtifactStore } from "../src";
 
 /** Records what the store asks of Supabase. Queries find no rows; `rpc` answers with `rpcResult`. */
-function fakeSupabase(rpcResult: { data?: unknown; error?: { code: string } | null }) {
+function fakeSupabase(rpcResult: { data?: unknown; error?: { code: string } | null }, head: unknown = null) {
   const calls: { op: string; args: unknown[] }[] = [];
   const query = (): any =>
     new Proxy(
@@ -14,7 +14,7 @@ function fakeSupabase(rpcResult: { data?: unknown; error?: { code: string } | nu
           if (op === "then") return (ok: (v: unknown) => void) => ok({ data: [], error: null });
           return (...args: unknown[]) => {
             calls.push({ op, args });
-            return op === "maybeSingle" ? Promise.resolve({ data: null, error: null }) : query();
+            return op === "maybeSingle" ? Promise.resolve({ data: head, error: null }) : query();
           };
         },
       },
@@ -65,6 +65,23 @@ describe("supabaseArtifactStore", () => {
       await expect(supabaseArtifactStore(fakeSupabase({ error: { code } })).saveRevision(artifact, 2)).rejects.toBeInstanceOf(RevisionConflict);
     }
     await expect(supabaseArtifactStore(fakeSupabase({ error: { code: "42501" } })).saveRevision(artifact, 2)).rejects.not.toBeInstanceOf(RevisionConflict);
+  });
+
+  it("lists without each view's prompt history, and a save of a listed view keeps the stored one", async () => {
+    const listing = fakeSupabase({});
+    await supabaseArtifactStore(listing).list({ tenant: "stv-foods", user: "ana" });
+    const columns = String(listing.calls.find((c) => c.op === "select")!.args[0]);
+    expect(columns.split(",")).toContain("draft");
+    expect(columns.split(",")).not.toContain("history");
+
+    const history = [{ role: "user", text: "sales by key account" }];
+    const sb = fakeSupabase({ data: 3 }, { history });
+    await supabaseArtifactStore(sb).saveRevision({ ...artifact, history: undefined }, 2);
+    expect(sb.calls.find((c) => c.op === "rpc")!.args[1]).toMatchObject({ p_row: { history } });
+    // A history the caller does give is saved as given, with no extra read.
+    const given = fakeSupabase({ data: 3 });
+    await supabaseArtifactStore(given).saveRevision({ ...artifact, history: [] }, 2);
+    expect(given.calls.some((c) => c.op === "select")).toBe(false);
   });
 
   it("quotes the user id in the visibility filter", async () => {
