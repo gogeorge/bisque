@@ -1,0 +1,139 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{natbib}
+\setcitestyle{numbers,square}
+
+\lstset{basicstyle=\ttfamily\footnotesize, columns=fullflexible, breaklines=true, frame=tb, framerule=0.3pt, aboveskip=6pt, belowskip=4pt}
+\newcommand{\sys}{Bisque}
+\setlength{\parskip}{0pt}
+
+\title{\sys: Contract-Bounded End-User Customization\\of Embedded Web Applications with Language Models}
+\author{[Author name]\\\small Working paper, November 2026. \sys{} is a working name.}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+People who use business software routinely want a view or a small tool the vendor never built. Language models make it plausible for them to ask for it in their own words, but three risks stand in the way: the model would need the customer's data, its answers can be wrong in ways that look right, and anything it builds could act on the system. We present \sys{}, an architecture in which the host application declares a signed \emph{contract} of what users may read, compute and do, and a model can only \emph{propose} a declarative spec inside it. The host validates every proposal with the user's role, describes it with code rather than the model, runs its query on data the browser already holds, and saves it only when the user applies it. The model never receives a record. Since its first build, \sys{} has gained governed metrics, filtered measures and period comparison; deterministic ``worth checking'' notes on each proposal; reviewed workspace templates; export to Google's A2UI format; and measures for large hosts. We report what is measured today (custody, executor parity, access rules, prompt size) and what is not yet (model accuracy with real users).
+\end{abstract}
+
+\section{Introduction}
+Business applications decide which charts, tables and tools their users get. The long tail of requests (``pieces per key account this month, only Metro and TABAC'') rarely justifies a release, so users export to spreadsheets. End-user tailoring has been studied for decades \citep{maclean1990,mackay1991}; language models lower the cost of expressing a change \citep{litt2023,inkandswitch2025,convcustom2026}, and in-app natural-language analytics is becoming an expected feature of SaaS products.
+
+Putting a model inside someone else's product raises three problems. \textbf{Custody:} a customer's records should not travel to a model provider because a user asked for a chart. \textbf{Correctness:} text-to-query systems produce plausible but wrong results, and people miss them \citep{gu2024verify,virk2025}. \textbf{Authority:} whatever the model builds must not act beyond what the host allows, including when it is manipulated by content it reads \citep{greshake2023,owasp2025}.
+
+\sys{} answers all three with one division of labour: the host decides what is possible and what renders; the model proposes. This paper describes the design (\S\ref{sec:design}), what changed since the first build, how it is evaluated (\S\ref{sec:eval}), and its limits.
+
+\section{Related work}
+\textbf{Generative UI.} Recent frameworks constrain a model to a catalog of components the client renders natively: A2UI streams declarative component descriptions and a data model \citep{a2ui}; json-render validates model output against a developer-defined catalog \citep{jsonrender}; MCP Apps deliver interfaces from MCP servers \citep{mcp}. \sys{} shares the catalog idea but adds what those leave to the agent: a query language over the host's data, a signed contract, validation with the user's role, and persistence.
+
+\textbf{Natural-language interfaces to data.} Benchmarks such as Spider and BIRD measure execution accuracy \citep{yu2018spider,li2023bird}; enterprise-scale schemas lower it, and grounding queries in a semantic layer of defined metrics raises it \citep{dbt2026}. Models also answer ambiguous questions with a confident guess rather than a question \citep{wang2023know}.
+
+\textbf{Verifying AI analyses.} Analysts verify AI-generated analyses through explanations, code and data in varied ways \citep{gu2024verify}; business users often miss serious flaws that need no technical knowledge to see, even when warned \citep{virk2025}.
+
+\textbf{Prompt injection.} Text an application feeds a model can carry instructions \citep{greshake2023}; OWASP lists prompt injection first among LLM application risks \citep{owasp2025}. Limiting what a model's output can do bounds the damage.
+
+\section{Design}\label{sec:design}
+
+\subsection{The contract}
+A host declares, in TypeScript, the \emph{resources} users may read (fields typed with Zod schemas, references between resources, optional \emph{derived} resources bound to the host's own calculations), \emph{intents} (its own write functions with argument schemas and a policy: silent, toast-with-undo or confirm), \emph{slots} where views may appear, page \emph{context} (such as the month in view), \emph{roles}, a glossary, theme tokens, and \emph{metrics} (\S\ref{sec:metrics}). The CLI drafts a contract from database migrations and produces a review sheet listing everything exposed, every value shared with the model, every intent and every metric definition. A named person signs it; the signature is bound to the contract's hash.
+
+\subsection{Propose-only conductor}
+A separate service, the conductor, holds the model call. Its tools only propose: a spec, a theme, an automation, a clarifying question, or an explanation of a limit. It cannot write or save. It receives the user's words, declared page context, the contract reference and, only for fields the host marks shareable, lookup values such as customer names. It validates each proposal with the same validator the host runs and allows one repair turn.
+
+\subsection{Specs and the query language}
+A spec names one catalog component (bar, line, area, pie, scatter, heatmap, Sankey, table, KPI, stats, editable grid, action table, entry form), a query, an encoding, parameters bound to page context or user controls, and a placement. The query language is deliberately weaker than SQL: joins follow declared references only, filters are conjunctions, and every query has a limit. It supports grouping by date buckets, calculated columns (ratio, share, running total, change), and, new in this version, \emph{filtered measures} that count only rows passing their own condition. Queries run in an in-memory executor in the browser, or compile to one parameterised \texttt{SELECT} for PostgreSQL or SQLite.
+
+\begin{lstlisting}
+{ "component": "kpi",
+  "data": { "scan": "sales",
+    "where": [["month","=",{"param":"month"}]],
+    "measures": [{"metric":"sales_value","as":"v"}],
+    "limit": 1 },
+  "params": {"month":{"bind":"host.context.month"}},
+  "encode": { "value": "v",
+    "compare": {"field":"month","by":"month"} } }
+\end{lstlisting}
+
+\subsection{Governed metrics}\label{sec:metrics}
+Without shared definitions every view rebuilds ``sales'' from fields, and two views can disagree. A contract may now declare metrics: an aggregate of one field, optionally over rows passing a fixed filter of literal values, or the ratio of two such metrics. Queries refer to them by name; one expansion step turns them into ordinary measures before the validator, the in-memory executor and the SQL compiler see the query, so a metric means the same everywhere. The model's reference lists the definitions and its instructions say to use them; cards state that a number is ``as the app defines it''.
+
+\subsection{Comparison with the previous period}
+A headline number may carry \texttt{compare: \{field, by\}}. The host derives the previous period by resolving the query's own filter on that date field (literal, page-bound parameter, or a date relative to today) and moving it back one day, week, month, quarter or year, keeping month ends at month ends. The earlier period is a second ordinary query; if a value cannot be moved, no comparison is shown rather than a wrong one.
+
+\subsection{Host authority and description}
+Every proposal and every saved view is validated in the host with the user's role: declared reads only, intents the role may use, slots that provide the bound context, no HTML, CSS or URLs in any string. Its description is generated by code from the spec, never by the model, and new in this version it carries \emph{worth-checking} notes a non-specialist can verify: the number a view adds up and the sibling it does not (``adds up pieces, not sales value''), the date that picks the period when another exists, and a number worked out by hand where the host defines a metric. The view previews on the user's own data; nothing is saved until Apply, and every change is a new revision, so undo and restore write forward.
+
+\subsection{Acting}
+Writes happen only through declared intents. Arguments are computed from the row acted on, checked against the intent's schema, limited per batch and rate, and confirmed in a dialog the host renders with the exact arguments.
+
+\subsection{Custody}
+Records never reach the conductor. The exceptions are fields the host marks shareable (listed on the review sheet), what users type, and bucketed row counts for diagnostics. Shared values now travel as quoted JSON strings, cleaned of control characters and capped, under an instruction that they are data; a customer named to look like a prompt line can no longer add one. Even a manipulated model can only propose a view that the host checks and the user must apply.
+
+\subsection{Sharing and governance}
+Users can share a view with their workspace. New in this version, a member can offer a view as a \emph{workspace template}: the panel lists every title, label and filter value it would carry; a workspace admin previews it on their own data and approves or rejects it with a reason; anyone may then add a private copy, validated with their own role. The generated PostgreSQL row-level-security policies and a guard trigger allow only these transitions and never a change of content.
+
+\subsection{Interoperability: A2UI}
+A saved view can be exported as an A2UI surface \citep{a2ui}. The host validates it with the user's role and runs its query first, so the surface carries results, never the query. A button press returns only a name and a row key; the host rebuilds arguments from its own rows and runs its intent checks. The export was written from secondary descriptions of the A2UI format; every assumption about the wire format is isolated in one overridable object.
+
+\subsection{Large hosts}
+Large customers stress the design in ways a demo does not. The reference sent to the model is now scoped to the user's role and, above a size budget, focused per request on the resources the user's words, metrics and glossary point at, with their reference neighbours, while the rest are listed by name. Shared values are capped per field and ranked by the user's words. Token budgets count the same quantity for every provider, limits can differ per tenant, and artifact listings omit stored conversations.
+
+\begin{table}[t]
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+Invariant & Where it is enforced \\
+\midrule
+No record reaches the model & Canary scan of all conductor traffic in CI \\
+Model only proposes & Conductor has no write or save tool \\
+Host has the final say & Same validator in host and conductor; host runs it on every render \\
+Code writes descriptions & Describer and checks derived from the spec \\
+Writes only via intents & Schema, role, batch and confirm checks \\
+No markup in specs & String scan of every proposal \\
+History is never rewritten & Revisions; undo writes forward \\
+\bottomrule
+\end{tabularx}
+\caption{Invariants and their enforcement.}
+\label{tab:inv}
+\end{table}
+
+\section{Implementation}
+\sys{} is a TypeScript monorepo: contract and manifest, query language and executors, specs and validator, conductor (an HTTP service with Anthropic, OpenAI and Gemini adapters and a fallback chain), React components, a CLI, and an evaluation harness. Artifacts and templates live in the host's database (PostgreSQL via Supabase in the reference integration), never in the vendor's. A demo reproduces a forecasting application, with an inspector that shows every request as exact JSON.
+
+\section{Evaluation}\label{sec:eval}
+We separate what the repository measures today from what it does not.
+
+\textbf{Custody.} Every record in the demo store is seeded with a unique canary; the full request corpus is run and every byte sent to the conductor and the model is scanned. The CI test requires zero record canaries and checks that the scan is not vacuous: shared values do appear in traffic. It runs against a scripted stand-in, a rule set rather than a model; a nightly job runs the same corpus against a real model when a key is configured.
+
+\textbf{Correctness harness.} The corpus (18 cases: 11 views, 3 automations, 2 requests the contract cannot satisfy and 2 too vague to build) now attaches reference queries to four cases chosen around common slips: pieces versus value, sales per the metric, average price as a ratio rather than an average of line prices, and ``open'' campaigns per the metric's filter. A proposal is correct when each checked reference column appears with identical values in its result, ignoring names, order and extra columns, in the spirit of execution accuracy \citep{li2023bird}. The scripted stand-in answers all four correctly by construction; this validates the harness, not a model. A test confirms that a plausible wrong proposal (average of line prices) validates yet is scored wrong. \emph{Model accuracy has not yet been measured.}
+
+\textbf{Executor parity.} Twenty-one query shapes, including filtered measures and metrics, return identical rows, totals and match resolutions in the in-memory executor and in SQLite, on the demo data plus an intruding tenant whose rows must not appear.
+
+\textbf{Access rules.} The templates migration was run in PostgreSQL 16 with a stand-in for the database's authentication functions. Five scenario groups pass: who may insert, who sees what across tenants, who may decide and only once, who may withdraw, and that nothing is deleted.
+
+\textbf{Scale.} A synthetic contract of 150 tables with 25 fields yields a full reference of 122{,}873 characters (about 34k tokens). With the default daily budget of five million tokens per tenant, that alone allows about 125 requests per tenant per day; the focused reference stays near its 48{,}000-character budget. Before capping, a tenant with more than 500 values in a shared field was refused on every request.
+
+\textbf{Test suite.} At the time of writing the repository runs 492 automated tests, end-to-end browser tests of the demo, and a tarball installation check.
+
+\section{Limitations}
+There is no user study yet: we do not know how often people ask for what the contract allows, whether worth-checking notes change what they notice, or how much a real model's accuracy improves with metrics. The corpus is small and English-only, as are generated descriptions. Queries run where the host's data is: in-browser execution suits modest volumes, and large tenants should use SQL execution. Contracts take effort to write and sign, which is the price of the guarantees. The A2UI export is unverified against the specification text, and a surface sent to a renderer exposes its rows to whoever reads that conversation. Our evidence on market demand is largely from vendor sources.
+
+\section{Future work}
+Run the correctness corpus against real models at a scale of hundreds of cases, including paraphrases and ambiguous requests; study users choosing between proposals with and without worth-checking notes; verify the A2UI mapping against the specification and offer \sys{} through MCP; route model providers per tenant for data residency; and make server-side execution the default for large tenants.
+
+\section{Conclusion}
+\sys{} lets users ask for the views and tools they need while the host keeps custody, correctness checks and authority. The model's role is narrow by design: it proposes, and the host decides. The additions reported here move the work from ``valid'' toward ``right'': defined metrics, checks a non-specialist can read, and a harness that scores numbers rather than formats. What remains is evidence from real models and real users.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+\end{document}
