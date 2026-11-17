@@ -7,7 +7,7 @@ The design goal is that a model never needs your data to be useful. This page sa
 - **The contract:** names, schemas, descriptions and glossary terms. Never rows.
 - **What the user types.** If someone types a customer's name into the composer, it reaches the model, because they chose to send it. Tell your users this if it matters for your data.
 - **Page context** you declared, such as the month in view.
-- **Shared values:** only fields marked `values: "share"`, and they're listed on the review sheet.
+- **Shared values:** only fields marked `values: "share"`, and they're listed on the review sheet. Anyone who can name a customer can write these, so each value reaches the model as a quoted JSON string, with control characters removed, under a note that it's data and never an instruction. A name can't add a line to the prompt. Even if the model were misled, it can still only propose a view, which your app checks and the user must apply.
 - **Diagnostics:** rough shape information after a preview renders, as count buckets like `13-50`. Never values.
 
 The conductor sends these to its model provider to produce a proposal.
