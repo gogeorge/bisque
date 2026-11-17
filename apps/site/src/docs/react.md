@@ -172,6 +172,27 @@ Passing `templates` turns the feature on. Without it, there is no **Publish as t
   - Replace the body of `{{templatesTable}}_admin()` if your roles aren't in the JWT's `app_metadata.role`.
 - **`localStorageTemplateStore()`** and **`memoryTemplateStore()`** are for demos and tests. To use another database, implement `TemplateStore`. Its `setStatus` is compare-and-set, so if two admins review the same request, the second gets `TemplateConflict`.
 
+## Showing views in A2UI renderers
+
+[A2UI](https://a2ui.org) is Google's open format for agent interfaces: JSON that names components from a catalog, drawn by the client with its own widgets. `exportA2UI` turns a saved view into an A2UI surface, so an A2UI client, such as an agent's chat or a mobile app, can show it.
+
+```ts
+import { a2uiActionToCalls, exportA2UI } from "{{scope}}/spec";
+
+const surface = await exportA2UI(artifact.draft, { manifest, role, executor, params, today, locale, artifactId: artifact.id });
+if (surface.ok) send(surface.messages); // createSurface + updateComponents
+
+// Later, when the renderer reports a press:
+const r = a2uiActionToCalls(press, { draft: artifact.draft, artifactId: artifact.id, rows: surface.rows, params, today });
+if (r.ok) await runIntent({ artifactId: artifact.id, acts: r.acts, intent: r.intent, calls: r.calls });
+```
+
+- **The query runs in your app.** The view is validated with the user's role first, and the surface carries results, never the query.
+- **The rows go to the renderer.** Send a surface only to a renderer you trust as you trust your own pages. If a model can read that conversation, it can read those rows.
+- **Presses carry a name and a row key, nothing else trusted.** `a2uiActionToCalls` checks the view and the row against your own rows. It builds the arguments from them and from the view's args, and keeps typed values in their declared bounds. Your intent runner still checks the schema, the role and confirm.
+- **What maps to what.** A number becomes text with its comparison and target. A table becomes a list of rows. Forms become text, date and choice fields with a submit button. Action tables get a button per row. Charts aren't in the basic catalog, so they become a table of their data, or go to your own catalog with `charts: { component, catalogId }`.
+- **Unverified format.** This was written from secondary descriptions of A2UI v1.0, not the specification text. Every guess about the message envelope, the binding syntax, action shape, property names and catalog id is in `A2UI_WIRE`. Override any part with the `wire` option if your renderer expects something else.
+
 ## Intents
 
 Keep writes in shared functions, called by both your own components and the intent:
