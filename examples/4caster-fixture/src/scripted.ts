@@ -46,6 +46,28 @@ function salesBy(dim: "key_accounts" | "products", measure: "value_ron" | "qty_p
   };
 }
 
+/** One of the contract's metrics as a number, following the month tab when it is a sales number. */
+function metricKpi(metric: "avg_price" | "open_campaigns", slot: string) {
+  const sales = metric === "avg_price";
+  return {
+    kind: "spec",
+    body: {
+      component: "kpi",
+      title: sales ? { en: "Average price per piece", ro: "Preț mediu pe bucată" } : { en: "Open campaigns", ro: "Campanii deschise" },
+      data: {
+        scan: sales ? "sales" : "campaigns",
+        ...(sales ? { where: [["month", "=", { param: "month" }]] } : {}),
+        measures: [{ metric, as: "value" }],
+        limit: 1,
+      },
+      encode: { value: "value" },
+      ...(sales ? { params: { month: { bind: "host.context.month" } } } : {}),
+    },
+    manifest: { reads: [sales ? "sales" : "campaigns"], acts: [] },
+    placement: { slot },
+  };
+}
+
 /** Pieces delivered per day, week or month over the last 120 days: a date bucket on a line. */
 const piecesOverTime = (by: "day" | "week" | "month", slot: string) => ({
   kind: "spec",
@@ -244,6 +266,9 @@ export function demoBrain(messages: Msg[]): BrainTurn {
     const by = /per day|daily/.test(prompt) ? "day" : /per month/.test(prompt) ? "month" : "week";
     return { tool: "propose_spec", input: { draft: piecesOverTime(by, slot) } };
   }
+  // Numbers the contract defines as metrics are measured by name, never rebuilt from fields.
+  if (/average price|price per piece/.test(prompt)) return { tool: "propose_spec", input: { draft: metricKpi("avg_price", slot) } };
+  if (/open campaigns|campaigns (are )?open/.test(prompt)) return { tool: "propose_spec", input: { draft: metricKpi("open_campaigns", slot) } };
   if (/summary|headline|at a glance|numbers for/.test(prompt)) return { tool: "propose_spec", input: { draft: monthStats(slot) } };
   if (/key account|customer|client/.test(prompt))
     return { tool: "propose_spec", input: { draft: salesBy("key_accounts", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };

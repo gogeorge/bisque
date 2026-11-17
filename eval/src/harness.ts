@@ -1,3 +1,4 @@
+import { answerMatches } from "./answers";
 import { signToken, type Identity } from "@bisque/core";
 import { contractHash, sharedFieldKeys, toManifest, type SharedValues } from "@bisque/contract";
 import { memoryExecutor } from "@bisque/ir";
@@ -16,6 +17,9 @@ export type CaseResult = {
   expected: boolean;
   component?: string;
   hostValid?: boolean;
+  /** For cases with a reference answer: whether the proposal's numbers match it, and if not, why. */
+  correct?: boolean;
+  wrong?: string;
   repaired?: boolean;
   diagnostics?: { rows: string; renderErrors: string[] };
   latencyMs: number;
@@ -111,6 +115,15 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       }
       res.component = draft.body.component;
       if (c.component && res.component !== c.component) res.expected = false;
+      if (c.answer) {
+        // The same data, the same page: the reference and the proposal each run as the composer would run them.
+        const params = { month: "2026-10-01" };
+        const ref = await executor.run(c.answer.ir, { manifest, params, today });
+        const mine = v.ok && v.draft ? await executor.run(v.draft.body.data, { manifest, params, today }) : null;
+        const m = mine ? answerMatches(ref.rows, mine.rows, c.answer.check) : { ok: false, why: "the proposal is not valid" };
+        res.correct = m.ok;
+        if (!m.ok) res.wrong = m.why;
+      }
       current = v.ok ? v.draft : current;
       history.push({ role: "assistant", text: `Proposed ${res.component}` });
     } else if (r.type === "automation") {

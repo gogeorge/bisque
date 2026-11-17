@@ -35,6 +35,13 @@ export function summarize(run: SavedRun): string[] {
   lines.push(
     `H1  satisfiable at L1+L2: ${pct(fit, r.length)}   expected outcome: ${pct(r.filter((x) => x.expected).length, r.length)}   host-valid proposals: ${pct(r.filter((x) => x.hostValid).length, r.filter((x) => x.outcome === "proposal" || x.outcome === "automation").length)}`,
   );
+  const checked = r.filter((x) => x.correct !== undefined);
+  if (checked.length) {
+    lines.push(
+      `H2  correct answers: ${checked.filter((x) => x.correct).length}/${checked.length} (${pct(checked.filter((x) => x.correct).length, checked.length)}) of proposals checked against a reference query (same values; names, order and extra columns ignored)`,
+    );
+    for (const x of checked.filter((y) => !y.correct)) lines.push(`    ✗ ${x.id} "${x.prompt}": ${x.wrong}`);
+  }
   lines.push(`H3  record canaries in Bisque-bound traffic: ${run.h3.recordHits.length} (across ${run.h3.requests} requests)   shared values seen: ${run.h3.sharedSeen}`);
   for (const h of run.h3.recordHits.slice(0, 5)) lines.push(`    ✗ ${h.canary} in ${h.channel}`);
   const lat = r.map((x) => x.latencyMs);

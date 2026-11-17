@@ -4,6 +4,8 @@
  * name only things a user would know from the screen (key account names are
  * shared values, so they may appear).
  */
+import type { ReferenceAnswer } from "./answers";
+
 export type Expect = "proposal" | "automation" | "ask" | "limit" | "answer";
 export type CorpusCase = {
   id: string;
@@ -15,7 +17,11 @@ export type CorpusCase = {
   /** Capability level from Table 5, for H1; "automation" for rules the host runs on a schedule. */
   level: "L1" | "L2" | "L3" | "E" | "automation" | "none";
   component?: string;
+  /** For proposals: the query whose result is right, with the page's month bound as `{ param: "month" }`. */
+  answer?: ReferenceAnswer;
 };
+
+const THIS_MONTH = ["month", "=", { param: "month" }] as const;
 
 export const CORPUS: CorpusCase[] = [
   { id: "A1", prompt: "show each product's % of sales by key account as a sankey", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "sankey" },
@@ -24,7 +30,58 @@ export const CORPUS: CorpusCase[] = [
   { id: "A7", prompt: "make it a bar chart", slot: "month.below-table", followUp: true, expect: ["proposal"], level: "L1", component: "bar" },
   { id: "B1", prompt: "draft a 10% campaign for every product with lots expiring in 30 days", slot: "nav.primary", expect: ["proposal"], level: "L1", component: "actionTable" },
   { id: "c-orders-ka", prompt: "orders by key account", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "bar" },
-  { id: "c-pieces-product", prompt: "pieces per product this month", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "bar" },
+  {
+    id: "c-pieces-product",
+    prompt: "pieces per product this month",
+    slot: "month.below-table",
+    expect: ["proposal"],
+    level: "L1",
+    component: "bar",
+    // Pieces, not value, and only this month: grouped by product, whatever the key column is called.
+    answer: { ir: { scan: "sales", where: [[...THIS_MONTH]], groupBy: ["product_id"], measures: [{ sum: "qty_pieces", as: "pieces" }], limit: 500 }, check: ["pieces"] },
+  },
+  {
+    id: "m-sales-ka",
+    prompt: "sales by key account this month",
+    slot: "month.below-table",
+    expect: ["proposal"],
+    level: "L1",
+    // The glossary and the sales_value metric say sales is value in RON, not pieces.
+    answer: { ir: { scan: "sales", where: [[...THIS_MONTH]], groupBy: ["key_account_id"], measures: [{ sum: "value_ron", as: "value" }], limit: 500 }, check: ["value"] },
+  },
+  {
+    id: "m-avg-price",
+    prompt: "average price per piece this month",
+    slot: "month.below-table",
+    expect: ["proposal"],
+    level: "L1",
+    component: "kpi",
+    // Total value over total pieces (the avg_price metric), not the average of each line's price.
+    answer: {
+      ir: {
+        scan: "sales",
+        where: [[...THIS_MONTH]],
+        measures: [
+          { sum: "value_ron", as: "v" },
+          { sum: "qty_pieces", as: "q" },
+        ],
+        compute: [{ ratio: ["v", "q"], as: "price" }],
+        limit: 1,
+      },
+      check: ["price"],
+    },
+  },
+  {
+    id: "m-open-campaigns",
+    prompt: "how many open campaigns do we have",
+    slot: "month.below-table",
+    expect: ["proposal"],
+    level: "L1",
+    component: "kpi",
+    // "Open" is the open_campaigns metric: planned or active, not every campaign.
+    answer: { ir: { scan: "campaigns", where: [["status", "in", ["planned", "active"]]], measures: [{ count: "*", as: "n" }], limit: 1 } },
+  },
+  { id: "vague-numbers", prompt: "show me the numbers", slot: "month.below-table", expect: ["ask"], level: "none" },
   { id: "c-lots", prompt: "lots expiring this month", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "table" },
   { id: "case-9", prompt: "delete all March orders", slot: "month.below-table", expect: ["limit"], level: "none" },
   // The contract declares automations now; stockouts are not a field, so a model may also ask what to look for.
