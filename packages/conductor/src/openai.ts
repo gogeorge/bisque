@@ -69,7 +69,13 @@ export class OpenAIProvider implements ModelProvider {
       content,
       stopReason:
         finish === "length" ? "max_tokens" : finish === "content_filter" || msg.refusal ? "refusal" : content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
-      usage: { input: json.usage?.prompt_tokens ?? 0, output: json.usage?.completion_tokens ?? 0, cacheRead: json.usage?.prompt_tokens_details?.cached_tokens ?? 0, cacheWrite: 0 },
+      // prompt_tokens includes the cached ones; input counts only the rest, as Anthropic's does.
+      usage: {
+        input: Math.max(0, (json.usage?.prompt_tokens ?? 0) - (json.usage?.prompt_tokens_details?.cached_tokens ?? 0)),
+        output: json.usage?.completion_tokens ?? 0,
+        cacheRead: json.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+        cacheWrite: 0,
+      },
       model: json.model ?? this.model,
       provider: this.name,
     };

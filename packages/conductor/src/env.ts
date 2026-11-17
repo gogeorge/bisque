@@ -1,6 +1,7 @@
 import { ENV } from "@bisque/core";
 import { kvLimiter, redisRestKv, type KeyValue } from "./kv";
-import { memoryLimiter } from "./limits";
+import type { TokenClaims } from "@bisque/core";
+import { memoryLimiter, type LimitOptions } from "./limits";
 import type { AppConfig } from "./registry";
 
 export function appsFromEnv(): AppConfig[] {
@@ -43,7 +44,36 @@ export function limiterFromEnv(kv?: KeyValue) {
     ...withValue("tenantPerMinute", positiveInt("BISQUE_LIMIT_TENANT_PER_MINUTE")),
     ...withValue("tenantTokensPerDay", positiveInt("BISQUE_LIMIT_TENANT_TOKENS_PER_DAY")),
   };
-  return kv ? kvLimiter(kv, opts) : memoryLimiter(opts);
+  const perTenant = tenantLimitsFromEnv();
+  const limits = perTenant ? (c: TokenClaims) => ({ ...opts, ...(perTenant[`${c.app}/${c.tenant}`] ?? perTenant[c.tenant]) }) : opts;
+  return kv ? kvLimiter(kv, limits) : memoryLimiter(limits);
+}
+
+const LIMIT_KEYS = ["userPerMinute", "tenantPerMinute", "tenantTokensPerDay"] as const;
+
+/**
+ * BISQUE_TENANT_LIMITS: limits for named tenants, over the defaults, as JSON keyed by
+ * tenant id or "app/tenant": {"bigco": {"tenantPerMinute": 1000, "tenantTokensPerDay": 50000000}}.
+ * Checked at start, so a typo fails the deploy instead of quietly applying defaults.
+ */
+export function tenantLimitsFromEnv(raw = process.env.BISQUE_TENANT_LIMITS): Record<string, LimitOptions> | undefined {
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("BISQUE_TENANT_LIMITS must be JSON");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("BISQUE_TENANT_LIMITS must be an object keyed by tenant");
+  const out: Record<string, LimitOptions> = Object.create(null);
+  for (const [tenant, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!v || typeof v !== "object") throw new Error(`BISQUE_TENANT_LIMITS.${tenant} must be an object`);
+    for (const [k, n] of Object.entries(v as Record<string, unknown>))
+      if (!(LIMIT_KEYS as readonly string[]).includes(k) || !Number.isInteger(n) || (n as number) <= 0)
+        throw new Error(`BISQUE_TENANT_LIMITS.${tenant}.${k}: use ${LIMIT_KEYS.join(", ")}, each a positive whole number`);
+    out[tenant] = v as LimitOptions;
+  }
+  return out;
 }
 
 /**

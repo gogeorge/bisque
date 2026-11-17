@@ -1,4 +1,4 @@
-import { DEFAULT_LIMITS, type LimitOptions, type Limiter } from "./limits";
+import { limitsOf, type LimitsFor, type Limiter } from "./limits";
 import type { OpenProposal, ProposalStore } from "./proposals";
 import { type AppConfig, type ContractRegistry, memoryRegistry, type StoredContract } from "./registry";
 
@@ -144,10 +144,10 @@ const DAY = 86_400_000;
  * twice the rate through across a window boundary. A refused request still
  * counts toward its window.
  */
-export function kvLimiter(kv: KeyValue, opts: LimitOptions = {}): Limiter {
-  const o = { ...DEFAULT_LIMITS, ...opts };
+export function kvLimiter(kv: KeyValue, opts: LimitsFor = {}): Limiter {
   return {
     async check(claims, now) {
+      const o = limitsOf(opts, claims);
       const day = Math.floor(now / DAY);
       const spent = Number((await kv.get(key("budget", claims.app, claims.tenant, day))) ?? 0);
       if (spent >= o.tenantTokensPerDay) return { ok: false, reason: "tenant_budget", retryAfterSeconds: Math.ceil(((day + 1) * DAY - now) / 1000) };
