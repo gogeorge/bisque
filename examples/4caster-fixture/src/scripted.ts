@@ -230,10 +230,10 @@ export function demoBrain(messages: Msg[]): BrainTurn {
 
   if (current) {
     const draft = JSON.parse(current);
-    if (/metro|tabac|piece|bucă/.test(prompt) && draft.body?.component === "sankey") {
+    if (/alder|brightway|piece|bucă/.test(prompt) && draft.body?.component === "sankey") {
       const next = clone(sankeyRefinedDraft);
       next.placement = draft.placement;
-      return { tool: "propose_spec", input: { draft: next, note: "Switched to pieces and kept only Metro and TABAC." } };
+      return { tool: "propose_spec", input: { draft: next, note: "Switched to pieces and kept only Alder and Brightway." } };
     }
     const m = /top (\d+)/.exec(prompt);
     if (m && draft.body?.component === "sankey") {

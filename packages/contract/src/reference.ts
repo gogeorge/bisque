@@ -151,7 +151,7 @@ function typeOf(p: Record<string, unknown>): string {
 export type SharedValues = Record<string, string[]>;
 
 /**
- * `values(key_accounts.name): ["Metro", "TABAC", …]` — host-shared lookup
+ * `values(key_accounts.name): ["Alder Foods", "Brightway Markets", …]` — host-shared lookup
  * values only (P1 exception a). They come from records, which anyone who can
  * type a customer name can write, so each one is a JSON string: a comma,
  * quote or line break inside a name stays inside it, and cannot add a list
@@ -257,7 +257,7 @@ export function pickSharedValues(all: SharedValues, prompt: string, max = MAX_SH
   for (const [k, values] of Object.entries(all)) {
     const unique = [...new Set(values.map((v) => String(v).trim().slice(0, 120)).filter(Boolean))];
     const parts = unique.map((v) => fold(v).split(/[^\p{L}\p{N}]+/u));
-    // A word counts as much as it is rare: "metro" names one customer, "customer" names them all.
+    // A word counts as much as it is rare: "alder" names one customer, "customer" names them all.
     const hits = words.map((w) => parts.map((ps) => ps.some((p) => p.startsWith(w))));
     const weight = hits.map((h) => 1 / Math.max(1, h.filter(Boolean).length));
     const score = unique.map((v, i) => hits.reduce((a, h, j) => a + (h[i] ? weight[j] : 0), 0) + (said.includes(fold(v)) ? 2 : 0));

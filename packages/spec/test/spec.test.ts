@@ -131,8 +131,8 @@ describe("describer (Fig. 8b, Invariant 4)", () => {
   it("diffs a refinement (Flow A, A5)", () => {
     expect(diffDrafts(sankeyDraft as unknown as Draft, sankeyRefinedDraft as unknown as Draft, m)).toEqual([
       "Measure: sales value (RON) → pieces",
-      "Filter: + Metro, TABAC",
-      "Title: Sales flow: key account → product → Pieces flow: Metro and TABAC → product",
+      "Filter: + Alder, Brightway",
+      "Title: Sales flow: key account → product → Pieces flow: Alder and Brightway → product",
     ]);
   });
 });
@@ -169,9 +169,9 @@ describe("render diagnostics (I1, P1 exception b)", () => {
     });
     expect(DiagnosticsSchema.safeParse(diag).success).toBe(true);
     expect(repairReason(diag)).toBeNull();
-    expect(DiagnosticsSchema.safeParse({ ...diag, distinct: { Metro: "1" } }).success).toBe(true);
+    expect(DiagnosticsSchema.safeParse({ ...diag, distinct: { Alder: "1" } }).success).toBe(true);
     expect(DiagnosticsSchema.safeParse({ ...diag, rows: 58 }).success).toBe(false);
-    expect(DiagnosticsSchema.safeParse({ ...diag, sample: ["Metro"] }).success).toBe(false);
+    expect(DiagnosticsSchema.safeParse({ ...diag, sample: ["Alder Foods"] }).success).toBe(false);
   });
 
   it("asks for repair on empty results", async () => {

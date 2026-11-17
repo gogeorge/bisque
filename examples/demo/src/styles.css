@@ -319,3 +319,8 @@ main {
   line-height: 18px;
   text-align: center;
 }
+
+/* The Inspector pill sits on the bottom row; Bisque's toasts go just above it, so neither covers the other. */
+.bq-root .bq-toasts {
+  bottom: 56px;
+}

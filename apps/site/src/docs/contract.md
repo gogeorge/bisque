@@ -59,7 +59,7 @@ orders: {
 - **`ref("accounts")`** declares a reference. Queries can only join along these.
 - **`.describe()` and `.meta({ label, unit })`** tell the model what a field means, and give the describer the words to use.
 - **`cap`** limits rows per query. Every query must also set its own limit.
-- **`values: { name: "share" }`** lets this field's real values reach the model, so it can match "Metro" to a real account. It's the one way records cross the boundary, and it's shown on the review sheet. Use it only for lookup names you'd be comfortable sending.
+- **`values: { name: "share" }`** lets this field's real values reach the model, so it can match "Alder Foods" to a real account. It's the one way records cross the boundary, and it's shown on the review sheet. Use it only for lookup names you'd be comfortable sending.
 
 ## Derived resources
 

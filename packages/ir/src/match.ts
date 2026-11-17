@@ -4,7 +4,7 @@ import type { IR, IRCond, Row } from "./schema";
 
 /**
  * Symbolic `match` filters (issue I2). The model writes the user's words —
- * `["key_accounts.name", "match", ["Metro", "TABAC"]]` — and the host
+ * `["key_accounts.name", "match", ["Alder", "Brightway"]]` — and the host
  * resolves them against its own values, locally. Nothing about the
  * resolution goes back to the model except the bucketed diagnostics.
  */
@@ -23,8 +23,8 @@ export function normalize(s: string): string {
 /**
  * Names containing `n`, best tier first: those that start with it, then those
  * with a word that starts with it, then any. A later tier is used only when
- * the earlier ones find nothing, so "met" means "Metro", not "Metro" or
- * "Kometa", and "tab" means "TABAC" even when "Stable" exists.
+ * the earlier ones find nothing, so "ald" means "Alder", not "Alder" or
+ * "Valdero", and "bri" means "Brightway" even when "Upbright" exists.
  */
 function closest(known: string[], n: string): string[] {
   const norm = known.map((k) => [k, normalize(k)] as const);

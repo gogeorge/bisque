@@ -48,7 +48,7 @@ export const ProposeRequestSchema = z
     currentAutomation: AutomationSchema.optional(),
     /** What the user told the assistant about how they work ("use pieces, not RON"): their own words, sent with each prompt. */
     instructions: z.string().max(500).optional(),
-    /** Words the workspace's admins defined ("big accounts": "Metro and TABAC"), on top of the contract's glossary. */
+    /** Words the workspace's admins defined ("big accounts": "Alder and Brightway"), on top of the contract's glossary. */
     glossary: z
       .record(z.string().min(1).max(40), z.string().min(1).max(200))
       .refine((g) => Object.keys(g).length <= 30, "at most 30 terms")

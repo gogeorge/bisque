@@ -110,7 +110,7 @@ describe("filtered measures", () => {
         scan: "sales",
         join: [{ on: "key_account_id", to: "key_accounts" }],
         measures: [
-          { count: "*", as: "a", where: [["key_accounts.name", "match", "Metro"]] },
+          { count: "*", as: "a", where: [["key_accounts.name", "match", "Alder Foods"]] },
           { count: "*", as: "b", where: [["qty_pieces", "=", "many"]] },
           { count: "*", as: "c", where: [["nope", "=", 1]] },
         ],

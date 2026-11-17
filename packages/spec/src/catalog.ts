@@ -42,7 +42,7 @@ export const SPEC_GUIDE = `## Spec format (propose_spec.draft)
 Field names: unqualified = field of scan; fields of joined resources are qualified ("products.name").
 Joins may only follow declared references (fields shown as "-> resource"). Each resource joins once.
 <value>: a literal, a list of literals, { "param": "<name>" } (declared in params), or { "today": <days offset> } for dates.
-"match" filters take the user's own words for names (e.g. ["Metro", "TABAC"]); the host resolves them to its real values and asks the user if a name is ambiguous. Use match for any name the user mentions; never guess ids.
+"match" filters take the user's own words for names (e.g. ["Alder", "Brightway"]); the host resolves them to its real values and asks the user if a name is ambiguous. Use match for any name the user mentions; never guess ids.
 Output columns are named exactly as written in groupBy/select, plus each measure's "as".
 
 encode by component (every referenced name must be an output column):

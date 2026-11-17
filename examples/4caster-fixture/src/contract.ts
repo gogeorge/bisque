@@ -18,7 +18,7 @@ export const contract = defineBisque({
   defaultLocale: "en",
   glossary: {
     sales: "Monetary value of delivered orders in RON excl. VAT (sales.value_ron), unless the user says pieces (qty_pieces).",
-    "key account": "A retail customer such as Metro or TABAC (resource key_accounts).",
+    "key account": "A retail customer such as Alder Foods or Brightway Markets (resource key_accounts).",
   },
   resources: {
     products: {

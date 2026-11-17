@@ -12,7 +12,7 @@ import { validateDraft } from "./validate";
  * runs on the installer's own data, so sharing one is not sharing code.
  *
  * What a template can carry from its author's tenant is text: titles,
- * labels and the literal values in filters ("Metro", "TABAC"). Those may be
+ * labels and the literal values in filters ("Alder Foods", "Brightway Markets"). Those may be
  * names of the author's customers, so {@link templateDisclosure} lists them
  * for the author to see before publishing.
  */

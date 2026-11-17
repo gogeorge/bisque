@@ -107,7 +107,7 @@ describe("table options", () => {
   it("accept highlight rules, bars and totals on the right kinds of column", () => {
     const d = table(
       [
-        { field: "key_accounts.name", highlight: [{ op: "=", value: "Metro", tone: "good" }] },
+        { field: "key_accounts.name", highlight: [{ op: "=", value: "Alder Foods", tone: "good" }] },
         {
           field: "value",
           bar: true,

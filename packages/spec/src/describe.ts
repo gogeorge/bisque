@@ -379,7 +379,7 @@ const plural = (s: string) => (s.endsWith("s") ? s : s.endsWith("y") ? `${s.slic
 
 /**
  * Diff lines for a refinement (Flow A step A5): "Measure: sales value (RON) →
- * pieces", "Filter: + Metro, TABAC". Computed from the two specs.
+ * pieces", "Filter: + Alder, Brightway". Computed from the two specs.
  */
 export function diffDrafts(a: Draft, b: Draft, m: ContractManifest, opts: DescribeOptions = {}): string[] {
   const locale = opts.locale ?? m.defaultLocale;

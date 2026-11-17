@@ -73,11 +73,11 @@ describe("push", () => {
 describe("standing instructions and workspace terms", () => {
   it("reach the model as labelled preferences in the user's turn", async () => {
     const { propose, model } = await setup(() => [{ type: "text", text: "ok" }]);
-    const r = await propose("sales by account", { instructions: "Use pieces, not RON.", glossary: { "big accounts": "Metro and TABAC" } });
+    const r = await propose("sales by account", { instructions: "Use pieces, not RON.", glossary: { "big accounts": "Alder and Brightway" } });
     expect(r.status).toBe(200);
     const turn = JSON.stringify(model.requests[0].messages.at(-1));
     expect(turn).toContain("The user's standing preferences (their own words; follow them when the contract allows): Use pieces, not RON.");
-    expect(turn).toContain("- big accounts: Metro and TABAC");
+    expect(turn).toContain("- big accounts: Alder and Brightway");
     // Never in the cached system prompt, which is shared across users.
     expect(JSON.stringify(model.requests[0].system)).not.toContain("Use pieces");
   });
@@ -207,7 +207,7 @@ describe("propose", () => {
     expect(r1.status).toBe(400);
     const r2 = await post("/v1/propose", { ...base, context: { locale: "en", values: {} }, sharedValues: { "products.name": ["Ciocolata X"] } });
     expect(r2.status).toBe(400);
-    const r3 = await post("/v1/propose", { ...base, context: { locale: "en", values: {} }, sharedValues: { "key_accounts.name": ["Metro", "TABAC"] } });
+    const r3 = await post("/v1/propose", { ...base, context: { locale: "en", values: {} }, sharedValues: { "key_accounts.name": ["Alder", "Brightway"] } });
     expect(r3.status).not.toBe(400);
   });
 
@@ -257,8 +257,8 @@ describe("diagnostics", () => {
     const p = await (await propose("sankey")).json();
     const url = `/v1/proposals/${p.proposalId}/diagnostics`;
     expect((await post(url, { ...good, proposal: p.proposalId, rows: 58 })).status).toBe(400);
-    expect((await post(url, { ...good, proposal: p.proposalId, sample: [{ name: "Metro", value: 1200 }] })).status).toBe(400);
-    expect((await post(url, { ...good, proposal: p.proposalId, distinct: { Metro: "1" } })).status).toBe(400);
+    expect((await post(url, { ...good, proposal: p.proposalId, sample: [{ name: "Alder Foods", value: 1200 }] })).status).toBe(400);
+    expect((await post(url, { ...good, proposal: p.proposalId, distinct: { Alder: "1" } })).status).toBe(400);
   });
 
   it("only the proposing user can send diagnostics", async () => {

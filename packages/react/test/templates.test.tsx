@@ -32,7 +32,7 @@ const kpi = (title: string, extra: Record<string, unknown> = {}): Draft =>
     body: {
       component: "kpi",
       title: { en: title },
-      data: { scan: "sales", where: [["key_account_id", "!=", "Metro"]], measures: [{ count: "*", as: "n" }], limit: 1 },
+      data: { scan: "sales", where: [["key_account_id", "!=", "Alder Foods"]], measures: [{ count: "*", as: "n" }], limit: 1 },
       encode: { value: "n", ...extra },
     },
     manifest: { reads: ["sales"], acts: [] },
@@ -89,19 +89,24 @@ describe("workspace templates", () => {
   it("goes from a member's request, through an admin's approval, to anyone's copy", async () => {
     const stores = { artifacts: memoryArtifactStore(), templates: memoryTemplateStore() };
     const events: TemplateEvent[] = [];
-    await seedView(stores.artifacts, "Lines outside Metro");
+    await seedView(stores.artifacts, "Lines outside Alder Foods");
 
     // Ana offers her view: she sees what it carries, and it waits for an admin.
     mount(ana, stores, { gallery: true, events });
-    const card = await openMenu("Lines outside Metro", "Publish as template…");
+    const card = await openMenu("Lines outside Alder Foods", "Publish as template…");
     const form = within(card).getByRole("form", { name: "Publish as template…" });
     expect(form.textContent).toContain("A workspace admin reviews it first");
-    expect(form.textContent).toContain("“Metro”");
-    fireEvent.change(within(form).getByLabelText("What it is for (optional)"), { target: { value: "  Everything but Metro,  this month " } });
+    expect(form.textContent).toContain("“Alder Foods”");
+    fireEvent.change(within(form).getByLabelText("What it is for (optional)"), { target: { value: "  Everything but Alder Foods,  this month " } });
     fireEvent.click(within(form).getByRole("button", { name: "Send for review" }));
-    await screen.findByText(/Sent for review: Lines outside Metro/);
+    await screen.findByText(/Sent for review: Lines outside Alder Foods/);
     const [sent] = await stores.templates.list({ tenant: "stv-foods", user: "ana", reviewer: false });
-    expect(sent).toMatchObject({ status: "pending", submittedBy: "ana", note: "Everything but Metro, this month", source: { artifact: "v_Lines outside Metro", rev: 1 } });
+    expect(sent).toMatchObject({
+      status: "pending",
+      submittedBy: "ana",
+      note: "Everything but Alder Foods, this month",
+      source: { artifact: "v_Lines outside Alder Foods", rev: 1 },
+    });
     expect(sent.template).toMatchObject({ kind: "template", app: contract.app });
     expect(JSON.stringify(sent.template)).not.toMatch(/owner|history|"ana"/);
     expect(events.map((e) => e.kind)).toEqual(["submitted"]);
@@ -112,18 +117,18 @@ describe("workspace templates", () => {
     // Another member sees nothing yet: pending templates are for the author and the admins.
     mount(mihai, stores, { gallery: true });
     expect(await screen.findByText(/No templates yet/)).toBeTruthy();
-    expect(screen.queryByText("Lines outside Metro")).toBeNull();
+    expect(screen.queryByText("Lines outside Alder Foods")).toBeNull();
 
     // Ion, an admin, previews it on his own data and approves.
     mount(ion, stores, { gallery: true, events });
     const queue = await screen.findByRole("heading", { name: /Waiting for review/ });
     const item = queue.nextElementSibling!.querySelector("li")! as HTMLElement;
     expect(item.textContent).toContain("by Ana");
-    expect(item.textContent).toContain("“Metro”");
+    expect(item.textContent).toContain("“Alder Foods”");
     fireEvent.click(within(item).getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(item.querySelector(".bq-kpi")).toBeTruthy());
     fireEvent.click(within(item).getByRole("button", { name: "Approve" }));
-    await screen.findByText(/Approved: Lines outside Metro/);
+    await screen.findByText(/Approved: Lines outside Alder Foods/);
     expect((await stores.templates.get(sent.id))?.status).toBe("published");
     expect(events.map((e) => e.kind)).toEqual(["submitted", "published"]);
 
@@ -132,11 +137,11 @@ describe("workspace templates", () => {
     fireEvent.click(await screen.findByRole("button", { name: "From templates (1)" }));
     const picker = await screen.findByRole("region", { name: "Templates" });
     fireEvent.click(within(picker).getByRole("button", { name: "Add" }));
-    await screen.findByText(/Added from templates: Lines outside Metro/);
+    await screen.findByText(/Added from templates: Lines outside Alder Foods/);
     const his = await stores.artifacts.list({ tenant: "stv-foods", user: "mihai" });
     expect(his).toHaveLength(1);
     expect(his[0]).toMatchObject({ owner: "mihai", visibility: "private", rev: 1 });
-    expect(his[0].draft.body.title.en).toBe("Lines outside Metro");
+    expect(his[0].draft.body.title.en).toBe("Lines outside Alder Foods");
     expect(his[0].history).toBeUndefined();
 
     // Another workspace never sees it.

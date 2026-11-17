@@ -9,7 +9,7 @@ export type Origin = { kind: "model"; proposalId: string; repaired: boolean } | 
 
 export const EXAMPLES: Record<string, { label: string; draft: unknown }> = {
   sankey: { label: "Sankey: sales by key account → product (Flow A)", draft: sankeyDraft },
-  refined: { label: "Sankey refined: Metro and TABAC, in pieces", draft: sankeyRefinedDraft },
+  refined: { label: "Sankey refined: Alder and Brightway, in pieces", draft: sankeyRefinedDraft },
   expiring: { label: "Expiring lots → campaign drafts (Flow B)", draft: expiringDraft },
 };
 

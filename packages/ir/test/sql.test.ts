@@ -161,7 +161,7 @@ const cases: [string, Record<string, unknown>, Record<string, unknown>?][] = [
     {
       scan: "sales",
       join: [{ on: "key_account_id", to: "key_accounts" }],
-      where: [["key_accounts.name", "match", ["metro", "tabac"]]],
+      where: [["key_accounts.name", "match", ["alder", "brightway"]]],
       groupBy: ["key_accounts.name"],
       measures: [{ sum: "qty_pieces", as: "pieces" }],
       orderBy: [["pieces", "desc"]],
@@ -266,7 +266,7 @@ describe("compileSql", () => {
         join: [{ on: "key_account_id", to: "key_accounts" }],
         where: [
           ["month", "=", { param: "month" }],
-          ["key_accounts.name", "in", ["Metro", "'; drop table sales; --"]],
+          ["key_accounts.name", "in", ["Alder Foods", "'; drop table sales; --"]],
           ["qty_pieces", ">", 0],
         ],
         groupBy: ["key_accounts.name"],
@@ -283,13 +283,13 @@ describe("compileSql", () => {
         'where t0."month" is not distinct from $3 and (t1."name" in ($4, $5)) and t0."qty_pieces" > $6 ' +
         'group by t1."name" order by "value" desc nulls first limit 20',
     );
-    expect(q.values).toEqual(["t1", "t1", "2026-10-01", "Metro", "'; drop table sales; --", 0]);
+    expect(q.values).toEqual(["t1", "t1", "2026-10-01", "Alder Foods", "'; drop table sales; --", 0]);
   });
 
   it("refuses names the contract does not declare and unresolved match filters", () => {
     expect(() => compileSql({ scan: "sales", select: ['id" from secrets --'], limit: 1 }, { manifest: m, from })).toThrow(/not a declared field/);
     expect(() => compileSql({ scan: "sales", join: [{ on: "month", to: "products" }], select: ["id"], limit: 1 }, { manifest: m, from })).toThrow(/declared/);
-    expect(() => compileSql({ scan: "key_accounts", where: [["name", "match", "metro"]], select: ["id"], limit: 1 }, { manifest: m, from })).toThrow(/resolve match/);
+    expect(() => compileSql({ scan: "key_accounts", where: [["name", "match", "alder"]], select: ["id"], limit: 1 }, { manifest: m, from })).toThrow(/resolve match/);
     expect(() => compileSql({ scan: "sales", select: ["id"], where: [["month", "=", { param: "month" }]], limit: 1 }, { manifest: m, from })).toThrow(/no value/);
   });
 

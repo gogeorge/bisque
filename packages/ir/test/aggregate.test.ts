@@ -57,19 +57,19 @@ describe("match", () => {
       slots: { s: { accepts: ["spec"] } },
     }),
   );
-  const names = ["Metro", "Kometa", "TABAC", "Stable Foods", "Mega Image", "Mega Store"];
+  const names = ["Alder", "Valdero", "Brightway", "Upbright Foods", "Corvo Market", "Corvo Store"];
   const resolve = (lit: string) =>
     resolveMatches({ scan: "t", where: [["name", "match", [lit]]], select: ["id"], limit: 5 } as never, () => names.map((name, i) => ({ id: String(i), name })), m).resolution[0];
 
   it("prefers a name that starts with the words, then a word that does, then any", () => {
-    expect(resolve("met")).toMatchObject({ status: "unique", values: ["Metro"] });
-    expect(resolve("tab")).toMatchObject({ status: "unique", values: ["TABAC"] });
-    expect(resolve("foods")).toMatchObject({ status: "unique", values: ["Stable Foods"] });
-    expect(resolve("eta")).toMatchObject({ status: "unique", values: ["Kometa"] });
+    expect(resolve("ald")).toMatchObject({ status: "unique", values: ["Alder"] });
+    expect(resolve("bri")).toMatchObject({ status: "unique", values: ["Brightway"] });
+    expect(resolve("foods")).toMatchObject({ status: "unique", values: ["Upbright Foods"] });
+    expect(resolve("dero")).toMatchObject({ status: "unique", values: ["Valdero"] });
   });
 
   it("still asks when the best tier holds several", () => {
-    expect(resolve("mega")).toMatchObject({ status: "ambiguous", values: ["Mega Image", "Mega Store"] });
+    expect(resolve("corvo")).toMatchObject({ status: "ambiguous", values: ["Corvo Market", "Corvo Store"] });
     expect(resolve("zzz")).toMatchObject({ status: "unmatched" });
   });
 });

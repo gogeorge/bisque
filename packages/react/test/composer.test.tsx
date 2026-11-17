@@ -272,7 +272,7 @@ describe("composer", () => {
   it("lets workspace admins edit the glossary, which travels with prompts; members cannot", async () => {
     const saved: Record<string, string>[] = [];
     const { client, requests } = fakeConductor([]);
-    mount(client, { role: "admin", glossary: { "big accounts": "Metro and TABAC" }, onGlossaryChange: (g) => void saved.push(g) });
+    mount(client, { role: "admin", glossary: { "big accounts": "Alder and Brightway" }, onGlossaryChange: (g) => void saved.push(g) });
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Assistant settings" }));
     const panel = screen.getByRole("region", { name: "Assistant settings" });
@@ -281,9 +281,9 @@ describe("composer", () => {
     fireEvent.change(terms[1], { target: { value: "  slow movers " } });
     fireEvent.change(within(panel).getAllByRole("textbox", { name: "Meaning" })[1], { target: { value: "products with under 10 pieces a month" } });
     fireEvent.click(within(panel).getAllByRole("button", { name: "Save" })[1]);
-    await waitFor(() => expect(saved).toEqual([{ "big accounts": "Metro and TABAC", "slow movers": "products with under 10 pieces a month" }]));
+    await waitFor(() => expect(saved).toEqual([{ "big accounts": "Alder and Brightway", "slow movers": "products with under 10 pieces a month" }]));
     await say(screen.getByLabelText("Describe a view or a tool…") as HTMLTextAreaElement, "x");
-    await waitFor(() => expect(requests[0].glossary).toEqual({ "big accounts": "Metro and TABAC" }));
+    await waitFor(() => expect(requests[0].glossary).toEqual({ "big accounts": "Alder and Brightway" }));
     cleanup();
     mount(fakeConductor([]).client, { glossary: {}, onGlossaryChange: () => {} });
     await open();

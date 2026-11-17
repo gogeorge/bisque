@@ -48,7 +48,7 @@ describe("createQueryRoute", () => {
     const { transport } = mount(memorySession());
     const res = await remoteExecutor(transport).run(ir as never, { manifest, params: { month: "2026-10-01" }, today: DEMO_TODAY });
     expect(res.rows.length).toBeGreaterThan(0);
-    expect(await transport.distinct!("key_accounts", "name")).toContain("Metro");
+    expect(await transport.distinct!("key_accounts", "name")).toContain("Alder Foods");
   });
 
   it("runs in the database with from and query, scoped to the session's tenant", async () => {

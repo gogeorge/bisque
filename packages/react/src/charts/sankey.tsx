@@ -45,7 +45,8 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
   const W = 680,
     gap = 6,
     nodeW = 10,
-    labelW = 150;
+    // Room for an 18-character name and its compact total at 12px, so labels stay inside the drawing.
+    labelW = 168;
   const n = Math.max(model.sources.length, model.targets.length);
   const H = Math.max(180, n * 24 + 20);
   const scale = (H - 20 - gap * (n - 1)) / model.total;
@@ -107,7 +108,7 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
           <g key={`s-${s}`}>
             <rect x={xL} y={q.y} width={nodeW} height={q.h} fill={colorOf.get(s)} rx={2} />
             <text x={xL - 6} y={q.y + q.h / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
-              {truncate(s, 20)} <tspan className="bq-axis">{compact(model.sTot.get(s)!, p.locale)}</tspan>
+              {truncate(s, 18)} <tspan className="bq-axis">{compact(model.sTot.get(s)!, p.locale)}</tspan>
             </text>
           </g>
         );
@@ -119,7 +120,7 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
           <g key={`t-${t}`} {...clickProps(row && p.onItemClick ? () => p.onItemClick!(row) : undefined)}>
             <rect x={xR} y={q.y} width={nodeW} height={q.h} fill="var(--bq-muted)" rx={2} />
             <text x={xR + nodeW + 6} y={q.y + q.h / 2} dominantBaseline="middle" fontSize={12}>
-              {truncate(t, 20)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan>
+              {truncate(t, 18)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan>
             </text>
           </g>
         );

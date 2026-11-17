@@ -14,9 +14,9 @@ test("Flow A: propose, preview, refine, apply, then open a product from the char
   await expect(card.locator(".bq-preview svg path").first()).toBeVisible();
   await expectSettled(page, ".bq-sheet");
 
-  await askComposer(page, "only Metro and TABAC, in pieces");
+  await askComposer(page, "only Alder and Brightway, in pieces");
   const refined = page.locator(".bq-proposal").last();
-  await expect(refined.getByText("Pieces flow: Metro and TABAC → product", { exact: true })).toBeVisible();
+  await expect(refined.getByText("Pieces flow: Alder and Brightway → product", { exact: true })).toBeVisible();
   await refined.getByRole("button", { name: "Apply" }).click();
 
   // Saved below the table, and the toast offers undo.

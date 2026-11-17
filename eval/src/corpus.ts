@@ -25,7 +25,7 @@ const THIS_MONTH = ["month", "=", { param: "month" }] as const;
 
 export const CORPUS: CorpusCase[] = [
   { id: "A1", prompt: "show each product's % of sales by key account as a sankey", slot: "month.below-table", expect: ["proposal"], level: "L1", component: "sankey" },
-  { id: "A5", prompt: "only Metro and TABAC, in pieces", slot: "month.below-table", followUp: true, expect: ["proposal"], level: "L1", component: "sankey" },
+  { id: "A5", prompt: "only Alder and Brightway, in pieces", slot: "month.below-table", followUp: true, expect: ["proposal"], level: "L1", component: "sankey" },
   { id: "A6", prompt: "top 8 products", slot: "month.below-table", followUp: true, expect: ["proposal"], level: "L1", component: "sankey" },
   { id: "A7", prompt: "make it a bar chart", slot: "month.below-table", followUp: true, expect: ["proposal"], level: "L1", component: "bar" },
   { id: "B1", prompt: "draft a 10% campaign for every product with lots expiring in 30 days", slot: "nav.primary", expect: ["proposal"], level: "L1", component: "actionTable" },

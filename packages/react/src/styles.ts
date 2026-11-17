@@ -40,7 +40,7 @@ export const STYLES = `
 .bq-table td.bq-num,.bq-table th.bq-num{text-align:right;font-variant-numeric:tabular-nums}
 .bq-table input[type=number],.bq-table input[type=text]{font:inherit;width:84px;padding:3px 6px;border:1px solid var(--bq-border);border-radius:4px;background:var(--bq-surface-d);color:var(--bq-ink-d)}
 .bq-scroll{overflow:auto;max-width:100%}
-.bq-chart{width:100%;height:auto;display:block;overflow:visible}
+.bq-chart{width:100%;max-width:820px;margin-inline:auto;height:auto;display:block;overflow:visible}
 .bq-chart text{font-family:var(--bq-font-d);fill:var(--bq-ink-d)}
 .bq-chart .bq-axis{fill:var(--bq-muted);font-size:11px}
 .bq-clickable{cursor:pointer}

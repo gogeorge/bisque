@@ -31,7 +31,8 @@ import { Inspector } from "./inspector/Inspector";
 
 type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "templates" } | { page: "bisque"; id: string };
 
-const ron = (n: number) => n.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
+/** Money in whole RON, in the language the user chose, like every other number on the page. */
+const ron = (n: number, locale: string) => n.toLocaleString(locale, { maximumFractionDigits: 0 });
 const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
 
 export function App() {
@@ -205,7 +206,7 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
                   </td>
                 ))}
                 <td className="num">{r.pieces.toLocaleString(locale)}</td>
-                <td className="num">{ron(r.value)}</td>
+                <td className="num">{ron(r.value, locale)}</td>
               </tr>
             ))}
           </tbody>
@@ -217,7 +218,7 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
               ))}
               <td className="num">{rows.reduce((a, r) => a + r.pieces, 0).toLocaleString(locale)}</td>
               <td className="num" data-testid="month-total">
-                {ron(total)}
+                {ron(total, locale)}
               </td>
             </tr>
           </tfoot>

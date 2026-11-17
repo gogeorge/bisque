@@ -32,7 +32,7 @@ describe("shiftDate", () => {
   it("refuses what it cannot move rather than guessing", () => {
     expect(shiftDate("2026-01", "day", -1)).toBeNull();
     expect(shiftDate("2026", "month", -1)).toBeNull();
-    expect(shiftDate("Metro", "month", -1)).toBeNull();
+    expect(shiftDate("Alder Foods", "month", -1)).toBeNull();
     expect(shiftDate("2026-02-30", "month", -1)).toBeNull();
     expect(shiftDate(42, "year", -1)).toBeNull();
     expect(shiftDate(null, "month", -1)).toBeNull();
