@@ -189,6 +189,32 @@ const expiringAlert = (withNote: boolean) => ({
   manifest: { reads: ["stock_lots", "products"], acts: withNote ? ["note.add"] : [], channels: ["inbox"] },
 });
 
+/**
+ * The demo speaks Romanian too, and the stand-in's rules match English words:
+ * common Romanian ones are added as their English keyword (the original words
+ * stay, so names and numbers are untouched). A model needs none of this.
+ */
+const RO_KEYWORDS: [RegExp, string][] = [
+  [/produs/, "product"],
+  [/client|cont cheie/, "key account"],
+  [/bucă|bucat/, "piece"],
+  [/vânzăr|vanzar/, "sales"],
+  [/expir/, "expiring lots"],
+  [/campani/, "campaign"],
+  [/reducere/, "discount"],
+  [/pe săptămână|pe saptamana|săptămânal|saptamanal/, "per week"],
+  [/pe lună|pe luna|lunar/, "per month"],
+  [/pe zi|zilnic/, "per day"],
+  [/rezumat|pe scurt/, "summary"],
+  [/șterge|sterge/, "delete"],
+  [/trimite-mi|e-mail|email/, "email me"],
+  [/în fiecare luni|in fiecare luni/, "every monday"],
+];
+function toEnglishKeywords(prompt: string): string {
+  const extra = RO_KEYWORDS.filter(([re]) => re.test(prompt)).map(([, en]) => en);
+  return extra.length ? `${prompt} ${extra.join(" ")}` : prompt;
+}
+
 export function demoBrain(messages: Msg[]): BrainTurn {
   const last = messages[messages.length - 1];
   const result = last?.content.find((b) => b.type === "tool_result");
@@ -196,7 +222,7 @@ export function demoBrain(messages: Msg[]): BrainTurn {
   const text = last?.content.map((b) => b.text ?? "").join("\n") ?? "";
   const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off" };
   const current = /Current draft \(revise this\):\n(.*)$/m.exec(text)?.[1];
-  const prompt = (/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase();
+  const prompt = toEnglishKeywords((/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase());
   const slot = ctx.slot && ctx.slot !== "nav.primary" ? ctx.slot : "month.below-table";
 
   const scheduled = /e-?mail|every (monday|week|day)|schedule|remind me/.test(prompt);

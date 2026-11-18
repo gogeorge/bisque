@@ -34,6 +34,9 @@ type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" }
 /** Money in whole RON, in the language the user chose, like every other number on the page. */
 const ron = (n: number, locale: string) => n.toLocaleString(locale, { maximumFractionDigits: 0 });
 const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
+/** A calendar date the way Bisque's own cards show one ("Nov 8, 2026"), read as written, not shifted by the time zone. */
+const dayLabel = (d: string, locale: string) =>
+  new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function App() {
   const [userId, setUserId] = useState(readUser);
@@ -243,6 +246,7 @@ function monthRows(s: Store, month: string) {
 
 function DetailPanel({ productId, month, onClose }: { productId: string; month: string; onClose: () => void }) {
   const s = useHost();
+  const { locale } = useBisque();
   const p = s.products.find((x) => x.id === productId);
   const [note, setNote] = useState("");
   if (!p) return null;
@@ -264,7 +268,7 @@ function DetailPanel({ productId, month, onClose }: { productId: string; month: 
         <dt>Lead time</dt>
         <dd>{p.lead_time_days} days</dd>
         <dt>Lots</dt>
-        <dd>{lots.map((l) => `${l.qty_pieces} pcs → ${l.expiry_date}`).join(", ") || "—"}</dd>
+        <dd>{lots.map((l) => `${l.qty_pieces.toLocaleString(locale)} pcs → ${dayLabel(l.expiry_date, locale)}`).join(", ") || "—"}</dd>
       </dl>
       <h3>Notes</h3>
       {notes.length ? (
@@ -326,8 +330,8 @@ function Campaigns() {
                   <td>{c.name}</td>
                   <td>{c.type}</td>
                   <td>{c.product_ids.map(name).join(", ")}</td>
-                  <td>{new Date(c.date_from).toLocaleDateString(locale)}</td>
-                  <td>{new Date(c.date_to).toLocaleDateString(locale)}</td>
+                  <td className="nowrap">{dayLabel(c.date_from, locale)}</td>
+                  <td className="nowrap">{dayLabel(c.date_to, locale)}</td>
                   <td className="num">{c.discount_pct != null ? `${c.discount_pct}%` : "—"}</td>
                   <td>
                     <span className={`pill ${c.status}`}>{c.status}</span>

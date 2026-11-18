@@ -108,7 +108,14 @@ export const contract = defineBisque({
       policy: "confirm",
       rate: { perMinute: 5 },
       batch: 20,
-      fields: { discountPct: { label: "discount", format: "percent" }, keyAccountIds: { label: "key accounts", format: "list" } },
+      fields: {
+        name: { label: "campaign" },
+        productIds: { label: "products", format: "list" },
+        keyAccountIds: { label: "key accounts", format: "list" },
+        dateFrom: { label: "from", format: "date" },
+        dateTo: { label: "to", format: "date" },
+        discountPct: { label: "discount", format: "percent" },
+      },
     },
     "price.set": {
       describe: "Set a sell price from a date. keyAccountId null sets the list price.",

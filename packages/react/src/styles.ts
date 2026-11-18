@@ -53,7 +53,8 @@ export const STYLES = `
 .bq-overlay{position:fixed;inset:0;background:rgba(15,20,25,.35);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 .bq-dialog{background:var(--bq-surface-d);border-radius:calc(var(--bq-radius-d) + 4px);box-shadow:0 20px 50px rgba(0,0,0,.25);padding:18px 20px;width:min(640px,100%);max-height:90vh;overflow:auto}
 .bq-dialog-title{font-size:16px;margin:0 0 8px}
-.bq-confirm-list{margin:10px 0}
+.bq-confirm-list{margin:10px 0;overflow-x:auto}
+.bq-confirm-list th,.bq-confirm-list td:not(:first-child){white-space:nowrap}
 .bq-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap}
 .bq-toasts{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:1100;display:flex;flex-direction:column;gap:6px;width:min(520px,calc(100% - 32px))}
 .bq-toast{display:flex;align-items:center;gap:8px;background:var(--bq-ink-d);color:var(--bq-surface-d);padding:8px 12px;border-radius:var(--bq-radius-d);font-size:13px;box-shadow:0 6px 18px rgba(0,0,0,.2)}

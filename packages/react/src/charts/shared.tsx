@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { formatCell } from "../format";
 import { t } from "../i18n";
 import type { Column, Row } from "@bisque/ir";
@@ -172,4 +172,24 @@ export function PeriodChange({
       </span>
     </div>
   );
+}
+
+/**
+ * The width a chart should be drawn at: its container's, between `min` and
+ * `max`, so text keeps its 12px size on a phone instead of shrinking with a
+ * fixed drawing. Without a way to measure (tests, server rendering) it is `max`.
+ */
+export function useChartWidth(min = 300, max = 680): [RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(max);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const fit = (w: number) => setWidth(w > 0 ? Math.round(Math.max(min, Math.min(max, w))) : max);
+    fit(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver((entries) => fit(entries[0]?.contentRect.width ?? 0));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [min, max]);
+  return [ref, width];
 }

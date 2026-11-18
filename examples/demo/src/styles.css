@@ -273,9 +273,41 @@ main {
   .app {
     grid-template-columns: 1fr;
   }
+  /* On a phone the sidebar is a compact top bar: the pages scroll sideways, the demo controls share one line. */
   .sidebar {
     position: static;
     height: auto;
+    min-width: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    padding: 0 4px;
+  }
+  .sidebar nav {
+    flex-direction: row;
+    overflow-x: auto;
+    width: 100%;
+    gap: 4px;
+  }
+  .sidebar nav button {
+    white-space: nowrap;
+  }
+  .nav-sep {
+    display: none;
+  }
+  .sidebar-foot {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 0;
+    gap: 6px 12px;
+    width: 100%;
   }
   .two-col {
     grid-template-columns: 1fr;
@@ -323,4 +355,9 @@ main {
 /* The Inspector pill sits on the bottom row; Bisque's toasts go just above it, so neither covers the other. */
 .bq-root .bq-toasts {
   bottom: 56px;
+}
+
+/* Dates and short codes stay on one line in the host's tables. */
+.grid td.nowrap {
+  white-space: nowrap;
 }

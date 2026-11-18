@@ -12,9 +12,9 @@ The design goal is that a model never needs your data to be useful. This page sa
 
 The conductor sends these to its model provider to produce a proposal.
 
-## What stays in the browser
+## What stays with you
 
-Every other record value, every query result and every rendered view. The query runs in your user's browser, on data your app already gave them.
+Every other record value, every query result and every rendered view. The query runs in your user's browser on data your app already gave them, or in your own database through your query route (`serveSql`), scoped to the user's tenant.
 
 ## What's enforced
 

@@ -3,7 +3,7 @@ import type { Row } from "@bisque/ir";
 import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { compact, formatCell } from "../format";
-import { clickProps, fmtOf, label, num, OTHER, type RendererProps, truncate } from "./shared";
+import { clickProps, fmtOf, label, num, OTHER, type RendererProps, truncate, useChartWidth } from "./shared";
 
 // ── Sankey ─────────────────────────────────────────────────────────────────
 
@@ -41,12 +41,15 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
     return { links: L, sources: order(sTot), targets: order(tTot), sTot, tTot, total: L.reduce((a, l) => a + l.v, 0) };
   }, [p.rows, source, target, value, p.spec.otherBucket?.maxTargets]);
 
+  // Drawn at the container's width (360 to 680), so text stays 12px on a phone.
+  const [box, width] = useChartWidth(360);
   if (!model.links.length) return null;
-  const W = 680,
+  const W = width,
     gap = 6,
     nodeW = 10,
-    // Room for an 18-character name and its compact total at 12px, so labels stay inside the drawing.
-    labelW = 168;
+    // Room for a name and its compact total at 12px on each side, so labels stay inside the drawing.
+    labelW = Math.round(Math.max(110, Math.min(168, W * 0.25)));
+  const chars = Math.max(8, Math.min(18, Math.floor((labelW - 46) / 6.6)));
   const n = Math.max(model.sources.length, model.targets.length);
   const H = Math.max(180, n * 24 + 20);
   const scale = (H - 20 - gap * (n - 1)) / model.total;
@@ -77,54 +80,56 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
         ? ` (${((l.v / model.total) * 100).toFixed(1)}% of total)`
         : "";
   return (
-    <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={localize(p.spec.title, p.locale, p.defaultLocale)}>
-      {sorted.map((l, i) => {
-        const sp = sPos.get(l.s)!,
-          tp = tPos.get(l.t)!;
-        const h = l.v * scale;
-        const y0 = sp.y + (sOff.get(l.s) ?? 0) + h / 2,
-          y1 = tp.y + (tOff.get(l.t) ?? 0) + h / 2;
-        sOff.set(l.s, (sOff.get(l.s) ?? 0) + h);
-        tOff.set(l.t, (tOff.get(l.t) ?? 0) + h);
-        const mx = (xL + nodeW + xR) / 2;
-        const clickable = !!(l.row && p.onItemClick);
-        return (
-          <path
-            key={i}
-            d={`M${xL + nodeW},${y0} C${mx},${y0} ${mx},${y1} ${xR},${y1}`}
-            fill="none"
-            stroke={colorOf.get(l.s)}
-            strokeOpacity={0.35}
-            strokeWidth={Math.max(1, h)}
-            {...clickProps(clickable ? () => p.onItemClick!(l.row!) : undefined)}
-          >
-            <title>{`${l.s} → ${l.t}: ${formatCell(l.v, fmt, p.locale)}${share(l)}`}</title>
-          </path>
-        );
-      })}
-      {model.sources.map((s) => {
-        const q = sPos.get(s)!;
-        return (
-          <g key={`s-${s}`}>
-            <rect x={xL} y={q.y} width={nodeW} height={q.h} fill={colorOf.get(s)} rx={2} />
-            <text x={xL - 6} y={q.y + q.h / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
-              {truncate(s, 18)} <tspan className="bq-axis">{compact(model.sTot.get(s)!, p.locale)}</tspan>
-            </text>
-          </g>
-        );
-      })}
-      {model.targets.map((t) => {
-        const q = tPos.get(t)!;
-        const row = model.links.find((l) => l.t === t)?.row;
-        return (
-          <g key={`t-${t}`} {...clickProps(row && p.onItemClick ? () => p.onItemClick!(row) : undefined)}>
-            <rect x={xR} y={q.y} width={nodeW} height={q.h} fill="var(--bq-muted)" rx={2} />
-            <text x={xR + nodeW + 6} y={q.y + q.h / 2} dominantBaseline="middle" fontSize={12}>
-              {truncate(t, 18)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan>
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div ref={box}>
+      <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={localize(p.spec.title, p.locale, p.defaultLocale)}>
+        {sorted.map((l, i) => {
+          const sp = sPos.get(l.s)!,
+            tp = tPos.get(l.t)!;
+          const h = l.v * scale;
+          const y0 = sp.y + (sOff.get(l.s) ?? 0) + h / 2,
+            y1 = tp.y + (tOff.get(l.t) ?? 0) + h / 2;
+          sOff.set(l.s, (sOff.get(l.s) ?? 0) + h);
+          tOff.set(l.t, (tOff.get(l.t) ?? 0) + h);
+          const mx = (xL + nodeW + xR) / 2;
+          const clickable = !!(l.row && p.onItemClick);
+          return (
+            <path
+              key={i}
+              d={`M${xL + nodeW},${y0} C${mx},${y0} ${mx},${y1} ${xR},${y1}`}
+              fill="none"
+              stroke={colorOf.get(l.s)}
+              strokeOpacity={0.35}
+              strokeWidth={Math.max(1, h)}
+              {...clickProps(clickable ? () => p.onItemClick!(l.row!) : undefined)}
+            >
+              <title>{`${l.s} → ${l.t}: ${formatCell(l.v, fmt, p.locale)}${share(l)}`}</title>
+            </path>
+          );
+        })}
+        {model.sources.map((s) => {
+          const q = sPos.get(s)!;
+          return (
+            <g key={`s-${s}`}>
+              <rect x={xL} y={q.y} width={nodeW} height={q.h} fill={colorOf.get(s)} rx={2} />
+              <text x={xL - 6} y={q.y + q.h / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
+                {truncate(s, chars)} <tspan className="bq-axis">{compact(model.sTot.get(s)!, p.locale)}</tspan>
+              </text>
+            </g>
+          );
+        })}
+        {model.targets.map((t) => {
+          const q = tPos.get(t)!;
+          const row = model.links.find((l) => l.t === t)?.row;
+          return (
+            <g key={`t-${t}`} {...clickProps(row && p.onItemClick ? () => p.onItemClick!(row) : undefined)}>
+              <rect x={xR} y={q.y} width={nodeW} height={q.h} fill="var(--bq-muted)" rx={2} />
+              <text x={xR + nodeW + 6} y={q.y + q.h / 2} dominantBaseline="middle" fontSize={12}>
+                {truncate(t, chars)} <tspan className="bq-axis">{compact(model.tTot.get(t)!, p.locale)}</tspan>
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

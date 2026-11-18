@@ -4,7 +4,7 @@ import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { compact, formatCell } from "../format";
 import { t } from "../i18n";
-import { clickProps, colLabel, fmtOf, label, niceMax, num, OTHER, type RendererProps, truncate } from "./shared";
+import { clickProps, colLabel, fmtOf, label, niceMax, num, OTHER, type RendererProps, truncate, useChartWidth } from "./shared";
 
 // ── Bar, line, area ────────────────────────────────────────────────────────
 
@@ -41,6 +41,8 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
     return { cats, seriesKeys: seriesKeys.slice(0, 8), val, firstRow };
   }, [p.rows, x, series, ys.join("|"), kind, p.spec]);
 
+  // Drawn at the container's width (up to 680), so text stays 12px on a phone.
+  const [box, width] = useChartWidth();
   const { cats, seriesKeys, val } = model;
   if (!cats.length) return null;
   const horizontal = kind === "bar" && (p.spec.encode.horizontal ?? cats.length > 10);
@@ -69,12 +71,13 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
 
   if (horizontal) {
     const rowH = 22,
-      W = 680,
-      left = 170,
+      W = width,
+      left = Math.round(Math.min(170, W * 0.36)),
       H = cats.length * rowH + 24;
+    const chars = Math.max(10, Math.floor((left - 12) / 6.6));
     const sx = (v: number) => (v / maxV) * (W - left - 60);
     return (
-      <>
+      <div ref={box}>
         <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={localize(p.spec.title, p.locale, p.defaultLocale)}>
           {cats.map((c, i) => {
             let acc = 0;
@@ -82,7 +85,7 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             return (
               <g key={c} {...clickProps(click(c))}>
                 <text x={left - 8} y={y + rowH / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
-                  {truncate(cat(c), 24)}
+                  {truncate(cat(c), Math.min(24, chars))}
                 </text>
                 {seriesKeys.map((s, j) => {
                   const w = sx(get(c, s));
@@ -111,11 +114,11 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
           )}
         </svg>
         {legend}
-      </>
+      </div>
     );
   }
 
-  const W = 680,
+  const W = width,
     H = 260,
     m = { l: 48, r: 12, t: 10, b: 52 };
   const iw = W - m.l - m.r,
@@ -123,9 +126,9 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   const band = iw / cats.length;
   const sy = (v: number) => m.t + ih - (v / maxV) * ih;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxV);
-  const rotate = cats.length > 6;
+  const rotate = cats.length > 6 || band < 56;
   return (
-    <>
+    <div ref={box}>
       <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={localize(p.spec.title, p.locale, p.defaultLocale)}>
         {ticks.map((tv) => (
           <g key={tv}>
@@ -205,6 +208,6 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
         )}
       </svg>
       {legend}
-    </>
+    </div>
   );
 }

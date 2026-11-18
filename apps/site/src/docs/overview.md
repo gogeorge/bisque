@@ -9,7 +9,7 @@
 3. The composer sends the words, the page context and any values you marked shareable to the **conductor**.
 4. The conductor asks the model, which can only propose a spec, ask a question or explain a limit.
 5. Your app validates the proposal again and describes it with code, not the model.
-6. The spec's query runs in the browser on data your app already holds, and your app draws the result.
+6. The spec's query runs on your side, in the browser on data your app already holds or as one query in your database, and your app draws the result.
 7. If the user clicks **Apply**, the view is saved as an artifact in your own database.
 
 The model never receives a record. Neither does the conductor, apart from the two exceptions listed in [Security](/docs/security).

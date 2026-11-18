@@ -30,3 +30,20 @@ describe("the scripted stand-in's new views", () => {
     expect(r.rows.length).toBeGreaterThan(0);
   });
 });
+
+describe("the stand-in in Romanian", () => {
+  it.each([
+    ["Bucăți pe produs luna aceasta", "bar"],
+    ["Vânzări pe client cheie", "bar"],
+    ["loturi care expiră luna aceasta", "table"],
+  ])("“%s” proposes a %s, as its English counterpart does", (prompt, component) => {
+    const turn = ask(prompt) as { tool: string; input: { draft: Draft } };
+    expect(turn.tool).toBe("propose_spec");
+    expect(turn.input.draft.body.component).toBe(component);
+    expect(validateDraft(turn.input.draft, m, { role: "member" }).problems).toEqual([]);
+  });
+
+  it("still refuses a delete asked in Romanian", () => {
+    expect(ask("șterge toate comenzile din martie")).toMatchObject({ tool: "explain_limit" });
+  });
+});

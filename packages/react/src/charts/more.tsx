@@ -4,7 +4,7 @@ import type { Spec } from "@bisque/spec";
 import { localize } from "@bisque/spec";
 import { compact, formatCell } from "../format";
 import { t } from "../i18n";
-import { clickProps, colLabel, fmtOf, label, niceMax, num, PeriodChange, type RendererProps, TargetProgress, truncate } from "./shared";
+import { clickProps, colLabel, fmtOf, label, niceMax, num, PeriodChange, type RendererProps, TargetProgress, truncate, useChartWidth } from "./shared";
 
 // ── Pie and donut ──────────────────────────────────────────────────────────
 
@@ -91,8 +91,9 @@ export function PieChart(p: RendererProps<Extract<Spec, { component: "pie" }>>) 
 export function ScatterChart(p: RendererProps<Extract<Spec, { component: "scatter" }>>) {
   const { x, y, label: lab, series } = p.spec.encode;
   const pts = p.rows.filter((r) => r[x] != null && r[y] != null && Number.isFinite(num(r[x])) && Number.isFinite(num(r[y])));
+  const [box, width] = useChartWidth(280, 520);
   if (!pts.length) return <p className="bq-muted bq-small">{t(p.locale, "empty")}</p>;
-  const [W, H, L, B, T, Rm] = [520, 300, 52, 36, 10, 14];
+  const [W, H, L, B, T, Rm] = [width, 300, 52, 36, 10, 14];
   const range = (k: string) => {
     const vs = pts.map((r) => num(r[k]));
     const lo = Math.min(0, ...vs);
@@ -109,7 +110,7 @@ export function ScatterChart(p: RendererProps<Extract<Spec, { component: "scatte
   const fx = fmtOf(p, x);
   const fy = fmtOf(p, y);
   return (
-    <div>
+    <div ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} className="bq-chart" role="img" aria-label={`${colLabel(p, y)} / ${colLabel(p, x)}`} width="100%">
         {ticks(y0, y1).map((v) => (
           <g key={`y${v}`}>
