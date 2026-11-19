@@ -81,6 +81,29 @@ const result = await serveQuery(await req.json(), { manifest, role: session.role
 
 `serveQuery` validates the query against the contract and the role, then loads only the resources it touches. Results are cached per query until you call `executor.invalidate()`, for example after a write. The rows go only to your page, never to the conductor.
 
+### Data in Postgres
+
+`serveQuery` loads each touched resource whole and filters it in memory. If your data is in Postgres, `serveSqlQuery` takes the same request and runs it as one parameterised statement in your database instead:
+
+```ts
+import { serveSqlDistinct, serveSqlQuery } from "{{scope}}/sql";
+
+const db = {
+  query: (text, values) => pool.query(text, values).then((r) => r.rows), // node-postgres; any driver fits
+  tables: { key_accounts: "crm.accounts", sales: { sql: "SELECT * FROM sales_with_prices" } },
+  scope: () => ({ tenant_id: session.tenantId }), // from your session, applied to every touched resource
+};
+
+const result = await serveSqlQuery(await req.json(), { ...db, manifest, role: session.role });
+const values = await serveSqlDistinct(resource, field, { ...db, manifest, role: session.role });
+```
+
+- **Same answers.** Rows, totals, truncation and `match` resolution are what `serveQuery` returns over the same rows. The tests check this against the in-memory executor on a real Postgres.
+- **Values are always parameters.** Table and column names come from your contract and your `tables` map, and are quoted. Nothing the model or the browser writes reaches the statement text.
+- **Tenancy fails closed.** `scope` returns the tenant filter for each resource, and an empty filter is refused. Pass `scope: "database"` only when row-level security, or a schema or connection per tenant, already limits what the connection can read.
+- **Tables.** A resource reads the table of its own name unless `tables` names another table or view, or gives a subquery. Derived resources need one of these. Rename columns in a view; the query uses the contract's field names.
+- **Dates** come back as `YYYY-MM-DD` text, and `numeric` and `bigint` come back as numbers.
+
 ## Artifact stores
 
 ```ts

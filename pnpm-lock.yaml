@@ -72,6 +72,9 @@ importers:
       '@bisque/next':
         specifier: workspace:*
         version: link:../../packages/next
+      '@bisque/sql':
+        specifier: workspace:*
+        version: link:../../packages/sql
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1
@@ -321,6 +324,25 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/sql:
+    dependencies:
+      '@bisque/contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@bisque/core':
+        specifier: workspace:*
+        version: link:../core
+      '@bisque/ir':
+        specifier: workspace:*
+        version: link:../ir
+    devDependencies:
+      '@bisque/spec':
+        specifier: workspace:*
+        version: link:../spec
+      '@electric-sql/pglite':
+        specifier: 0.5.16
+        version: 0.5.16
+
 packages:
 
   '@anthropic-ai/sdk@1.3.0':
@@ -460,6 +482,9 @@ packages:
   '@csstools/css-tokenizer@4.0.2':
     resolution: {integrity: sha512-OoKoR0f76dCY666JlcbhmVTs2drYj1GUXZTYTcbUgJjh9Nv41aFfZ21bPQTERm5+L5cBDo466NltB2lplS5GBw==}
     engines: {node: '>=20.19.0'}
+
+  '@electric-sql/pglite@0.5.16':
+    resolution: {integrity: sha512-Nj8KcIsJL748W408U2N8q4+9IlONdpRIU8MJypIAAINMJ5nqKyqpX7Mgg/5XKkXiAib3AoZGR6hnJFlrlLBrcg==}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -1548,6 +1573,8 @@ snapshots:
       css-tree: 3.2.1
 
   '@csstools/css-tokenizer@4.0.2': {}
+
+  '@electric-sql/pglite@0.5.16': {}
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true

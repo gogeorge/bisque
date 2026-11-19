@@ -21,6 +21,7 @@ const CONSUMER = `
 import { signToken, verifyToken, PRODUCT } from "@bisque/core";
 import { defineBisque, contractHash, toManifest, z } from "@bisque/contract";
 import { memoryExecutor, validateIR } from "@bisque/ir";
+import { compileSql } from "@bisque/sql";
 import { validateDraft, type Draft } from "@bisque/spec";
 import { createConductorApp, memoryRegistry, ScriptedProvider } from "@bisque/conductor";
 import { BisqueProvider, memoryArtifactStore } from "@bisque/react";
@@ -45,7 +46,7 @@ const health = await app.request("/health");
 if (health.status !== 200) throw new Error("conductor did not answer");
 
 const draft: Draft | undefined = undefined;
-const results = [PRODUCT.name, await contractHash(manifest), validateIR({}, manifest).ok, validateDraft(draft, manifest, { role: "member" }).ok, typeof memoryExecutor, typeof BisqueProvider, typeof memoryArtifactStore, typeof createTokenRoute, bisqueCsp({ conductorUrl: "https://c.example" }), agentsMd];
+const results = [PRODUCT.name, await contractHash(manifest), validateIR({}, manifest).ok, compileSql({ scan: "items", select: ["name"], limit: 5 }, { manifest, scope: () => ({ tenant_id: "t" }) }).values.length, validateDraft(draft, manifest, { role: "member" }).ok, typeof memoryExecutor, typeof BisqueProvider, typeof memoryArtifactStore, typeof createTokenRoute, bisqueCsp({ conductorUrl: "https://c.example" }), agentsMd];
 console.log("consumer ok", results.length);
 `;
 
