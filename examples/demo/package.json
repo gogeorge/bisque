@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx scripts/dev.ts",
     "build": "vite build --configLoader runner",
+    "build:hosted": "vite build --configLoader runner --mode hosted",
     "test:e2e": "playwright test",
     "typecheck": "tsc -p ."
   },

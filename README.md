@@ -25,6 +25,8 @@ To try it:
 - **Automations.** Ask _"email me expiring lots every Monday"_ (or _"add a note to each expiring lot, then email me…"_ for a two-step workflow) and apply it. Then, on **Automations**, press **Run now** to play the host's scheduler: the message lands in the demo's inbox, and a second run has nothing new to send. See [Automations](#automations).
 - **Limits.** _"delete all orders from last month"_ is explained instead of attempted.
 
+The website also serves this demo at `/demo/`, as a static build with no server: `pnpm --filter @bisque/demo build:hosted` (part of the site's build) runs the conductor and the token route inside the page, with the scripted stand-in (`examples/demo/src/inpage.ts`). That copy is the link to send people. It shows the same flows and the same inspector, but the custody boundary is between two objects in one tab, not two processes, so the local demo is the one that proves it. `pnpm test:e2e` runs the demo's browser tests against both.
+
 ## Using it from another repository
 
 The packages export TypeScript source inside this monorepo. For a host

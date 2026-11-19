@@ -1,7 +1,7 @@
 import { askComposer, expect, expectSettled, test } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await expect(page.getByRole("heading", { name: "Month" })).toBeVisible();
 });
 
@@ -109,10 +109,21 @@ test.describe("signed out", () => {
   // The browser itself logs the refused request; the test is about what the user is told.
   test.use({ expectedConsole: [/status of 401/] });
 
-  test("a refused token route is reported in the composer", async ({ page }) => {
+  test("a refused token route is reported in the composer", async ({ page }, info) => {
+    test.skip(info.project.name === "hosted", "the hosted demo mints tokens in the page, so there is no route to refuse");
     await page.route("**/api/bisque/token", (route) => route.fulfill({ status: 401 }));
     await page.getByRole("button", { name: "✦ Add with AI" }).click();
     await askComposer(page, "anything");
     await expect(page.locator(".bq-sheet")).toContainText("token route returned 401");
   });
+});
+
+test("the hosted copy says what it is, and the note stays closed", async ({ page }, info) => {
+  const intro = page.getByRole("note");
+  if (info.project.name !== "hosted") return expect(intro).toHaveCount(0);
+  await expect(intro).toContainText("This is 4caster, a sample sales app");
+  await intro.getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Month" })).toBeVisible();
+  await expect(intro).toHaveCount(0);
 });

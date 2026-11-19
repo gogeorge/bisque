@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PRODUCT } from "@bisque/core";
 import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
 import { describeAutomation } from "@bisque/spec";
@@ -24,6 +25,47 @@ import {
   USERS,
 } from "./host";
 import { Inspector } from "./inspector/Inspector";
+
+const INTRO_KEY = "bisque.demo.intro-closed";
+
+/** Only in the hosted build: what this page is, for someone who arrived from a link. */
+function HostedIntro() {
+  const [closed, setClosed] = useState(() => {
+    try {
+      return localStorage.getItem(INTRO_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (closed) return null;
+  return (
+    <div className="hosted-intro" role="note">
+      <p>
+        <strong>This is 4caster, a sample sales app with {PRODUCT.name} added.</strong> Under the month table, press <b>✦ Add with AI</b> and pick a suggestion, or try{" "}
+        <i>“Sankey of sales by key account”</i>, then <i>“only Metro and TABAC, in pieces”</i>. <b>+ Add a page</b> takes <i>“Draft a 10% campaign for lots expiring in 30 days”</i>
+        . <i>“Email me expiring lots every Monday”</i> makes an automation; run it from <b>Automations</b>. The <b>Inspector</b> (bottom left) shows every request and that no
+        record left. A scripted stand-in plays the model, so it knows these requests and a few more.
+      </p>
+      <div className="hosted-intro-actions">
+        <a href="/">← {PRODUCT.name}</a>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={() => {
+            try {
+              localStorage.setItem(INTRO_KEY, "1");
+            } catch {
+              // Private mode: it closes for this visit only.
+            }
+            setClosed(true);
+          }}
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  );
+}
 
 type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "bisque"; id: string };
 
@@ -69,6 +111,7 @@ export function App() {
       onAutomationApply={(automation, { replaces }) => saveAutomation(identity, automation, replaces)}
       palette={["#2f7d4f", "#d08a2e", "#3d6fb6", "#b5476b", "#7b5cc4", "#8a8f2a", "#2d97a6", "#9c5a3c"]}
     >
+      {__IN_PAGE__ && <HostedIntro />}
       <div className="app">
         <aside className="sidebar">
           <div className="brand">4caster</div>
@@ -121,7 +164,7 @@ export function App() {
             >
               Reset added views
             </button>
-            <a className="link" href="/playground.html">
+            <a className="link" href={`${import.meta.env.BASE_URL}playground.html`}>
               Open the playground →
             </a>
           </div>

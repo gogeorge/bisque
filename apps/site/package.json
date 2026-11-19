@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader runner --port 5180 --strictPort",
-    "build": "vite build --configLoader runner",
+    "build": "vite build --configLoader runner && pnpm --filter @bisque/demo build:hosted",
     "test:e2e": "playwright test",
     "typecheck": "tsc -p ."
   },

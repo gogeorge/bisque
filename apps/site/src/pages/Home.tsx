@@ -9,11 +9,32 @@ const STEPS = [
   { title: "You write a contract", body: "It lists the resources, fields, actions and page slots people may use. A command drafts it from your schema." },
   { title: "A person signs it", body: "A review sheet shows everything exposed on one screen. The contract can't be pushed until someone with a name signs it." },
   { title: "Your users ask", body: "In a composer inside your app. The model gets their words and your schema, and answers with a declarative spec." },
-  { title: "It runs in their browser", body: "Your app validates the spec, runs its query on data it already holds, and draws it with your theme." },
+  { title: "It runs on your side", body: "Your app validates the spec, runs its query in the browser or on your server, and draws it with your theme." },
+];
+
+const KINDS = [
+  {
+    title: "Views",
+    ask: "Sankey of each product's share of sales by key account",
+    body: "Charts, tables and KPIs in a slot on one of your pages, or as a page of their own in your navigation. They follow the page they're on, like the month in view.",
+  },
+  {
+    title: "Tools that act",
+    ask: "Draft a 10% campaign for every product with lots expiring in 30 days",
+    body: "Tables whose rows call actions you declared, with arguments checked against your schema. One confirm dialog your app renders, then undo.",
+  },
+  {
+    title: "Automations",
+    ask: "Email me expiring lots every Monday",
+    body: "Rules your scheduler runs on its own: a digest, an alert, or up to four steps per row. Only actions you mark safe to run unattended, and messages only ever go to the rule's owner.",
+  },
 ];
 
 const GUARANTEES = [
-  ["Records stay in the browser", "No record value reaches the conductor, except fields you mark shareable and rough count buckets."],
+  [
+    "The model never sees a record",
+    "Queries run in your user's browser or on your server. No record value reaches the conductor, except fields you mark shareable and rough count buckets.",
+  ],
   ["The model only proposes", "The conductor has no tool that writes or saves. It can only suggest a spec, ask a question or explain a limit."],
   ["Your app has the final say", "Every proposal is validated again in your app, against your contract and the user's role."],
   ["Explanations come from code", "What a view does is written by a deterministic describer that reads the spec, not by the model."],
@@ -69,15 +90,15 @@ export function Home() {
         <h1>Let your users build the views you never got round to.</h1>
         <div className="hero-side">
           <p className="lede">
-            People inside your app ask for charts, tables and tools in plain language. A contract you sign sets the limits. The result runs in their browser, on their data, and the
+            People inside your app ask for charts, tables and tools in plain language. A contract you sign sets the limits. The result runs in your app, on their data, and the
             model never sees a record.
           </p>
           <div className="actions">
-            <Link to="/signup" className="btn">
+            <a href="/demo/" className="btn">
+              Try the live demo
+            </a>
+            <Link to="/signup" className="btn btn-quiet">
               Create an account
-            </Link>
-            <Link to="/docs/quickstart" className="btn btn-quiet">
-              Read the quickstart
             </Link>
           </div>
         </div>
@@ -87,6 +108,22 @@ export function Home() {
         <Suspense fallback={<div className="demo-loading">Loading the example…</div>}>
           <LiveDemo />
         </Suspense>
+      </section>
+
+      <section className="wrap section">
+        <h2>What your users can make</h2>
+        <p className="section-lede">
+          Three kinds of things, each inside the contract you signed. <a href="/demo/">The live demo</a> has all three, on a sample sales app.
+        </p>
+        <ul className="kinds">
+          {KINDS.map((k) => (
+            <li key={k.title}>
+              <h3>{k.title}</h3>
+              <p className="kinds-ask">“{k.ask}”</p>
+              <p>{k.body}</p>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="wrap section">
@@ -149,8 +186,9 @@ export function Home() {
         <h2>What it doesn't do yet</h2>
         <p className="section-lede">Better you hear this now than in week three.</p>
         <ul>
-          <li>Views run on data already in the browser. Server-side query adapters come next.</li>
-          <li>Nothing runs on a schedule or sends email. Users who ask are told so and offered the closest alternative.</li>
+          <li>Queries run in the browser, or on your server through your own loader or Postgres. Other databases need a loader for now; native adapters for them come next.</li>
+          <li>Users add views, tools and automations in the places you declare. They can't change your existing screens, and the model never writes code that runs.</li>
+          <li>Automations run on your scheduler and send through your channels. {PRODUCT.name} doesn't host a scheduler or send email itself.</li>
           <li>
             React and Next.js are the supported hosts, and <code>{PRODUCT.cli} introspect</code> reads Supabase migrations only.
           </li>
@@ -162,9 +200,14 @@ export function Home() {
 
       <section className="wrap closing">
         <h2>Start with one slot on one page.</h2>
-        <Link to="/signup" className="btn">
-          Create an account
-        </Link>
+        <div className="actions">
+          <Link to="/signup" className="btn">
+            Create an account
+          </Link>
+          <a href="/demo/" className="btn btn-quiet">
+            Try the live demo
+          </a>
+        </div>
       </section>
     </>
   );

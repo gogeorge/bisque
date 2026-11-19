@@ -8,7 +8,15 @@
       "outputDirectory": "dist",
       "rewrites": [
         {
-          "source": "/((?!src/|@|node_modules/).*)",
+          "source": "/demo",
+          "destination": "/demo/index.html"
+        },
+        {
+          "source": "/demo/",
+          "destination": "/demo/index.html"
+        },
+        {
+          "source": "/((?!src/|@|node_modules/|demo/).*)",
           "destination": "/index.html"
         }
       ]
