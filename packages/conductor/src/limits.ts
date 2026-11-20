@@ -24,13 +24,21 @@ export type LimitOptions = {
 
 export const DEFAULT_LIMITS: Required<LimitOptions> = { userPerMinute: 20, tenantPerMinute: 120, tenantTokensPerDay: 5_000_000 };
 
+/**
+ * Limits for every tenant, or a function from the token's claims to the
+ * limits for that tenant: a large customer's plan allows more than a trial's.
+ * The function runs on every check, so keep it a lookup (a map of plans by
+ * tenant, refreshed elsewhere), not a database call. Missing keys use the defaults.
+ */
+export type LimitsFor = LimitOptions | ((claims: TokenClaims) => LimitOptions);
+const limitsOf = (l: LimitsFor, claims: TokenClaims): Required<LimitOptions> => ({ ...DEFAULT_LIMITS, ...(typeof l === "function" ? l(claims) : l) });
+
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 const MAX_TRACKED_KEYS = 10_000;
 
 /** Per-process limits: each instance of the conductor counts on its own. */
-export function memoryLimiter(opts: LimitOptions = {}): Limiter {
-  const o = { ...DEFAULT_LIMITS, ...opts };
+export function memoryLimiter(opts: LimitsFor = {}): Limiter {
   const hits = new Map<string, number[]>();
   const spent = new Map<string, { day: number; tokens: number }>();
 
@@ -44,6 +52,7 @@ export function memoryLimiter(opts: LimitOptions = {}): Limiter {
 
   return {
     check(claims, now) {
+      const o = limitsOf(opts, claims);
       prune(now);
       const tenantKey = `${claims.app}/${claims.tenant}`;
       const day = Math.floor(now / DAY);
@@ -66,3 +75,5 @@ export function memoryLimiter(opts: LimitOptions = {}): Limiter {
     },
   };
 }
+
+export { limitsOf };

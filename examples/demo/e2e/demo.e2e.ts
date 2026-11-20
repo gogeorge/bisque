@@ -14,9 +14,9 @@ test("Flow A: propose, preview, refine, apply, then open a product from the char
   await expect(card.locator(".bq-preview svg path").first()).toBeVisible();
   await expectSettled(page, ".bq-sheet");
 
-  await askComposer(page, "only Metro and TABAC, in pieces");
+  await askComposer(page, "only Alder and Brightway, in pieces");
   const refined = page.locator(".bq-proposal").last();
-  await expect(refined.getByText("Pieces flow: Metro and TABAC → product", { exact: true })).toBeVisible();
+  await expect(refined.getByText("Pieces flow: Alder and Brightway → product", { exact: true })).toBeVisible();
   await refined.getByRole("button", { name: "Apply" }).click();
 
   // Saved below the table, and the toast offers undo.
@@ -126,4 +126,26 @@ test("the hosted copy says what it is, and the note stays closed", async ({ page
   await page.reload();
   await expect(page.getByRole("heading", { name: "Month" })).toBeVisible();
   await expect(intro).toHaveCount(0);
+});
+
+test("the composer says what it sent, takes a rating for the host, and lets the last prompt be edited", async ({ page }) => {
+  await page.getByRole("button", { name: "✦ Add with AI" }).click();
+  await askComposer(page, "Sankey of each product's % of sales by key account");
+  await expect(page.locator(".bq-proposal").last().getByText("Sales flow: key account → product")).toBeVisible();
+
+  await page.getByText("What was sent to the assistant").click();
+  const sent = page.locator(".bq-disclosure");
+  await expect(sent).toContainText("Page context: month = 2026-10-01");
+  await expect(sent).toContainText("None of your records");
+
+  await page.locator(".bq-sheet").getByRole("button", { name: "Good reply" }).click();
+  await expect(page.locator(".bq-sheet").getByText("Thanks for the feedback")).toBeVisible();
+
+  await page.locator(".bq-sheet").getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Describe a view or a tool…")).toHaveValue("Sankey of each product's % of sales by key account");
+  await expect(page.locator(".bq-proposal")).toHaveCount(0);
+
+  await page.locator(".bq-sheet").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: /Inspector/ }).click();
+  await expect(page.getByText(/👍 proposal · “Sankey of each product/)).toBeVisible();
 });

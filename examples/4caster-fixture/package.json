@@ -1,6 +1,6 @@
 {
   "name": "@bisque/fixture-4caster",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "A 4caster-shaped contract and seeded store for tests, the demo and eval",
   "type": "module",

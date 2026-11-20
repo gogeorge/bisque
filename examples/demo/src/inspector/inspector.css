@@ -354,3 +354,10 @@
     padding: 4px 6px;
   }
 }
+
+/* On a phone the composer sheet covers the whole screen, so the launcher steps aside while it is open. */
+@media (max-width: 640px) {
+  body:has(.bq-sheet) .insp-launcher {
+    display: none;
+  }
+}

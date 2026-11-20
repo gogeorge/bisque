@@ -171,7 +171,7 @@ describe("providers", () => {
           candidates: [
             { content: { parts: [{ functionCall: { name: "ask", args: { question: "Which?", options: ["a", "b"] } }, thoughtSignature: "s2" }] }, finishReason: "STOP" },
           ],
-          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, cachedContentTokenCount: 4 },
           modelVersion: "gemini-2.5-flash",
         }),
       );
@@ -179,8 +179,22 @@ describe("providers", () => {
     const r = await new GeminiProvider({ apiKey: "k", fetch: fetch as typeof globalThis.fetch }).complete(req);
     expect(r.stopReason).toBe("tool_use");
     expect(r.content[0]).toMatchObject({ type: "tool_use", name: "ask", provider: { thoughtSignature: "s2" } });
-    expect(r.usage).toMatchObject({ input: 10, output: 5 });
+    // Cached content is counted once, as cacheRead, never again as input: budgets mean the same for every provider.
+    expect(r.usage).toMatchObject({ input: 6, output: 5, cacheRead: 4 });
     expect(r.provider).toBe("gemini");
+  });
+
+  it("counts OpenAI's cached prompt tokens once, as cacheRead", async () => {
+    const fetch = async () =>
+      new Response(
+        JSON.stringify({
+          model: "m",
+          choices: [{ finish_reason: "tool_calls", message: { tool_calls: [{ id: "c1", function: { name: "ask", arguments: '{"question":"?","options":["a","b"]}' } }] } }],
+          usage: { prompt_tokens: 1000, completion_tokens: 20, prompt_tokens_details: { cached_tokens: 900 } },
+        }),
+      );
+    const r = await new OpenAIProvider({ apiKey: "k", fetch: fetch as unknown as typeof globalThis.fetch }).complete(req);
+    expect(r.usage).toEqual({ input: 100, output: 20, cacheRead: 900, cacheWrite: 0 });
   });
 
   it("maps conversations to OpenAI tool calls and tool messages", () => {

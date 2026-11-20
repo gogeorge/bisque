@@ -71,4 +71,20 @@ describe("httpConductorClient", () => {
     fail = false;
     expect(await client.propose(req)).toMatchObject({ type: "answer" });
   });
+
+  it("forgets its token, including one still on its way, when the user changes", async () => {
+    const { client, minted, seen } = setup(() => json({ type: "answer", text: "ok" }));
+    await client.propose(req);
+    client.forget!();
+    await client.propose(req);
+    expect(seen).toEqual(["t1", "t2"]);
+    // A token still being minted when forget() runs serves its own call only, and is not kept.
+    client.forget!();
+    const inFlight = client.propose(req);
+    client.forget!();
+    await inFlight;
+    await client.propose(req);
+    expect(minted).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(seen.slice(2)).toEqual(["t3", "t4"]);
+  });
 });

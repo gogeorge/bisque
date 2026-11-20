@@ -29,7 +29,7 @@ export function migrateDraft(d: Draft, renames: ContractDiff["renames"]): Draft 
         if (r !== v[0]) changed = true;
         return [r, ...v.slice(1).map((x) => walk(x))];
       }
-      const childKey = key === "where" ? "cond" : key === "orderBy" ? "order" : key === "groupBy" || key === "select" || key === "y" ? "field" : undefined;
+      const childKey = key === "where" ? "cond" : key === "orderBy" ? "order" : key === "groupBy" || key === "select" || key === "y" || key === "ratio" ? "field" : undefined;
       return v.map((x) => walk(x, childKey));
     }
     if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
@@ -39,4 +39,24 @@ export function migrateDraft(d: Draft, renames: ContractDiff["renames"]): Draft 
   return changed ? { ...d, body } : null;
 }
 
-const FIELD_KEYS = new Set(["field", "on", "sum", "avg", "min", "max", "count", "countDistinct", "source", "target", "value", "x", "y", "series", "rowKey"]);
+const FIELD_KEYS = new Set([
+  "share",
+  "running",
+  "change",
+  "pctChange",
+  "field",
+  "on",
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "count",
+  "countDistinct",
+  "source",
+  "target",
+  "value",
+  "x",
+  "y",
+  "series",
+  "rowKey",
+]);

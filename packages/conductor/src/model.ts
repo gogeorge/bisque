@@ -29,6 +29,12 @@ export type ModelRequest = {
   callType: CallType;
 };
 
+/**
+ * Tokens one call used. `input` is uncached input only, for every provider:
+ * Anthropic reports it that way, while OpenAI and Gemini count cached
+ * tokens inside their prompt totals, so their adapters subtract them. Budgets
+ * and the usage log then mean the same thing whichever model answered.
+ */
 export type ModelUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
 export type ModelResponse = {

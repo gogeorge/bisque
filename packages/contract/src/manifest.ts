@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { canonicalJson, sha256Hex, type LocalizedText, type Role } from "@bisque/core";
+import { canonicalJson, own, sha256Hex, type LocalizedText, type Role } from "@bisque/core";
+import type { MetricManifest } from "./metrics";
 import { findMeta, REF_META, themeTokenType, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
 
 /**
@@ -26,6 +27,8 @@ export type ContractManifest = {
   roles?: Record<Role, RoleInput>;
   /** Present only when the host declares automations, so older hashes hold. */
   automations?: AutomationsManifest;
+  /** The host's named numbers. Present only when declared, so older hashes hold. */
+  metrics?: Record<string, MetricManifest>;
 };
 
 export type AutomationsManifest = {
@@ -210,6 +213,7 @@ export function toManifest(c: Contract): ContractManifest {
           } satisfies AutomationsManifest,
         }
       : {}),
+    ...(c.metrics && Object.keys(c.metrics).length ? { metrics: c.metrics } : {}),
   });
 }
 
@@ -227,20 +231,20 @@ export function contractHash(m: ContractManifest): Promise<string> {
 const DEFAULT_ADMINS = ["owner", "admin"];
 
 export function canRead(m: ContractManifest, role: Role, resource: string): boolean {
-  const r = m.resources[resource];
+  const r = own(m.resources, resource);
   if (!r) return false;
   if (r.read !== "*" && !r.read.includes(role)) return false;
-  const rr = m.roles?.[role];
+  const rr = own(m.roles, role);
   if (m.roles && !rr) return false;
   if (rr?.reads && rr.reads !== "*" && !rr.reads.includes(resource)) return false;
   return true;
 }
 
 export function canAct(m: ContractManifest, role: Role, intent: string): boolean {
-  const i = m.intents[intent];
+  const i = own(m.intents, intent);
   if (!i) return false;
   if (i.roles !== "*" && !i.roles.includes(role)) return false;
-  const rr = m.roles?.[role];
+  const rr = own(m.roles, role);
   if (m.roles && !rr) return false;
   if (rr?.intents && rr.intents !== "*" && !rr.intents.includes(intent)) return false;
   return true;
@@ -254,17 +258,17 @@ export function canAutomate(m: ContractManifest, role: Role): boolean {
 
 /** Whether an automation may run this intent unattended for this role. */
 export function canAutomateIntent(m: ContractManifest, role: Role, intent: string): boolean {
-  const i = m.intents[intent];
+  const i = own(m.intents, intent);
   return !!i?.automate && i.policy !== "confirm" && !i.destructive && !i.money && canAct(m, role, intent);
 }
 
 export function channelLabel(m: ContractManifest, channel: string): string {
-  return m.automations?.channels[channel]?.label ?? channel.replace(/_/g, " ");
+  return own(m.automations?.channels, channel)?.label ?? channel.replace(/_/g, " ");
 }
 
 /** Whether a role may make workspace-wide changes (share artifacts with edit rights, theme, labels). */
 export function canWorkspace(m: ContractManifest, role: Role): boolean {
-  return m.roles?.[role]?.workspace ?? DEFAULT_ADMINS.includes(role);
+  return own(m.roles, role)?.workspace ?? DEFAULT_ADMINS.includes(role);
 }
 
 export function readableResources(m: ContractManifest, role: Role): string[] {
@@ -272,7 +276,7 @@ export function readableResources(m: ContractManifest, role: Role): string[] {
 }
 
 export function fieldLabel(m: ContractManifest, resource: string, field: string): string {
-  const d = m.resources[resource]?.fields[field];
+  const d = own(own(m.resources, resource)?.fields, field);
   return d?.label ?? field.replace(/_/g, " ");
 }
 
@@ -281,5 +285,5 @@ export function themeLabel(m: ContractManifest, token: string): string {
 }
 
 export function resourceLabel(m: ContractManifest, resource: string): string {
-  return m.resources[resource]?.label ?? resource.replace(/_/g, " ");
+  return own(m.resources, resource)?.label ?? resource.replace(/_/g, " ");
 }

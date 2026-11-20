@@ -23,6 +23,8 @@ const NAMES: Record<string, string> = {
   conductorUrl: PRODUCT.conductorUrl,
   secretKey: ENV.secretKey,
   publishableKey: ENV.publishableKey,
+  artifactsTable: PRODUCT.artifactsTable,
+  templatesTable: PRODUCT.templatesTable,
 };
 
 export const fillNames = (source: string) =>

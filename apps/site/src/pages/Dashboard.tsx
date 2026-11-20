@@ -1,29 +1,28 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { ENV, PRODUCT } from "@bisque/core";
-import { type Account, appsOf, createApp, deleteApp, type HostApp, rotateKeys, toggleStep, useAccount, useAccountState } from "../account";
+import { type Account, accounts, type HostApp, useAccountSnapshot } from "../account";
 import { CopyButton } from "../Copy";
 import { Link, navigate } from "../router";
 import { SETUP_STEPS } from "../steps";
 import { usePageTitle } from "../usePageTitle";
-import { Field } from "./Auth";
+import { Field, FormError } from "./Auth";
 
 export function Dashboard({ path }: { path: string }) {
-  const account = useAccount();
-  useAccountState();
+  const { account } = useAccountSnapshot();
   useEffect(() => {
     if (!account) navigate(`/login?next=${encodeURIComponent(path)}`, { replace: true });
   }, [account, path]);
   if (!account) return null;
 
   const match = /^\/dashboard\/apps\/([^/]+)$/.exec(path);
-  if (match) return <AppDetail account={account} id={decodeURIComponent(match[1])} />;
-  if (path === "/dashboard/new") return <NewApp account={account} />;
+  if (match) return <AppDetail id={decodeURIComponent(match[1])} />;
+  if (path === "/dashboard/new") return <NewApp />;
   return <Overview account={account} />;
 }
 
 function Overview({ account }: { account: Account }) {
   usePageTitle("Dashboard");
-  const apps = appsOf(account.id);
+  const { apps } = useAccountSnapshot();
   return (
     <div className="wrap dash">
       <header className="dash-head">
@@ -64,15 +63,15 @@ function Overview({ account }: { account: Account }) {
   );
 }
 
-function NewApp({ account }: { account: Account }) {
+function NewApp() {
   usePageTitle("Add an app");
   const [name, setName] = useState("");
   const [origins, setOrigins] = useState("http://localhost:3000");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = createApp(account.id, { name, origins });
+    const r = await accounts().createApp({ name, origins });
     if (r.ok) navigate(`/dashboard/apps/${r.value.id}`);
     else {
       setErrors(r.errors);
@@ -108,6 +107,7 @@ function NewApp({ account }: { account: Account }) {
             </p>
           )}
         </div>
+        <FormError error={errors.form} />
         <button type="submit" className="btn btn-wide">
           Create app
         </button>
@@ -138,8 +138,8 @@ function KeyRow({ label, value, secret }: { label: string; value: string; secret
   );
 }
 
-function AppDetail({ account, id }: { account: Account; id: string }) {
-  const app = appsOf(account.id).find((a) => a.id === id);
+function AppDetail({ id }: { id: string }) {
+  const app = useAccountSnapshot().apps.find((a) => a.id === id);
   usePageTitle(app?.name ?? "App not found");
   if (!app) {
     return (
@@ -156,10 +156,10 @@ function AppDetail({ account, id }: { account: Account; id: string }) {
       </div>
     );
   }
-  return <AppPage account={account} app={app} />;
+  return <AppPage app={app} />;
 }
 
-function AppPage({ account, app }: { account: Account; app: HostApp }) {
+function AppPage({ app }: { app: HostApp }) {
   const [confirming, setConfirming] = useState<"rotate" | "delete" | null>(null);
   const env = `${PRODUCT.envPrefix}APP=${app.id}\n${ENV.publishableKey}=${app.publishableKey}\n${ENV.secretKey}=${app.secretKey}\n`;
   return (
@@ -187,7 +187,7 @@ function AppPage({ account, app }: { account: Account; app: HostApp }) {
               const done = app.done.includes(s.id);
               return (
                 <li key={s.id} className={done ? "done" : ""}>
-                  <input type="checkbox" id={`step-${s.id}`} checked={done} onChange={() => toggleStep(account.id, app.id, s.id)} />
+                  <input type="checkbox" id={`step-${s.id}`} checked={done} onChange={() => void accounts().toggleStep(app.id, s.id)} />
                   <div>
                     <label htmlFor={`step-${s.id}`}>{s.title}</label>
                     <p>
@@ -250,8 +250,8 @@ function AppPage({ account, app }: { account: Account; app: HostApp }) {
                   <button
                     type="button"
                     className="btn btn-small"
-                    onClick={() => {
-                      rotateKeys(account.id, app.id);
+                    onClick={async () => {
+                      await accounts().rotateKeys(app.id);
                       setConfirming(null);
                     }}
                   >
@@ -272,8 +272,8 @@ function AppPage({ account, app }: { account: Account; app: HostApp }) {
                   <button
                     type="button"
                     className="btn btn-danger btn-small"
-                    onClick={() => {
-                      deleteApp(account.id, app.id);
+                    onClick={async () => {
+                      await accounts().deleteApp(app.id);
                       navigate("/dashboard");
                     }}
                   >

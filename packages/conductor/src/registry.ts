@@ -1,15 +1,38 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { contractHash, type ContractManifest } from "@bisque/contract";
+import { formatProblems } from "@bisque/core";
+import { contractHash, validateManifest, type ContractManifest } from "@bisque/contract";
 import { ConductorError } from "./conductor";
 
 export type AppConfig = {
   app: string;
   /** BISQUE_SECRET_KEY: signs session tokens and authorizes `bisque push`. */
   secretKey: string;
+  /**
+   * Keys being rotated out. Tokens signed with them, and pushes that present
+   * them, are still accepted. Rotate by moving the old key here, deploying the
+   * new one to the host, then removing the old one once its tokens expire.
+   */
+  previousSecretKeys?: string[];
+  /**
+   * When set, `bisque push` must present this key and the secret key no
+   * longer authorizes it. The host's server holds the secret key; only CI
+   * needs this one, so a leak on either side has a smaller reach.
+   */
+  pushKey?: string;
   /** Origins allowed to call the conductor from a browser (the host app). */
   allowedOrigins: string[];
 };
+
+/** Every key that verifies a session token for this app, the current one first. */
+export function tokenKeys(a: AppConfig): string[] {
+  return [a.secretKey, ...(a.previousSecretKeys ?? [])].filter(Boolean);
+}
+
+/** Every key that authorizes `bisque push` for this app. */
+export function pushKeys(a: AppConfig): string[] {
+  return a.pushKey ? [a.pushKey] : tokenKeys(a);
+}
 
 export type ReviewRecord = { contractHash: string; signer: string; signedAt: string; [k: string]: unknown };
 export type StoredContract = { manifest: ContractManifest; hash: string; review: ReviewRecord; pushedAt: string };
@@ -80,6 +103,8 @@ export function staticRegistry(
   const load = () =>
     (ready ??= (async () => {
       for (const c of contracts) {
+        const shape = validateManifest(c.manifest);
+        if (shape.length) throw new Error(`the bundled ${c.manifest?.app ?? "?"} contract is malformed:\n${formatProblems(shape)}`);
         const hash = await contractHash(c.manifest);
         const signed = c.review?.contractHash === hash;
         if (!signed) opts.onUnsigned?.(c.manifest.app, hash);

@@ -13,6 +13,17 @@ Limits are checked before any model call.
 
 The built-in limiter counts per process, so each instance of the conductor enforces these on its own. To limit across instances, implement the `Limiter` interface over a shared store.
 
+- **Model tokens** count uncached input, output and cache writes, the same way for Anthropic, OpenAI and Gemini. OpenAI and Gemini report cached tokens inside their prompt totals, so they're subtracted, and a cached contract doesn't use up a budget.
+- **Limits per tenant.** A large customer's plan can allow more than the defaults. Set `{{env}}TENANT_LIMITS` to JSON keyed by tenant id (or `app/tenant`), such as `{"bigco": {"tenantPerMinute": 1000, "tenantTokensPerDay": 50000000}}`. In code, pass `memoryLimiter` or `kvLimiter` a function from the token's claims to that tenant's limits. A misspelled key fails at startup.
+
+## Large contracts
+
+The model gets a reference to your contract with every request, scoped to the user's role, so it never hears of tables that role can't read. Up to 48,000 characters (about 13k tokens), the reference is sent whole and cached per role. A larger contract, such as hundreds of tables, is focused per request. Tables the user's words point at are described field by field: their names, labels, fields, and the metrics and glossary terms that name them. Tables those reference, or are referenced by, come too, and so does everything the view being revised reads. The rest are named in one line. Change the threshold with the `referenceBudget` option.
+
+## Many customer names
+
+Values you share (`values: "share"`) go with each request: at most 200 per field, the names the user's words mention first. Filters on names still match against every value in your app, so a customer outside those 200 is found all the same.
+
 ## Responses
 
 | Status | Meaning                                                               | What to do                                   |
@@ -43,13 +54,20 @@ npx {{cli}}-conductor
 | ------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `{{env}}APPS`                                           | A JSON array of `{ app, secretKey, allowedOrigins }`, for several apps |
 | `{{env}}APP`, `{{secretKey}}`, `{{env}}ALLOWED_ORIGINS` | The same for one app. Origins are comma-separated                      |
+| `{{env}}PREVIOUS_SECRET_KEYS`                           | Comma-separated keys still accepted while you rotate the secret key    |
+| `{{env}}PUSH_KEY`                                       | When set, the only key that can push a contract                        |
 | `ANTHROPIC_API_KEY`                                     | The conductor's own model provider key                                 |
 | `{{env}}MODEL`                                          | Overrides the default model                                            |
 | `{{env}}DATA_DIR`                                       | Where pushed contracts and `usage.jsonl` live                          |
 | `{{env}}PROPOSALS_DIR`                                  | Keeps open proposals in owner-only files, so they survive a restart    |
+| `{{env}}REDIS_REST_URL`, `{{env}}REDIS_REST_TOKEN`      | A Redis over REST that several instances share (see below)             |
 | `PORT`                                                  | The port to listen on                                                  |
 
 `GET /health` answers with `{ ok: true, model }`.
+
+### Several instances
+
+On serverless functions, or behind a load balancer, give every instance the same Redis over REST. Contracts, open proposals and rate counts then live there, so a push reaches every instance and a user's limit holds wherever their request lands. Upstash's `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, and Vercel's `KV_REST_API_URL` and `KV_REST_API_TOKEN`, work as they are. For another store, pass `kvRegistry`, `kvProposals` and `kvLimiter` your own `KeyValue`: `get`, `set` with an expiry, `delete` and an atomic `incr`.
 
 ## Inside a Next.js app
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@bisque/core";
+import { BisqueError, canonicalJson, nest, own, problem, type Problem, type Role } from "@bisque/core";
 import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisque/contract";
-import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisque/ir";
+import { IRSchema, measureOf, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisque/ir";
 import { evalArgs } from "./args";
 import { describeDraft, localize } from "./describe";
 import { Args, Format, Label, Title, type ArgExpr, type Draft } from "./schema";
@@ -156,12 +156,12 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   if (a.when === "always" && !notifies.length) P.push(problem("when", "schema", 'when "always" is for notifications; an intent runs only for rows'));
   steps.forEach((step, i) => {
     if (isNotify(step)) {
-      if (!m.automations?.channels[step.notify])
+      if (!own(m.automations?.channels, step.notify))
         P.push(problem(`${at(i)}.notify`, "unknown_field", `unknown channel "${step.notify}" (channels: ${Object.keys(m.automations?.channels ?? {}).join(", ") || "none"})`));
       return;
     }
     const name = step.intent;
-    const intent = m.intents[name];
+    const intent = own(m.intents, name);
     if (!intent) P.push(problem(`${at(i)}.intent`, "unknown_intent", `unknown intent "${name}"`));
     else if (!intent.automate) P.push(problem(`${at(i)}.intent`, "role_denied", `${name} is not marked automate in the contract, so it only runs when a person clicks`));
     else if (!canAutomateIntent(m, opts.role, name)) P.push(problem(`${at(i)}.intent`, "role_denied", `role ${opts.role} cannot use ${name} in an automation`));
@@ -241,7 +241,7 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
   const intents = steps.filter((x): x is IntentStep => !isNotify(x));
   const each = a.repeat === "new" ? "new " : "";
   const labelOf = (name: string) => {
-    const i = m.intents[name];
+    const i = own(m.intents, name);
     return typeof i?.label === "string" ? i.label : i?.label ? localize(i.label, locale, m.defaultLocale) : name;
   };
   if (intents.length) {
@@ -259,7 +259,7 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
     changes.push(`Sends ${ch} to you only`);
   }
   if (a.repeat === "new") lines.push("A row is reported once, the first time it matches.");
-  const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => m.intents[x.intent]?.batch ?? 1));
+  const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => own(m.intents, x.intent)?.batch ?? 1));
   lines.push(`At most ${cap} ${cap === 1 ? "row" : "rows"} per run.`);
   return { title: localize(a.title, locale, m.defaultLocale), lines, reads: d.reads, changes };
 }
@@ -327,7 +327,31 @@ export type AutomationState = {
   progress?: Record<string, number>;
   /** Runs in a row that ended in "error"; reset by any run that does not. */
   failures?: number;
+  /** The owner paused the rule: it does not run until they resume it. */
+  paused?: boolean;
+  /** The owner snoozed the rule: it does not run before this time (ISO). */
+  snoozedUntil?: string;
+  /** The latest runs, newest first, for the owner to see what the rule did. */
+  runs?: AutomationRun[];
 };
+
+export type AutomationRun = { at: string; status: NonNullable<AutomationState["lastStatus"]>; count: number; message?: string };
+
+/** Runs kept in `state.runs`. */
+export const RUN_HISTORY = 20;
+
+/** The state with the rule paused or resumed. Resuming also ends a snooze. */
+export function pauseAutomation(state: AutomationState, paused: boolean): AutomationState {
+  const { snoozedUntil: _, ...rest } = state;
+  return paused ? { ...state, paused: true } : { ...rest, paused: undefined };
+}
+
+/** The state with the rule snoozed until a time (at most 90 days away), or the snooze ended with null. */
+export function snoozeAutomation(state: AutomationState, until: Date | null, now = new Date()): AutomationState {
+  if (!until) return { ...state, snoozedUntil: undefined };
+  const latest = new Date(now.getTime() + 90 * 86_400_000);
+  return { ...state, snoozedUntil: (until > latest ? latest : until).toISOString() };
+}
 
 /** Runs in a row that must fail before the owner is told. */
 export const ALERT_AFTER_FAILURES = 3;
@@ -367,14 +391,14 @@ export type RunnableAutomation = {
 export type RunAutomationOptions = {
   manifest: ContractManifest;
   now?: Date;
-  /** Rows of one resource for the owner, scoped and capped by the host, as for `serveQuery`. Give this or `query`. */
+  /** Rows of one resource for the owner, scoped and capped by the host, as for `serveQuery`. */
   load?: (resource: string) => Promise<Row[]>;
   /**
-   * Runs the automation's validated query as the owner, in place of `load`,
-   * for hosts whose data is in a database: `(ir, { today }) => runSql(ir, { ...db, manifest, today })`
-   * with `runSql` from @bisque/sql. `today` is the owner's date in the contract's time zone.
+   * Instead of `load`: runs the automation's query where the data lives, as
+   * the owner, e.g. `(ir, { today }) => serveSql({ ir, today }, { manifest, role, from, query })`.
+   * Nothing is loaded whole, so this suits tables too large for `load`.
    */
-  query?: (ir: IR, opts: { today: string }) => Promise<QueryResult>;
+  query?: (ir: IR, ctx: { today: string }) => Promise<QueryResult>;
   /** Delivers a message on one of the contract's channels, to the owner. */
   notify?: (message: AutomationMessage) => Promise<void>;
   /** Calls an intent as the owner, through the host's own write path. */
@@ -388,6 +412,23 @@ export type RunOutcome = { ran: boolean; state: AutomationState; problems?: Prob
 
 const MAX_SEEN = 2000;
 
+/** The `load` path: every touched resource in memory, then the in-memory executor. */
+async function loadAndRun(ir: IR, m: ContractManifest, today: string, load: RunAutomationOptions["load"]): Promise<QueryResult> {
+  if (!load) throw new BisqueError("pass load or query to runAutomation");
+  const touched = [ir.scan, ...(ir.join ?? []).map((j) => j.to)];
+  const loaded = new Map<string, Row[]>();
+  await Promise.all(touched.map(async (res) => loaded.set(res, await load(res))));
+  return runIR(
+    ir,
+    (res) => {
+      const rows = loaded.get(res);
+      if (!rows) throw new BisqueError(`resource ${res} was not loaded`);
+      return rows;
+    },
+    { manifest: m, today },
+  );
+}
+
 /**
  * Runs one automation if it is due, on the host's server. Re-validates it
  * against the contract and role as they are now; a rule that no longer
@@ -395,6 +436,18 @@ const MAX_SEEN = 2000;
  */
 export async function runAutomation(r: RunnableAutomation, opts: RunAutomationOptions): Promise<RunOutcome> {
   const out = await runOnce(r, opts);
+  const s0 = out.state;
+  if (out.ran && s0.lastStatus) {
+    const run: AutomationRun = {
+      at: s0.lastRunAt ?? (opts.now ?? new Date()).toISOString(),
+      status: s0.lastStatus,
+      count: s0.lastCount ?? 0,
+      ...(s0.lastMessage ? { message: s0.lastMessage } : {}),
+    };
+    s0.runs = [run, ...(r.state?.runs ?? [])].slice(0, RUN_HISTORY);
+  }
+  // A snooze that has ended is cleared, so the state says what is true now.
+  if (s0.snoozedUntil && new Date(s0.snoozedUntil) <= (opts.now ?? new Date())) s0.snoozedUntil = undefined;
   const before = r.state ?? {};
   const s = out.state;
   if (s.lastStatus === "broken") {
@@ -412,24 +465,6 @@ function titleOf(a: unknown, opts: RunAutomationOptions): string {
   const t = (a as { title?: unknown } | null)?.title;
   if (t && typeof t === "object") return localize(t as Record<string, string>, opts.locale ?? m.defaultLocale, m.defaultLocale) || "Automation";
   return "Automation";
-}
-
-async function queryRows(ir: IR, today: string, opts: RunAutomationOptions): Promise<QueryResult> {
-  if (opts.query) return opts.query(ir, { today });
-  const load = opts.load;
-  if (!load) throw new BisqueError("runAutomation needs load or query");
-  const touched = [ir.scan, ...(ir.join ?? []).map((j) => j.to)];
-  const loaded = new Map<string, Row[]>();
-  await Promise.all(touched.map(async (res) => loaded.set(res, await load(res))));
-  return runIR(
-    ir,
-    (res) => {
-      const rows = loaded.get(res);
-      if (!rows) throw new BisqueError(`resource ${res} was not loaded`);
-      return rows;
-    },
-    { manifest: opts.manifest, today },
-  );
 }
 
 async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promise<RunOutcome> {
@@ -453,12 +488,15 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
   }
   const a = v.automation;
   const tz = m.automations?.timeZone ?? "UTC";
+  // Paused and snoozed rules wait; "Run now" (force) still runs them, as the owner asked.
+  if (!opts.force && state.paused) return { ran: false, state };
+  if (!opts.force && state.snoozedUntil && new Date(state.snoozedUntil) > now) return { ran: false, state };
   if (!opts.force && !isDue(a.schedule, { now, lastRunAt: state.lastRunAt, createdAt: r.createdAt, timeZone: tz })) return { ran: false, state };
 
   const done = (s: Partial<AutomationState>): RunOutcome => ({ ran: true, state: { ...state, ...s, lastRunAt: now.toISOString() } });
   try {
     const today = localParts(now, tz).date;
-    const result = await queryRows(a.data, today, opts);
+    const result = opts.query ? await opts.query(a.data, { today }) : await loadAndRun(a.data, m, today, opts.load);
 
     const keyOf = (row: Row) => (a.key ? String(row[a.key] ?? "") : canonicalJson(row));
     const seen = new Set(state.seen ?? []);
@@ -490,38 +528,60 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
 
     if (!opts.act) throw new BisqueError("this host cannot run intents from automations");
     // The smallest batch of any step bounds how many rows one run takes on.
-    const cap = Math.min(...intents.map((x) => m.intents[x.intent]?.batch ?? 1), MAX_REPORTED_ROWS);
+    const cap = Math.min(...intents.map((x) => own(m.intents, x.intent)?.batch ?? 1), MAX_REPORTED_ROWS);
     const batch = report.slice(0, cap);
     const progress: Record<string, number> = { ...state.progress };
     const failed: string[] = [];
     const finished: Row[] = [];
+    const act = async (intent: string, args: Record<string, unknown>) => {
+      // A handler that throws is a failed step like one that answers ok: false, so the run keeps what it already did.
+      try {
+        return await opts.act!(intent, args);
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : String(e) };
+      }
+    };
     for (const row of batch) {
       const k = keyOf(row);
+      // progress[k] === intents.length: every intent ran and only the message is owed, so nothing runs twice.
       let step = progress[k] ?? 0;
       for (; step < intents.length; step++) {
-        const res = await opts.act(intents[step].intent, evalArgs(intents[step].args, { row, today }));
+        const res = await act(intents[step].intent, evalArgs(intents[step].args, { row, today }));
         if (!res.ok) {
           failed.push(res.message ?? "failed");
           break;
         }
       }
       if (step < intents.length) progress[k] = step;
-      else {
-        delete progress[k];
-        finished.push(row);
-      }
+      else finished.push(row);
     }
-    // Only rows that went through every step count as seen: a failed row resumes at its failed step next run.
-    const finishedKeys = finished.map(keyOf);
-    const seenAfter = a.repeat === "new" ? [...(state.seen ?? []), ...finishedKeys].slice(-MAX_SEEN) : state.seen;
     // Rows that left the query (closed by hand, say) need no resuming.
     const live = new Set(result.rows.map(keyOf));
     for (const k of Object.keys(progress)) if (!live.has(k)) delete progress[k];
-    if (notify && (finished.length || a.when === "always")) await sendTo(finished);
+    let notifyError: string | undefined;
+    if (notify && (finished.length || a.when === "always")) {
+      try {
+        await sendTo(finished);
+      } catch (e) {
+        notifyError = e instanceof Error ? e.message : String(e);
+      }
+    }
+    // A row is done once every step ran and its message, if any, went out; until then it waits at the step it reached.
+    const delivered = notifyError ? [] : finished;
+    for (const row of finished) {
+      if (notifyError) progress[keyOf(row)] = intents.length;
+      else delete progress[keyOf(row)];
+    }
+    const seenAfter = a.repeat === "new" ? [...(state.seen ?? []), ...delivered.map(keyOf)].slice(-MAX_SEEN) : state.seen;
+    const message = notifyError
+      ? `${finished.length} row(s) handled but the message failed: ${notifyError}`
+      : failed.length
+        ? `${failed.length} of ${batch.length} failed: ${failed[0]}`
+        : undefined;
     return done({
-      lastStatus: failed.length ? "error" : notify && (finished.length || a.when === "always") ? "sent" : "acted",
-      lastCount: finished.length,
-      lastMessage: failed.length ? `${failed.length} of ${batch.length} failed: ${failed[0]}`.slice(0, 500) : undefined,
+      lastStatus: failed.length || notifyError ? "error" : notify && (finished.length || a.when === "always") ? "sent" : "acted",
+      lastCount: delivered.length,
+      lastMessage: message?.slice(0, 500),
       seen: seenAfter,
       progress: Object.keys(progress).length ? progress : undefined,
     });
@@ -561,4 +621,40 @@ Notifications always go to the user who owns the automation; never ask for or wr
 /** Equality of two automations as saved data (for "no change" checks). */
 export function sameAutomation(a: Automation, b: Automation): boolean {
   return canonicalJson(a) === canonicalJson(b);
+}
+
+/**
+ * A saved view as a digest automation: "send me this table every Monday".
+ * Same query, sent on a schedule to its owner. A view whose filters follow
+ * the page (a bound param such as the month on screen) cannot run unattended,
+ * since there is no page; it is refused with a reason instead of guessing.
+ * The result still goes through validateAutomation, like any proposal.
+ */
+export function automationFromView(
+  d: Draft,
+  m: ContractManifest,
+  opts: { role: Role; schedule: Schedule; channel: string; locale?: string },
+): { automation?: Automation; problems: Problem[] } {
+  const body = d.body;
+  if (Object.keys(body.params ?? {}).length || JSON.stringify(body.data).includes('"param"'))
+    return { problems: [problem("body.params", "context", "this view follows the page or has its own controls, so it cannot run on a schedule; ask for an automation instead")] };
+  const columnsOf = (): string[] => {
+    if (body.component === "table" || body.component === "grid" || body.component === "actionTable") return body.encode.columns.map((c) => c.field);
+    return [...(body.data.groupBy ?? []), ...(body.data.select ?? []), ...(body.data.measures ?? []).map((x) => measureOf(x).as)];
+  };
+  const automation = {
+    kind: "automation",
+    title: body.title,
+    schedule: opts.schedule,
+    data: { ...body.data, limit: Math.min(body.data.limit, MAX_REPORTED_ROWS) },
+    when: "always",
+    repeat: "all",
+    columns: columnsOf()
+      .slice(0, 8)
+      .map((field) => ({ field })),
+    then: { notify: opts.channel },
+    manifest: { reads: d.manifest.reads, acts: [], channels: [opts.channel] },
+  };
+  const v = validateAutomation(automation, m, { role: opts.role });
+  return v.ok && v.automation ? { automation: v.automation, problems: [] } : { problems: v.problems };
 }

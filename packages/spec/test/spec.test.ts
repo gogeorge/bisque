@@ -100,6 +100,9 @@ describe("describer (Fig. 8b, Invariant 4)", () => {
     expect(d).toMatchInlineSnapshot(`
       {
         "changes": [],
+        "checks": [
+          "Adds up sales value (RON), not pieces.",
+        ],
         "lines": [
           "Sum of sales value (RON) in October 2026, from each key account to each product.",
           "Each flow is labelled with its share of the key account's total.",
@@ -128,8 +131,8 @@ describe("describer (Fig. 8b, Invariant 4)", () => {
   it("diffs a refinement (Flow A, A5)", () => {
     expect(diffDrafts(sankeyDraft as unknown as Draft, sankeyRefinedDraft as unknown as Draft, m)).toEqual([
       "Measure: sales value (RON) → pieces",
-      "Filter: + Metro, TABAC",
-      "Title: Sales flow: key account → product → Pieces flow: Metro and TABAC → product",
+      "Filter: + Alder, Brightway",
+      "Title: Sales flow: key account → product → Pieces flow: Alder and Brightway → product",
     ]);
   });
 });
@@ -166,9 +169,9 @@ describe("render diagnostics (I1, P1 exception b)", () => {
     });
     expect(DiagnosticsSchema.safeParse(diag).success).toBe(true);
     expect(repairReason(diag)).toBeNull();
-    expect(DiagnosticsSchema.safeParse({ ...diag, distinct: { Metro: "1" } }).success).toBe(true);
+    expect(DiagnosticsSchema.safeParse({ ...diag, distinct: { Alder: "1" } }).success).toBe(true);
     expect(DiagnosticsSchema.safeParse({ ...diag, rows: 58 }).success).toBe(false);
-    expect(DiagnosticsSchema.safeParse({ ...diag, sample: ["Metro"] }).success).toBe(false);
+    expect(DiagnosticsSchema.safeParse({ ...diag, sample: ["Alder Foods"] }).success).toBe(false);
   });
 
   it("asks for repair on empty results", async () => {
@@ -198,6 +201,8 @@ describe("args and migration", () => {
             fields: (({ value_ron, ...r }) => ({ ...r, value: z.number().meta({ renamedFrom: "value_ron" }) }))(contract.resources.sales.fields),
           },
         },
+        // A metric names fields too: the contract's author renames it there as well, or the contract is refused.
+        metrics: { ...contract.metrics, sales_value: { ...contract.metrics!.sales_value, field: "value" } as never },
       }),
     );
     const migrated = migrateDraft(sankeyDraft as unknown as Draft, contractDiff(m, next).renames)!;

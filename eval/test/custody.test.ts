@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ScriptedProvider } from "@bisque/conductor";
 import { DiagnosticsSchema } from "@bisque/spec";
 import { CORPUS, runCorpus, scanCanaries, scriptedProvider, seedCanaries } from "../src";
 
@@ -18,6 +19,31 @@ describe("H3 custody on the 4caster corpus", async () => {
     expect(wrong).toEqual([]);
     expect(run.results.filter((r) => r.outcome === "proposal" || r.outcome === "automation").every((r) => r.hostValid)).toBe(true);
     expect(run.results.filter((r) => r.outcome === "automation").map((r) => r.id)).toEqual(expect.arrayContaining(["auto-expiring", "auto-workflow"]));
+  });
+
+  it("H2 is not vacuous: a plausible but wrong number is caught", async () => {
+    // The classic slip: the average of each line's price, instead of total value over total pieces.
+    const draft = {
+      kind: "spec",
+      body: {
+        component: "kpi",
+        title: { en: "Average price", ro: "Preț mediu" },
+        data: { scan: "sales", where: [["month", "=", { param: "month" }]], measures: [{ avg: "value_ron", as: "value" }], limit: 1 },
+        params: { month: { bind: "host.context.month" } },
+        encode: { value: "value" },
+      },
+      manifest: { reads: ["sales"], acts: [] },
+      placement: { slot: "month.below-table" },
+    };
+    const wrongAvg = new ScriptedProvider(() => [{ type: "tool_use", id: "t1", name: "propose_spec", input: { draft } }]);
+    const one = await runCorpus({ provider: wrongAvg, store, corpus: CORPUS.filter((c) => c.id === "m-avg-price") });
+    expect(one.results[0]).toMatchObject({ outcome: "proposal", hostValid: true, correct: false, wrong: "no column has the values of price" });
+  });
+
+  it("H2: every proposal with a reference answer has the right numbers", () => {
+    const checked = run.results.filter((r) => r.correct !== undefined);
+    expect(checked.map((r) => r.id)).toEqual(["c-pieces-product", "m-sales-ka", "m-avg-price", "m-open-campaigns"]);
+    expect(checked.filter((r) => !r.correct).map((r) => `${r.id}: ${r.wrong}`)).toEqual([]);
   });
 
   it("H3 = 0: no record canary reaches the conductor or the model", () => {

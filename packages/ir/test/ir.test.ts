@@ -151,8 +151,8 @@ describe("in-memory executor", () => {
   });
 
   it("resolves match filters locally, with ambiguity reported, not guessed", async () => {
-    const res = await run({ ...sankeyIR, where: [...sankeyIR.where!, ["key_accounts.name", "match", ["metro", "tabac"]]] }, { month: "2026-10-01" });
-    expect(new Set(res.rows.map((r) => r["key_accounts.name"]))).toEqual(new Set(["Metro", "TABAC"]));
+    const res = await run({ ...sankeyIR, where: [...sankeyIR.where!, ["key_accounts.name", "match", ["alder foods", "brightway markets"]]] }, { month: "2026-10-01" });
+    expect(new Set(res.rows.map((r) => r["key_accounts.name"]))).toEqual(new Set(["Alder Foods", "Brightway Markets"]));
     expect(res.resolution.map((r) => r.status)).toEqual(["exact", "exact"]);
     const amb = await run({ scan: "products", where: [["name", "match", ["ciocolata"]]], select: ["name"], limit: 50 });
     expect(amb.resolution[0].status).toBe("ambiguous");
@@ -186,5 +186,18 @@ describe("in-memory executor", () => {
 
   it("refuses undeclared joins even if called without validation", () => {
     expect(() => runIR({ scan: "sales", join: [{ on: "month", to: "products" }], select: ["id"], limit: 1 }, () => [], { manifest: m })).toThrow(/undeclared join/);
+  });
+});
+
+describe("operators and their values", () => {
+  it("compares with one value, and takes a list only for in and notIn", async () => {
+    const { toManifest } = await import("@bisque/contract");
+    const { contract } = await import("../../../examples/4caster-fixture/src");
+    const m = toManifest(contract);
+    const where = (c: unknown) => validateIR({ scan: "key_accounts", where: [c], select: ["name"], limit: 5 }, m, { role: "member" });
+    for (const op of ["=", "!=", "<", "<=", ">", ">="])
+      expect(where(["name", op, ["Alder Foods"]]).problems.map((p) => p.message)).toContainEqual(expect.stringMatching(/use "in" for a list/));
+    expect(where(["name", "in", ["Alder Foods"]]).ok).toBe(true);
+    expect(where(["name", "=", "Alder Foods"]).ok).toBe(true);
   });
 });

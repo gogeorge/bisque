@@ -66,7 +66,13 @@ export class GeminiProvider implements ModelProvider {
     return {
       content,
       stopReason,
-      usage: { input: u.promptTokenCount ?? 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), cacheRead: u.cachedContentTokenCount ?? 0, cacheWrite: 0 },
+      // promptTokenCount includes cached content; input counts only the rest, as Anthropic's does.
+      usage: {
+        input: Math.max(0, (u.promptTokenCount ?? 0) - (u.cachedContentTokenCount ?? 0)),
+        output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0),
+        cacheRead: u.cachedContentTokenCount ?? 0,
+        cacheWrite: 0,
+      },
       model: json.modelVersion ?? this.model,
       provider: this.name,
     };

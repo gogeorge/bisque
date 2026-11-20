@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Column, QueryResult } from "@bisque/ir";
+import { previousPeriod, type Column, type IR, type QueryResult } from "@bisque/ir";
 import { validateDraft, type Draft, type DraftValidation, type Spec } from "@bisque/spec";
 import { useBisque } from "./provider";
 
@@ -16,6 +16,11 @@ export function paramValues(spec: Spec, context: Record<string, unknown>, overri
   return out;
 }
 
+/** The previous-period comparison a headline number asks for, if any. */
+export function compareOf(spec: Spec) {
+  return spec.component === "kpi" || spec.component === "stats" ? spec.encode.compare : undefined;
+}
+
 /** Context keys a spec needs from the page that the page has not provided. */
 export function missingContext(spec: Spec, context: Record<string, unknown>): string[] {
   return Object.values(spec.params ?? {})
@@ -27,6 +32,12 @@ export function missingContext(spec: Spec, context: Record<string, unknown>): st
 export type QueryState = {
   validation: DraftValidation;
   result?: QueryResult;
+  /**
+   * For a number with `compare`: the same query one period earlier. Absent
+   * while it runs, or when the period's filter values are not dates it can
+   * move (then no comparison is shown, rather than a wrong one).
+   */
+  previous?: QueryResult;
   columns: Record<string, Column>;
   params: Record<string, unknown>;
   error?: string;
@@ -45,20 +56,24 @@ export function useDraftQuery(draft: Draft, context: Record<string, unknown>, ov
   const validation = useMemo(() => validateDraft(draft, manifest, { role }), [draft, manifest, role]);
   const params = paramValues(draft.body, context, overrides);
   const paramKey = JSON.stringify(params);
-  const [state, setState] = useState<{ key: string; result?: QueryResult; error?: string } | null>(null);
-  const key = `${dataVersion}|${paramKey}|${JSON.stringify(draft.body.data)}`;
+  const [state, setState] = useState<{ key: string; result?: QueryResult; previous?: QueryResult; error?: string } | null>(null);
+  const compare = validation.draft ? compareOf(validation.draft.body) : undefined;
+  const key = `${dataVersion}|${paramKey}|${today ?? ""}|${JSON.stringify(draft.body.data)}|${JSON.stringify(compare ?? null)}`;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: params is a new object each render; `key` already carries its value.
   useEffect(() => {
     if (!validation.ok || !validation.draft) return;
     let live = true;
-    executor
-      .run(validation.draft.body.data, { manifest, params, today })
-      .then((result) => live && setState({ key, result }))
+    const ir = validation.draft.body.data;
+    const earlier = compare ? previousPeriod(ir, compare.field, compare.by, { params, today }) : null;
+    // The previous period is a second ordinary query; if it fails, the number still shows, without the comparison.
+    const prev: Promise<QueryResult | undefined> = earlier ? executor.run(earlier as IR, { manifest, params, today }).catch(() => undefined) : Promise.resolve(undefined);
+    Promise.all([executor.run(ir, { manifest, params, today }), prev])
+      .then(([result, previous]) => live && setState({ key, result, previous }))
       .catch((e: unknown) => live && setState({ key, error: e instanceof Error ? e.message : String(e) }));
     return () => void (live = false);
   }, [validation, key, executor, manifest, today]);
 
   const current = state?.key === key ? state : null;
-  return { validation, columns: validation.columns, params, result: current?.result, error: current?.error, loading: validation.ok && !current };
+  return { validation, columns: validation.columns, params, result: current?.result, previous: current?.previous, error: current?.error, loading: validation.ok && !current };
 }

@@ -75,6 +75,14 @@ server. The browser sends only the query. The server reads tenant, user and
 role from its own session, never from the request, and passes a `load(resource)`
 that returns that tenant's rows with an explicit column list. Write one
 loader per contract resource, and add a test that the two lists match.
+When tables are too large to load whole, use `serveSql` instead: its
+`from(resource)` returns that tenant's rows as an `sql` fragment (a table
+with `scopedTable`, or a view), and the query runs in the database.
+In Next.js, mount either with `createQueryRoute` from `@bisque/next/query`
+and point the browser at it with `remoteExecutor(httpQueryTransport(url))`.
+The route's session reader returns `null` for a signed-out user; never let
+it fall back to a default tenant. If the contract declares automations, pass
+the scheduler the same `load`, or `query` built on `serveSql`.
 
 ## S4: intents
 

@@ -46,6 +46,13 @@ export const ProposeRequestSchema = z
     automations: z.boolean().optional(),
     /** The automation being refined, when the user is revising one. */
     currentAutomation: AutomationSchema.optional(),
+    /** What the user told the assistant about how they work ("use pieces, not RON"): their own words, sent with each prompt. */
+    instructions: z.string().max(500).optional(),
+    /** Words the workspace's admins defined ("big accounts": "Alder and Brightway"), on top of the contract's glossary. */
+    glossary: z
+      .record(z.string().min(1).max(40), z.string().min(1).max(200))
+      .refine((g) => Object.keys(g).length <= 30, "at most 30 terms")
+      .optional(),
   })
   .strict();
 export type ProposeRequest = z.input<typeof ProposeRequestSchema>;
@@ -57,7 +64,8 @@ export type ProposeResponse =
   | { type: "ask"; question: string; options: string[] }
   | { type: "answer"; text: string }
   | { type: "limit"; message: string; capability: string; nearest?: string }
-  | { type: "error"; message: string; problems?: { path: string; message: string }[] };
+  /** `retryAfterSeconds`: the conductor's limit for this user or tenant was reached; the composer waits this long. */
+  | { type: "error"; message: string; problems?: { path: string; message: string }[]; retryAfterSeconds?: number };
 
 export type DiagnosticsResponse = { type: "ok"; note?: string } | Extract<ProposeResponse, { type: "proposal" | "error" }>;
 

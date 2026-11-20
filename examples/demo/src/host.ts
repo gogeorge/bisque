@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { Identity, IntentHandler } from "@bisque/core";
 import { toManifest } from "@bisque/contract";
 import { memoryExecutor, type Row } from "@bisque/ir";
-import { runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@bisque/spec";
-import { localStorageArtifactStore, httpConductorClient } from "@bisque/react";
+import { pauseAutomation, runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@bisque/spec";
+import { localStorageArtifactStore, localStorageTemplateStore, httpConductorClient } from "@bisque/react";
 import { contract, createActions, createHostState, derivedResources, seedStore, DEMO_TODAY, type Store } from "@bisque/fixture-4caster";
 import { recordingFetch, recordIntents, recordStore } from "./inspector/bus";
 
@@ -26,6 +26,9 @@ export const ARTIFACTS_KEY = "bisque.demo.artifacts";
 export const artifactStore = recordStore(localStorageArtifactStore(ARTIFACTS_KEY));
 /** The hosted build answers in this page (see inpage.ts); the local build never bundles it. */
 const inPage: typeof fetch = async (input, init) => (await import("./inpage")).inPageFetch(input, init);
+export const TEMPLATES_KEY = "bisque.demo.templates";
+/** Workspace templates: Ana sends one, Mihai (admin) approves it, both can add it. */
+export const templateStore = localStorageTemplateStore(TEMPLATES_KEY);
 /** A conductor client with its own token cache; make a new one when the signed-in user changes. */
 export const makeConductor = () => httpConductorClient({ url: __CONDUCTOR_URL__, tokenUrl: "/api/bisque/token", fetch: recordingFetch(__IN_PAGE__ ? inPage : undefined) });
 export const conductor = makeConductor();
@@ -111,6 +114,14 @@ export async function saveAutomation(user: Identity, automation: Automation, rep
   const id = `a_${Date.now().toString(36)}`;
   write(AUTOMATIONS_KEY, [...all, { id, owner: user.user, automation: v.automation, createdAt: new Date().toISOString(), state: {} }]);
   return { ok: true, id };
+}
+
+/** The owner pauses or resumes a rule: only its state changes, as the host's own settings page would do. */
+export function setAutomationPaused(id: string, paused: boolean) {
+  write(
+    AUTOMATIONS_KEY,
+    getAutomations().automations.map((a) => (a.id === id ? { ...a, state: pauseAutomation(a.state, paused) } : a)),
+  );
 }
 
 export function deleteAutomation(id: string) {

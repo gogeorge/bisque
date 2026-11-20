@@ -18,7 +18,7 @@ export const contract = defineBisque({
   defaultLocale: "en",
   glossary: {
     sales: "Monetary value of delivered orders in RON excl. VAT (sales.value_ron), unless the user says pieces (qty_pieces).",
-    "key account": "A retail customer such as Metro or TABAC (resource key_accounts).",
+    "key account": "A retail customer such as Alder Foods or Brightway Markets (resource key_accounts).",
   },
   resources: {
     products: {
@@ -108,7 +108,14 @@ export const contract = defineBisque({
       policy: "confirm",
       rate: { perMinute: 5 },
       batch: 20,
-      fields: { discountPct: { label: "discount", format: "percent" }, keyAccountIds: { label: "key accounts", format: "list" } },
+      fields: {
+        name: { label: "campaign" },
+        productIds: { label: "products", format: "list" },
+        keyAccountIds: { label: "key accounts", format: "list" },
+        dateFrom: { label: "from", format: "date" },
+        dateTo: { label: "to", format: "date" },
+        discountPct: { label: "discount", format: "percent" },
+      },
     },
     "price.set": {
       describe: "Set a sell price from a date. keyAccountId null sets the list price.",
@@ -118,6 +125,21 @@ export const contract = defineBisque({
       money: true,
       fields: { price: { format: "money" }, validFrom: { label: "valid from", format: "date" } },
     },
+  },
+  // The numbers people ask for by name, defined once, so every view of "sales" agrees.
+  metrics: {
+    sales_value: {
+      label: "sales value",
+      resource: "sales",
+      agg: "sum",
+      field: "value_ron",
+      format: "money",
+      unit: "RON",
+      describe: "delivered orders at the price in force, RON excl. VAT",
+    },
+    pieces_sold: { label: "pieces sold", resource: "sales", agg: "sum", field: "qty_pieces", format: "number", unit: "pieces" },
+    avg_price: { label: "average price per piece", ratio: ["sales_value", "pieces_sold"], format: "money", unit: "RON" },
+    open_campaigns: { label: "open campaigns", resource: "campaigns", agg: "count", field: "*", where: [["status", "in", ["planned", "active"]]] },
   },
   automations: {
     cadence: "day",

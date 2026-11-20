@@ -136,3 +136,98 @@ describe("provider", () => {
     expect(undone.rev).toBe(3);
   });
 });
+
+describe("navigation", () => {
+  it("calls the host's latest handler with checked arguments, and nothing inherited", async () => {
+    const host = createHostState(seedStore());
+    const calls: unknown[] = [];
+    let answers: boolean[] = [];
+    function Nav() {
+      const b = useBisque();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            (answers = [b.navigate("open.product", { productId: "p1" }), b.navigate("open.product", { productId: 5 }), b.navigate("constructor", {}), b.navigate("toString", {})])
+          }
+        >
+          Go
+        </button>
+      );
+    }
+    render(
+      <BisqueProvider
+        config={contract}
+        executor={memoryExecutor(host.get, derivedResources)}
+        store={memoryArtifactStore()}
+        navigation={{ "open.product": (a: unknown) => void calls.push(a) }}
+        identity={ana}
+      >
+        <Nav />
+      </BisqueProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    expect(answers).toEqual([true, false, false, false]);
+    expect(calls).toEqual([{ productId: "p1" }]);
+  });
+});
+
+describe("artifact menu actions", () => {
+  it("turn a conflict or a store failure into a toast, and never reject", async () => {
+    const host = createHostState(seedStore());
+    const inner = memoryArtifactStore();
+    const failing: ArtifactStore = {
+      ...inner,
+      saveRevision: async (a) => {
+        throw new RevisionConflict(a);
+      },
+      archive: async () => {
+        throw new Error("the database is read-only");
+      },
+    };
+    const settled: string[] = [];
+    function Menu() {
+      const b = useBisque();
+      const a = { id: "x", rev: 1, owner: "ana", tenant: "stv-foods", visibility: "private", status: "live", draft: sankeyDraft } as never;
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            b.setVisibility(a, "workspace").then(() => settled.push("share"));
+            b.remove(a).then(() => settled.push("remove"));
+          }}
+        >
+          Act
+        </button>
+      );
+    }
+    render(
+      <BisqueProvider config={contract} executor={memoryExecutor(host.get, derivedResources)} store={failing} identity={ana}>
+        <Menu />
+      </BisqueProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Act" }));
+    await waitFor(() => expect(settled.sort()).toEqual(["remove", "share"]));
+    expect(await screen.findByText(/changed elsewhere/)).toBeTruthy();
+    expect(await screen.findByText("the database is read-only")).toBeTruthy();
+  });
+});
+
+describe("signed-in user changes", () => {
+  it("makes the conductor client forget its token", async () => {
+    const host = createHostState(seedStore());
+    let forgotten = 0;
+    const conductor = { propose: async () => ({ type: "answer", text: "" }) as never, diagnostics: async () => ({ type: "ok" }) as never, forget: () => void forgotten++ };
+    const view = (identity: Identity) => (
+      <BisqueProvider config={contract} executor={memoryExecutor(host.get, derivedResources)} store={memoryArtifactStore()} conductor={conductor} identity={identity}>
+        <span>x</span>
+      </BisqueProvider>
+    );
+    const { rerender } = render(view(ana));
+    rerender(view({ ...ana }));
+    expect(forgotten).toBe(0);
+    rerender(view({ ...ana, user: "mihai" }));
+    rerender(view({ ...ana, user: "mihai", role: "admin" }));
+    expect(forgotten).toBe(2);
+  });
+});

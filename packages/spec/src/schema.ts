@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IRSchema, Literal } from "@bisque/ir";
+import { BUCKETS, IRSchema, Literal } from "@bisque/ir";
 
 /** Display strings, per locale. Length caps are part of P6 (chrome integrity). */
 export const Title = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(80));
@@ -55,12 +55,35 @@ export const ParamSchema = z.union([
 ]);
 export type Param = z.infer<typeof ParamSchema>;
 
-const Column = z.object({ field: z.string(), label: Label.optional(), format: Format.optional() }).strict();
+/**
+ * A rule that marks a cell: when the column's value compares true, the cell
+ * takes one of three tones. Tones are words the renderer maps to its own
+ * colours, never CSS (Invariant 7).
+ */
+export const TONES = ["good", "bad", "warn"] as const;
+export const Highlight = z.object({ op: z.enum(["<", "<=", ">", ">=", "=", "!="]), value: z.union([z.number(), z.string().max(80)]), tone: z.enum(TONES) }).strict();
+export type Highlight = z.infer<typeof Highlight>;
+
+const Column = z
+  .object({
+    field: z.string(),
+    label: Label.optional(),
+    format: Format.optional(),
+    /** Up to three rules; the first that matches wins. */
+    highlight: z.array(Highlight).max(3).optional(),
+    /** A bar in the cell, as long as the value's share of the column's largest. Number columns only. */
+    bar: z.boolean().optional(),
+  })
+  .strict();
 
 const OnClick = z.object({ navigate: z.string(), args: Args }).strict();
 
+/** A short note shown under the title: the author's own words, plain text. */
+export const Caption = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(200));
+
 const common = {
   title: Title,
+  caption: Caption.optional(),
   data: IRSchema,
   params: z.record(z.string().regex(/^[A-Za-z_]\w*$/), ParamSchema).optional(),
   onClick: OnClick.optional(),
@@ -78,8 +101,28 @@ export const SankeySpec = z
   })
   .strict();
 
+/** A goal the user set: a number saved in the view, never host data. */
+export const Target = z.object({ value: z.number().finite(), label: Label.optional() }).strict();
+
+/**
+ * "Vs last month" under a headline number: the same query one period
+ * earlier, found by moving the query's filter on `field` back one `by`.
+ * `better: "down"` when a fall is good news (costs, returns, days late).
+ */
+export const Compare = z
+  .object({
+    field: z.string(),
+    by: z.enum(BUCKETS),
+    label: Label.optional(),
+    better: z.enum(["up", "down"]).optional(),
+  })
+  .strict();
+export type Compare = z.infer<typeof Compare>;
+
 const XY = z
   .object({
+    /** A dashed line across the chart at this value. */
+    target: Target.optional(),
     x: z.string(),
     y: z.union([z.string(), z.array(z.string()).min(1).max(4)]),
     series: z.string().optional(),
@@ -102,12 +145,68 @@ export const BarSpec = z
   .strict();
 export const LineSpec = z.object({ component: z.literal("line"), ...common, encode: XY }).strict();
 export const AreaSpec = z.object({ component: z.literal("area"), ...common, encode: XY }).strict();
-export const TableSpec = z.object({ component: z.literal("table"), ...common, encode: z.object({ columns: z.array(Column).min(1).max(12) }).strict() }).strict();
+export const TableSpec = z
+  .object({
+    component: z.literal("table"),
+    ...common,
+    /** `totals`: a last row summing each number column, over the rows shown. */
+    encode: z.object({ columns: z.array(Column).min(1).max(12), totals: z.boolean().optional() }).strict(),
+  })
+  .strict();
 export const KpiSpec = z
   .object({
     component: z.literal("kpi"),
     ...common,
-    encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional() }).strict(),
+    encode: z.object({ value: z.string(), format: Format.optional(), label: Label.optional(), target: Target.optional(), compare: Compare.optional() }).strict(),
+  })
+  .strict();
+
+/** Share of a whole: one slice per label. `donut` leaves the middle open. */
+export const PieSpec = z
+  .object({
+    component: z.literal("pie"),
+    ...common,
+    encode: z.object({ label: z.string(), value: z.string(), donut: z.boolean().optional(), format: Format.optional() }).strict(),
+    otherBucket: z
+      .object({ maxSlices: z.number().int().min(2).max(12) })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** Two numbers against each other, one point per row. */
+export const ScatterSpec = z
+  .object({
+    component: z.literal("scatter"),
+    ...common,
+    encode: z.object({ x: z.string(), y: z.string(), label: z.string().optional(), series: z.string().optional() }).strict(),
+  })
+  .strict();
+
+/** A grid of two groupings, each cell shaded by a number. */
+export const HeatmapSpec = z
+  .object({
+    component: z.literal("heatmap"),
+    ...common,
+    encode: z.object({ x: z.string(), y: z.string(), value: z.string(), format: Format.optional() }).strict(),
+  })
+  .strict();
+
+/** Several headline numbers side by side, from one row of measures. */
+export const StatsSpec = z
+  .object({
+    component: z.literal("stats"),
+    ...common,
+    encode: z
+      .object({
+        items: z
+          .array(z.object({ value: z.string(), label: Label.optional(), format: Format.optional(), target: Target.optional() }).strict())
+          .min(1)
+          .max(6),
+        /** One previous-period query for every number in the row. */
+        compare: Compare.optional(),
+      })
+      .strict(),
   })
   .strict();
 
@@ -151,7 +250,49 @@ export const ActionTableSpec = z
   })
   .strict();
 
-export const SpecBody = z.discriminatedUnion("component", [SankeySpec, BarSpec, LineSpec, AreaSpec, TableSpec, KpiSpec, GridSpec, ActionTableSpec]);
+/**
+ * An entry form: a few fields, one submit, one call to a declared intent.
+ * The query supplies the choices for select fields (products, accounts);
+ * arguments are built from the fields, params, literals and today, never
+ * from rows, and the intent's own schema, role and confirm policy apply.
+ */
+export const FormField = z
+  .object({
+    name: z.string().regex(/^[A-Za-z_]\w*$/),
+    label: Label,
+    type: z.enum(["text", "number", "date", "select"]),
+    /** For select: the query column whose values are offered, and the one shown, if another. */
+    options: z.object({ value: z.string(), label: z.string().optional() }).strict().optional(),
+    default: z.union([z.string().max(200), z.number()]).optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    required: z.boolean().optional(),
+  })
+  .strict();
+
+export const FormSpec = z
+  .object({
+    component: z.literal("form"),
+    ...common,
+    encode: z.object({ intent: z.string(), label: Label, fields: z.array(FormField).min(1).max(8), args: Args }).strict(),
+  })
+  .strict();
+
+export const SpecBody = z.discriminatedUnion("component", [
+  SankeySpec,
+  BarSpec,
+  LineSpec,
+  AreaSpec,
+  TableSpec,
+  KpiSpec,
+  GridSpec,
+  ActionTableSpec,
+  PieSpec,
+  ScatterSpec,
+  HeatmapSpec,
+  StatsSpec,
+  FormSpec,
+]);
 export type Spec = z.infer<typeof SpecBody>;
 export type ComponentName = Spec["component"];
 

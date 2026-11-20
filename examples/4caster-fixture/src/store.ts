@@ -98,10 +98,10 @@ export function seedStore(opts: SeedOptions = {}): Store {
   const rnd = mulberry32(opts.seed ?? 42);
   const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
   const key_accounts: KeyAccount[] = [
-    { id: "ka_metro", code: "METRO", name: "Metro" },
-    { id: "ka_tabac", code: "TABAC", name: "TABAC" },
-    { id: "ka_kaufland", code: "KFL", name: "Kaufland" },
-    { id: "ka_profi", code: "PROFI", name: "Profi" },
+    { id: "ka_alder", code: "ALDER", name: "Alder Foods" },
+    { id: "ka_brightway", code: "BRIGHT", name: "Brightway Markets" },
+    { id: "ka_corvo", code: "CORVO", name: "Corvo Stores" },
+    { id: "ka_dunmore", code: "DUNM", name: "Dunmore" },
   ];
   const names = opts.productNames ?? PRODUCT_NAMES;
   const products: Product[] = names.map((name, i) => ({
@@ -122,16 +122,16 @@ export function seedStore(opts: SeedOptions = {}): Store {
     prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: null, kind: "acquisition", valid_from: months[0], price: Math.round(base * 0.62 * 100) / 100 });
     // A price change mid-period, so "the price in force on the delivery date" matters.
     if (rnd() < 0.4) prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: null, kind: "sell", valid_from: months[2], price: Math.round(base * 1.08 * 100) / 100 });
-    // Metro has negotiated prices on some products.
+    // Alder Foods has negotiated prices on some products.
     if (rnd() < 0.3)
-      prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: "ka_metro", kind: "sell", valid_from: months[1], price: Math.round(base * 0.94 * 100) / 100 });
+      prices.push({ id: `pr_${++pid}`, product_id: p.id, key_account_id: "ka_alder", kind: "sell", valid_from: months[1], price: Math.round(base * 0.94 * 100) / 100 });
   }
   const order_lines: OrderLine[] = [];
   let oid = 0;
   for (const month of months) {
     for (const ka of key_accounts) {
       for (const p of products) {
-        if (rnd() < (ka.id === "ka_profi" ? 0.35 : 0.65)) continue;
+        if (rnd() < (ka.id === "ka_dunmore" ? 0.35 : 0.65)) continue;
         const lines = 1 + Math.floor(rnd() * 3);
         for (let k = 0; k < lines; k++) {
           const day = 1 + Math.floor(rnd() * 27);
@@ -142,8 +142,8 @@ export function seedStore(opts: SeedOptions = {}): Store {
             delivery_date: `${month.slice(0, 8)}${String(day).padStart(2, "0")}`,
             month,
             qty_pieces: p.pieces_per_box * (1 + Math.floor(rnd() * 20)),
-            // TABAC files carry their own unit price; others use the price list.
-            unit_price: ka.id === "ka_tabac" && rnd() < 0.5 ? Math.round((3 + rnd() * 12) * 100) / 100 : null,
+            // Brightway Markets files carry their own unit price; others use the price list.
+            unit_price: ka.id === "ka_brightway" && rnd() < 0.5 ? Math.round((3 + rnd() * 12) * 100) / 100 : null,
             note: opts.noteText ?? null,
           });
         }
@@ -160,7 +160,7 @@ export function seedStore(opts: SeedOptions = {}): Store {
       id: "c_1",
       name: "Back to school",
       type: "discount",
-      key_account_ids: ["ka_kaufland"],
+      key_account_ids: ["ka_corvo"],
       product_ids: [products[6].id, products[8].id],
       date_from: "2026-09-01",
       date_to: "2026-09-21",

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { PRODUCT } from "@bisque/core";
-import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisque/react";
+import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, BisqueTemplates, useBisque, useTemplates } from "@bisque/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisque/fixture-4caster";
 import { describeAutomation } from "@bisque/spec";
 import {
@@ -19,11 +19,15 @@ import {
   readUser,
   runAutomationNow,
   saveAutomation,
+  setAutomationPaused,
   signInAs,
+  TEMPLATES_KEY,
+  templateStore,
   useAutomations,
   useHost,
   USERS,
 } from "./host";
+import { recordFeedback } from "./inspector/bus";
 import { Inspector } from "./inspector/Inspector";
 
 const INTRO_KEY = "bisque.demo.intro-closed";
@@ -42,9 +46,9 @@ function HostedIntro() {
     <div className="hosted-intro" role="note">
       <p>
         <strong>This is 4caster, a sample sales app with {PRODUCT.name} added.</strong> Under the month table, press <b>✦ Add with AI</b> and pick a suggestion, or try{" "}
-        <i>“Sankey of sales by key account”</i>, then <i>“only Metro and TABAC, in pieces”</i>. <b>+ Add a page</b> takes <i>“Draft a 10% campaign for lots expiring in 30 days”</i>
-        . <i>“Email me expiring lots every Monday”</i> makes an automation; run it from <b>Automations</b>. The <b>Inspector</b> (bottom left) shows every request and that no
-        record left. A scripted stand-in plays the model, so it knows these requests and a few more.
+        <i>“Sankey of sales by key account”</i>, then <i>“only Alder and Brightway, in pieces”</i>. <b>+ Add a page</b> takes{" "}
+        <i>“Draft a 10% campaign for lots expiring in 30 days”</i>. <i>“Email me expiring lots every Monday”</i> makes an automation; run it from <b>Automations</b>. The{" "}
+        <b>Inspector</b> (bottom left) shows every request and that no record left. A scripted stand-in plays the model, so it knows these requests and a few more.
       </p>
       <div className="hosted-intro-actions">
         <a href="/">← {PRODUCT.name}</a>
@@ -67,10 +71,14 @@ function HostedIntro() {
   );
 }
 
-type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "bisque"; id: string };
+type Route = { page: "month" } | { page: "campaigns" } | { page: "automations" } | { page: "templates" } | { page: "bisque"; id: string };
 
-const ron = (n: number) => n.toLocaleString("ro-RO", { maximumFractionDigits: 0 });
+/** Money in whole RON, in the language the user chose, like every other number on the page. */
+const ron = (n: number, locale: string) => n.toLocaleString(locale, { maximumFractionDigits: 0 });
 const monthLabel = (m: string, locale: string) => new Date(`${m}T00:00:00Z`).toLocaleDateString(locale, { month: "short", year: "numeric", timeZone: "UTC" });
+/** A calendar date the way Bisque's own cards show one ("Nov 8, 2026"), read as written, not shifted by the time zone. */
+const dayLabel = (d: string, locale: string) =>
+  new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function App() {
   const [userId, setUserId] = useState(readUser);
@@ -92,7 +100,9 @@ export function App() {
       config={contract}
       executor={executor}
       store={artifactStore}
+      templates={templateStore}
       conductor={conductor}
+      onFeedback={recordFeedback}
       intents={bisqueIntents as never}
       navigation={{
         "open.product": ({ productId }) => {
@@ -124,6 +134,9 @@ export function App() {
             </button>
             <button type="button" className={route.page === "automations" ? "active" : ""} onClick={() => setRoute({ page: "automations" })}>
               Automations
+            </button>
+            <button type="button" className={route.page === "templates" ? "active" : ""} onClick={() => setRoute({ page: "templates" })}>
+              Templates <TemplatesBadge />
             </button>
             <div className="nav-sep">Added</div>
             <BisqueNav
@@ -158,7 +171,7 @@ export function App() {
               type="button"
               className="link"
               onClick={() => {
-                for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY]) localStorage.removeItem(k);
+                for (const k of [ARTIFACTS_KEY, AUTOMATIONS_KEY, INBOX_KEY, TEMPLATES_KEY]) localStorage.removeItem(k);
                 location.reload();
               }}
             >
@@ -173,6 +186,12 @@ export function App() {
           {route.page === "month" && <MonthView month={month} setMonth={setMonth} openProduct={setProductId} />}
           {route.page === "campaigns" && <Campaigns />}
           {route.page === "automations" && <Automations user={identity} />}
+          {route.page === "templates" && (
+            <section>
+              <h1>Templates</h1>
+              <BisqueTemplates context={{ month }} />
+            </section>
+          )}
           {route.page === "bisque" && <BisquePage slot="nav.primary" id={route.id} context={{ month }} />}
         </main>
         {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
@@ -233,7 +252,7 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
                   </td>
                 ))}
                 <td className="num">{r.pieces.toLocaleString(locale)}</td>
-                <td className="num">{ron(r.value)}</td>
+                <td className="num">{ron(r.value, locale)}</td>
               </tr>
             ))}
           </tbody>
@@ -245,7 +264,7 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
               ))}
               <td className="num">{rows.reduce((a, r) => a + r.pieces, 0).toLocaleString(locale)}</td>
               <td className="num" data-testid="month-total">
-                {ron(total)}
+                {ron(total, locale)}
               </td>
             </tr>
           </tfoot>
@@ -270,6 +289,7 @@ function monthRows(s: Store, month: string) {
 
 function DetailPanel({ productId, month, onClose }: { productId: string; month: string; onClose: () => void }) {
   const s = useHost();
+  const { locale } = useBisque();
   const p = s.products.find((x) => x.id === productId);
   const [note, setNote] = useState("");
   if (!p) return null;
@@ -291,7 +311,7 @@ function DetailPanel({ productId, month, onClose }: { productId: string; month: 
         <dt>Lead time</dt>
         <dd>{p.lead_time_days} days</dd>
         <dt>Lots</dt>
-        <dd>{lots.map((l) => `${l.qty_pieces} pcs → ${l.expiry_date}`).join(", ") || "—"}</dd>
+        <dd>{lots.map((l) => `${l.qty_pieces.toLocaleString(locale)} pcs → ${dayLabel(l.expiry_date, locale)}`).join(", ") || "—"}</dd>
       </dl>
       <h3>Notes</h3>
       {notes.length ? (
@@ -353,8 +373,8 @@ function Campaigns() {
                   <td>{c.name}</td>
                   <td>{c.type}</td>
                   <td>{c.product_ids.map(name).join(", ")}</td>
-                  <td>{new Date(c.date_from).toLocaleDateString(locale)}</td>
-                  <td>{new Date(c.date_to).toLocaleDateString(locale)}</td>
+                  <td className="nowrap">{dayLabel(c.date_from, locale)}</td>
+                  <td className="nowrap">{dayLabel(c.date_to, locale)}</td>
                   <td className="num">{c.discount_pct != null ? `${c.discount_pct}%` : "—"}</td>
                   <td>
                     <span className={`pill ${c.status}`}>{c.status}</span>
@@ -406,7 +426,20 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
                 ? `${new Date(a.state.lastRunAt).toLocaleString(locale)} · ${a.state.lastStatus}${a.state.lastCount !== undefined ? ` (${a.state.lastCount})` : ""}`
                 : "never"}
               {a.state.lastMessage && ` · ${a.state.lastMessage}`}
+              {a.state.paused && " · paused"}
             </p>
+            {(a.state.runs?.length ?? 0) > 1 && (
+              <details>
+                <summary className="muted">Earlier runs</summary>
+                <ul className="muted">
+                  {a.state.runs!.slice(1).map((r) => (
+                    <li key={r.at}>
+                      {new Date(r.at).toLocaleString(locale)} · {r.status} ({r.count})
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <div className="automation-actions">
               <button
                 type="button"
@@ -425,6 +458,9 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
               </button>
               <button type="button" className="btn" onClick={() => openComposer({ context: {}, automation: { id: a.id, automation: a.automation } })}>
                 Revise
+              </button>
+              <button type="button" className="btn" onClick={() => setAutomationPaused(a.id, !a.state.paused)}>
+                {a.state.paused ? "Resume" : "Pause"}
               </button>
               <button type="button" className="btn" onClick={() => deleteAutomation(a.id)}>
                 Delete
@@ -482,4 +518,10 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
       )}
     </section>
   );
+}
+
+/** For admins: how many templates wait for their review. */
+function TemplatesBadge() {
+  const { pending, canReview } = useTemplates();
+  return canReview && pending.length > 0 ? <span className="badge">{pending.length}</span> : null;
 }

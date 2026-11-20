@@ -1,16 +1,24 @@
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { type Row, scopedTable, serveSql } from "@bisque/ir";
 import { buildReference, defineBisque, ref, toManifest, z } from "@bisque/contract";
 import {
   automationSteps,
   describeAutomation,
   isDue,
   lastSlot,
+  MAX_REPORTED_ROWS,
   runAutomation,
   validateAutomation,
   validateDraft,
   type Automation,
   type AutomationMessage,
   type AutomationState,
+  automationFromView,
+  pauseAutomation,
+  RUN_HISTORY,
+  snoozeAutomation,
+  type Draft,
 } from "../src";
 
 const id = z.string();
@@ -219,6 +227,89 @@ describe("runAutomation", () => {
     expect(out.state).toMatchObject({ lastStatus: "error", lastCount: 0, seen: [] });
   });
 
+  it("reports at most MAX_REPORTED_ROWS a run, and the rest on the next run", async () => {
+    const many = Array.from({ length: MAX_REPORTED_ROWS + 7 }, (_, i) => ({
+      ...rows[0],
+      id: `m${String(i).padStart(3, "0")}`,
+      created_at: `2026-10-01T${String(i % 24).padStart(2, "0")}:00:00Z`,
+    }));
+    const sent: AutomationMessage[] = [];
+    const run = (state?: AutomationState, at = now) =>
+      runAutomation(
+        { id: "a5", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", ...(state ? { state } : {}) },
+        { manifest: m, now: at, load: async () => many, notify: async (msg) => void sent.push(msg) },
+      );
+    const first = await run();
+    expect(sent[0]).toMatchObject({ matched: MAX_REPORTED_ROWS + 7, more: 7 });
+    expect(sent[0].rows.length).toBe(MAX_REPORTED_ROWS);
+    await run(first.state, new Date("2026-11-10T06:00:00Z"));
+    expect(sent[1].rows.length).toBe(7);
+    expect(new Set([...sent[0].rows, ...sent[1].rows].map((r) => r.id)).size).toBe(MAX_REPORTED_ROWS + 7);
+  });
+
+  it("repeat all reports every match each run; when always sends a digest even with none", async () => {
+    const sent: AutomationMessage[] = [];
+    const notify = async (msg: AutomationMessage) => void sent.push(msg);
+    const every = { ...stale, repeat: "all" as const };
+    const a = await runAutomation({ id: "a6", role: "member", automation: every, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify });
+    await runAutomation(
+      { id: "a6", role: "member", automation: every, createdAt: "2026-11-01T00:00:00Z", state: a.state },
+      { manifest: m, now: new Date("2026-11-10T06:00:00Z"), load, notify },
+    );
+    expect(sent.map((x) => x.rows.map((r) => r.id))).toEqual([["c1"], ["c1"]]);
+
+    const digest = { ...stale, when: "always" as const };
+    const quiet = await runAutomation({ id: "a7", role: "member", automation: digest, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load: async () => [], notify });
+    expect(quiet.state.lastStatus).toBe("sent");
+    expect(sent.at(-1)).toMatchObject({ automationId: "a7", matched: 0, rows: [] });
+  });
+
+  it("fails clearly when a rule notifies and the host passed no sender", async () => {
+    const out = await runAutomation({ id: "a8", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load });
+    expect(out.state.lastStatus).toBe("error");
+    expect(out.state.lastMessage).toMatch(/no channel sender/);
+  });
+
+  it("runs the query where the data lives when the host passes query instead of load", async () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("create table cards (tenant text, id text, title text, priority text, status text, created_at text, owner_id text)");
+    const insert = db.prepare("insert into cards values (?, ?, ?, ?, ?, ?, ?)");
+    for (const r of rows) insert.run("t1", r.id, r.title, r.priority, r.status, r.created_at, r.owner_id);
+    insert.run("t2", "x9", "Another tenant's", "high", "open", "2026-01-01T00:00:00Z", null);
+    const asked: { today: string }[] = [];
+    const sent: AutomationMessage[] = [];
+    const out = await runAutomation(
+      { id: "a9", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" },
+      {
+        manifest: m,
+        now,
+        notify: async (msg) => void sent.push(msg),
+        query: (ir, ctx) => {
+          asked.push(ctx);
+          return serveSql(
+            { ir, today: ctx.today },
+            {
+              manifest: m,
+              role: "member",
+              dialect: "sqlite",
+              from: (r) => scopedTable(r, { tenant: "t1" }),
+              query: async (text, values) => db.prepare(text).all(...(values as never[])) as Row[],
+            },
+          );
+        },
+      },
+    );
+    // 06:00Z is 08:00 in Bucharest: the owner's date, not UTC's, is "today".
+    expect(asked).toEqual([{ today: "2026-11-09" }]);
+    expect(out.state).toMatchObject({ lastStatus: "sent", seen: ["c1"] });
+    expect(sent[0].rows.map((r) => r.id)).toEqual(["c1"]);
+  });
+
+  it("is an error, not a crash, when the host passes neither load nor query", async () => {
+    const out = await runAutomation({ id: "a10", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, notify: async () => {} });
+    expect(out.state).toMatchObject({ lastStatus: "error", lastMessage: expect.stringMatching(/load or query/) });
+  });
+
   it("marks a rule broken when the contract no longer allows it", async () => {
     const only = toManifest(defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, roles: ["admin"] } }));
     const out = await runAutomation({ id: "a3", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z" }, { manifest: only, now, load, notify: async () => {} });
@@ -247,6 +338,41 @@ describe("workflows", () => {
     expect(order.problems).toContainEqual(expect.objectContaining({ path: "manifest.acts" }));
     const denied = validateAutomation(flow([add, { intent: "card.complete", args: { card_id: { field: "id" } } }], ["task.add", "card.complete"], []), m, { role: "member" });
     expect(denied.problems).toContainEqual(expect.objectContaining({ path: "then.1.intent", code: "role_denied" }));
+  });
+
+  it("never repeats a step when a handler throws or the message fails", async () => {
+    const two = [rows[0], { ...rows[0], id: "c9", title: "Second" }];
+    const calls: string[] = [];
+    let mailUp = false;
+    let throwOn = "c9";
+    const opts = () => ({
+      manifest: m,
+      now: new Date("2026-11-09T06:00:00Z"),
+      load: async () => two,
+      act: async (intent: string, args: Record<string, unknown>) => {
+        if (intent === "card.flag" && args.card_id === throwOn) throw new Error("db down");
+        calls.push(`${intent} ${args.card_id}`);
+        return { ok: true };
+      },
+      notify: async () => {
+        if (!mailUp) throw new Error("smtp refused");
+      },
+      force: true,
+    });
+    const first = await runAutomation({ id: "w1", role: "member", automation: ok, createdAt: "2026-11-01T00:00:00Z" }, opts());
+    // c1 ran both steps but its message failed; c9 threw at its second step.
+    expect(calls).toEqual(["task.add c1", "card.flag c1", "task.add c9"]);
+    expect(first.state).toMatchObject({ lastStatus: "error", progress: { c1: 2, c9: 1 }, seen: [] });
+    expect(first.state.lastMessage).toMatch(/message failed: smtp refused/);
+
+    mailUp = true;
+    throwOn = "";
+    calls.length = 0;
+    const second = await runAutomation({ id: "w1", role: "member", automation: ok, createdAt: "2026-11-01T00:00:00Z", state: first.state }, opts());
+    // Only what was left: c9's flag. c1 is not acted on again; both are reported once.
+    expect(calls).toEqual(["card.flag c9"]);
+    expect(second.state).toMatchObject({ lastStatus: "sent", lastCount: 2, progress: undefined });
+    expect([...(second.state.seen ?? [])].sort()).toEqual(["c1", "c9"]);
   });
 
   it("describes each step from code", () => {
@@ -325,5 +451,77 @@ describe("alerts", () => {
       { manifest: m, now: day(4), load, notify: async () => {} },
     );
     expect(ok.state.failures).toBeUndefined();
+  });
+});
+
+describe("owner controls", () => {
+  const now = new Date("2026-11-09T06:00:00Z");
+  const load = async () => rows;
+  const run = (state: AutomationState | undefined, at = now, force = false) =>
+    runAutomation(
+      { id: "c1", role: "member", automation: stale, createdAt: "2026-11-01T00:00:00Z", ...(state ? { state } : {}) },
+      { manifest: m, now: at, load, notify: async () => {}, force },
+    );
+
+  it("a paused rule waits until resumed, but Run now still runs it", async () => {
+    const paused = pauseAutomation({}, true);
+    expect((await run(paused)).ran).toBe(false);
+    expect((await run(paused, now, true)).ran).toBe(true);
+    const resumed = pauseAutomation(paused, false);
+    expect(resumed.paused).toBeUndefined();
+    expect((await run(resumed)).ran).toBe(true);
+  });
+
+  it("a snoozed rule waits until the snooze ends, which is capped at 90 days and then cleared", async () => {
+    const snoozed = snoozeAutomation({}, new Date("2026-11-12T00:00:00Z"), now);
+    expect((await run(snoozed)).ran).toBe(false);
+    const later = await run(snoozed, new Date("2026-11-13T06:00:00Z"));
+    expect(later.ran).toBe(true);
+    expect(later.state.snoozedUntil).toBeUndefined();
+    expect(snoozeAutomation({}, new Date("2030-01-01T00:00:00Z"), now).snoozedUntil).toBe("2027-02-07T06:00:00.000Z");
+    expect(snoozeAutomation(snoozed, null).snoozedUntil).toBeUndefined();
+  });
+
+  it("keeps the latest runs, newest first, bounded", async () => {
+    let state: AutomationState = { runs: Array.from({ length: RUN_HISTORY }, (_, i) => ({ at: `old${i}`, status: "quiet" as const, count: 0 })) };
+    state = (await run(state, now, true)).state;
+    expect(state.runs).toHaveLength(RUN_HISTORY);
+    expect(state.runs![0]).toMatchObject({ at: now.toISOString(), status: "sent", count: 1 });
+    expect(state.runs!.at(-1)!.at).toBe("old18");
+  });
+});
+
+describe("subscribing to a view", () => {
+  const view = (body: Record<string, unknown>): Draft =>
+    ({
+      kind: "spec",
+      body: { component: "table", title: { en: "Open critical cards" }, ...body },
+      manifest: { reads: ["cards"], acts: [] },
+      placement: { slot: "home" },
+    }) as unknown as Draft;
+  const data = { scan: "cards", where: [["priority", "=", "high"]], select: ["id", "title", "created_at"], limit: 200 };
+
+  it("turns a view into a digest of its own query, checked like any automation", () => {
+    const r = automationFromView(view({ data, encode: { columns: [{ field: "title" }, { field: "created_at" }] } }), m, {
+      role: "member",
+      schedule: { every: "week", on: "mon" },
+      channel: "email",
+    });
+    expect(r.problems).toEqual([]);
+    expect(r.automation).toMatchObject({ when: "always", repeat: "all", then: { notify: "email" }, columns: [{ field: "title" }, { field: "created_at" }] });
+    expect(r.automation!.data.limit).toBe(MAX_REPORTED_ROWS);
+  });
+
+  it("refuses views that follow the page, channels the contract lacks, and roles that may not automate", () => {
+    const bound = view({
+      data: { ...data, where: [["created_at", ">", { param: "since" }]] },
+      params: { since: { bind: "host.context.since" } },
+      encode: { columns: [{ field: "title" }] },
+    });
+    expect(automationFromView(bound, m, { role: "member", schedule: { every: "day" }, channel: "email" }).problems[0].message).toMatch(/follows the page/);
+    const plain = view({ data, encode: { columns: [{ field: "title" }] } });
+    expect(automationFromView(plain, m, { role: "member", schedule: { every: "day" }, channel: "sms" }).automation).toBeUndefined();
+    const adminsOnly = toManifest(defineBisque({ ...base, automations: { cadence: "day", channels: { email: {} }, roles: ["admin"] } }));
+    expect(automationFromView(plain, adminsOnly, { role: "member", schedule: { every: "day" }, channel: "email" }).automation).toBeUndefined();
   });
 });

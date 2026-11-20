@@ -31,17 +31,17 @@ export const sankeyDraft = {
   placement: { slot: "month.below-table" },
 } as const;
 
-/** Flow A, step A5: "only Metro and TABAC, in pieces". */
+/** Flow A, step A5: "only Alder and Brightway, in pieces". */
 export const sankeyRefinedDraft = {
   ...sankeyDraft,
   body: {
     ...sankeyDraft.body,
-    title: { en: "Pieces flow: Metro and TABAC → product", ro: "Flux bucăți: Metro și TABAC → produs" },
+    title: { en: "Pieces flow: Alder and Brightway → product", ro: "Flux bucăți: Alder și Brightway → produs" },
     data: {
       ...sankeyDraft.body.data,
       where: [
         ["month", "=", { param: "month" }],
-        ["key_accounts.name", "match", ["Metro", "TABAC"]],
+        ["key_accounts.name", "match", ["Alder", "Brightway"]],
       ],
       measures: [{ sum: "qty_pieces", as: "value" }],
     },

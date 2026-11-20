@@ -46,6 +46,104 @@ function salesBy(dim: "key_accounts" | "products", measure: "value_ron" | "qty_p
   };
 }
 
+/** One of the contract's metrics as a number, following the month tab when it is a sales number. */
+function metricKpi(metric: "avg_price" | "open_campaigns", slot: string) {
+  const sales = metric === "avg_price";
+  return {
+    kind: "spec",
+    body: {
+      component: "kpi",
+      title: sales ? { en: "Average price per piece", ro: "Preț mediu pe bucată" } : { en: "Open campaigns", ro: "Campanii deschise" },
+      data: {
+        scan: sales ? "sales" : "campaigns",
+        ...(sales ? { where: [["month", "=", { param: "month" }]] } : {}),
+        measures: [{ metric, as: "value" }],
+        limit: 1,
+      },
+      encode: { value: "value" },
+      ...(sales ? { params: { month: { bind: "host.context.month" } } } : {}),
+    },
+    manifest: { reads: [sales ? "sales" : "campaigns"], acts: [] },
+    placement: { slot },
+  };
+}
+
+/** Pieces delivered per day, week or month over the last 120 days: a date bucket on a line. */
+const piecesOverTime = (by: "day" | "week" | "month", slot: string) => ({
+  kind: "spec",
+  body: {
+    component: "line",
+    title: { en: `Pieces delivered per ${by}`, ro: `Bucăți livrate pe ${by === "day" ? "zi" : by === "week" ? "săptămână" : "lună"}` },
+    data: {
+      scan: "order_lines",
+      // "period", not "month": a bucket may not shadow a field, and order lines have a month.
+      bucket: [{ field: "delivery_date", by, as: "period" }],
+      where: [["delivery_date", ">=", { today: -120 }]],
+      groupBy: ["period"],
+      measures: [{ sum: "qty_pieces", as: "pieces" }],
+      orderBy: [["period", "asc"]],
+      limit: 400,
+    },
+    encode: { x: "period", y: "pieces" },
+  },
+  manifest: { reads: ["order_lines"], acts: [] },
+  placement: { slot },
+});
+
+/** Sales of each product to each key account in the month: a heatmap. */
+const accountByProduct = (slot: string) => ({
+  kind: "spec",
+  body: {
+    component: "heatmap",
+    title: { en: "Sales by key account and product", ro: "Vânzări pe client cheie și produs" },
+    data: {
+      scan: "sales",
+      join: [
+        { on: "key_account_id", to: "key_accounts" },
+        { on: "product_id", to: "products" },
+      ],
+      where: [["month", "=", { param: "month" }]],
+      groupBy: ["key_accounts.name", "products.name"],
+      measures: [{ sum: "value_ron", as: "value" }],
+      orderBy: [["value", "desc"]],
+      limit: 400,
+    },
+    encode: { x: "key_accounts.name", y: "products.name", value: "value" },
+    params: { month: { bind: "host.context.month" } },
+  },
+  manifest: { reads: ["sales", "key_accounts", "products"], acts: [] },
+  placement: { slot },
+});
+
+/** The month at a glance: three headline numbers. */
+const monthStats = (slot: string) => ({
+  kind: "spec",
+  body: {
+    component: "stats",
+    title: { en: "The month at a glance", ro: "Luna pe scurt" },
+    data: {
+      scan: "sales",
+      where: [["month", "=", { param: "month" }]],
+      measures: [
+        { sum: "value_ron", as: "value" },
+        { sum: "qty_pieces", as: "pieces" },
+        { countDistinct: "key_account_id", as: "accounts" },
+      ],
+      limit: 1,
+    },
+    encode: {
+      items: [
+        { value: "value", format: "money", label: { en: "Sales (RON)", ro: "Vânzări (RON)" } },
+        { value: "pieces", label: { en: "Pieces", ro: "Bucăți" } },
+        { value: "accounts", label: { en: "Key accounts", ro: "Clienți cheie" } },
+      ],
+    },
+    params: { month: { bind: "host.context.month" } },
+  },
+  manifest: { reads: ["sales"], acts: [] },
+  placement: { slot },
+});
+
 const lotsThisMonth = (slot: string) => ({
   kind: "spec",
   body: {
@@ -91,6 +189,32 @@ const expiringAlert = (withNote: boolean) => ({
   manifest: { reads: ["stock_lots", "products"], acts: withNote ? ["note.add"] : [], channels: ["inbox"] },
 });
 
+/**
+ * The demo speaks Romanian too, and the stand-in's rules match English words:
+ * common Romanian ones are added as their English keyword (the original words
+ * stay, so names and numbers are untouched). A model needs none of this.
+ */
+const RO_KEYWORDS: [RegExp, string][] = [
+  [/produs/, "product"],
+  [/client|cont cheie/, "key account"],
+  [/bucă|bucat/, "piece"],
+  [/vânzăr|vanzar/, "sales"],
+  [/expir/, "expiring lots"],
+  [/campani/, "campaign"],
+  [/reducere/, "discount"],
+  [/pe săptămână|pe saptamana|săptămânal|saptamanal/, "per week"],
+  [/pe lună|pe luna|lunar/, "per month"],
+  [/pe zi|zilnic/, "per day"],
+  [/rezumat|pe scurt/, "summary"],
+  [/șterge|sterge/, "delete"],
+  [/trimite-mi|e-mail|email/, "email me"],
+  [/în fiecare luni|in fiecare luni/, "every monday"],
+];
+function toEnglishKeywords(prompt: string): string {
+  const extra = RO_KEYWORDS.filter(([re]) => re.test(prompt)).map(([, en]) => en);
+  return extra.length ? `${prompt} ${extra.join(" ")}` : prompt;
+}
+
 export function demoBrain(messages: Msg[]): BrainTurn {
   const last = messages[messages.length - 1];
   const result = last?.content.find((b) => b.type === "tool_result");
@@ -98,7 +222,7 @@ export function demoBrain(messages: Msg[]): BrainTurn {
   const text = last?.content.map((b) => b.text ?? "").join("\n") ?? "";
   const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off" };
   const current = /Current draft \(revise this\):\n(.*)$/m.exec(text)?.[1];
-  const prompt = (/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase();
+  const prompt = toEnglishKeywords((/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase());
   const slot = ctx.slot && ctx.slot !== "nav.primary" ? ctx.slot : "month.below-table";
 
   const scheduled = /e-?mail|every (monday|week|day)|schedule|remind me/.test(prompt);
@@ -132,10 +256,10 @@ export function demoBrain(messages: Msg[]): BrainTurn {
 
   if (current) {
     const draft = JSON.parse(current);
-    if (/metro|tabac|piece|bucă/.test(prompt) && draft.body?.component === "sankey") {
+    if (/alder|brightway|piece|bucă/.test(prompt) && draft.body?.component === "sankey") {
       const next = clone(sankeyRefinedDraft);
       next.placement = draft.placement;
-      return { tool: "propose_spec", input: { draft: next, note: "Switched to pieces and kept only Metro and TABAC." } };
+      return { tool: "propose_spec", input: { draft: next, note: "Switched to pieces and kept only Alder and Brightway." } };
     }
     const m = /top (\d+)/.exec(prompt);
     if (m && draft.body?.component === "sankey") {
@@ -155,6 +279,23 @@ export function demoBrain(messages: Msg[]): BrainTurn {
   }
   if (/expir/.test(prompt) && /draft|campaign|discount/.test(prompt)) return { tool: "propose_spec", input: { draft: clone(expiringDraft) } };
   if (/expir|lots/.test(prompt)) return { tool: "propose_spec", input: { draft: lotsThisMonth(slot) } };
+  if (/\bpie\b|donut|share/.test(prompt)) {
+    const d = salesBy(/product/.test(prompt) ? "products" : "key_accounts", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot);
+    const { encode, otherBucket: _, ...rest } = d.body;
+    return {
+      tool: "propose_spec",
+      input: { draft: { ...d, body: { ...rest, component: "pie", encode: { label: encode.x, value: "value", donut: /donut/.test(prompt) }, otherBucket: { maxSlices: 8 } } } },
+    };
+  }
+  if (/heat ?map|every key account and product|account by product/.test(prompt)) return { tool: "propose_spec", input: { draft: accountByProduct(slot) } };
+  if (/per (day|week|month)|weekly|daily|over time|trend/.test(prompt)) {
+    const by = /per day|daily/.test(prompt) ? "day" : /per month/.test(prompt) ? "month" : "week";
+    return { tool: "propose_spec", input: { draft: piecesOverTime(by, slot) } };
+  }
+  // Numbers the contract defines as metrics are measured by name, never rebuilt from fields.
+  if (/average price|price per piece/.test(prompt)) return { tool: "propose_spec", input: { draft: metricKpi("avg_price", slot) } };
+  if (/open campaigns|campaigns (are )?open/.test(prompt)) return { tool: "propose_spec", input: { draft: metricKpi("open_campaigns", slot) } };
+  if (/summary|headline|at a glance|numbers for/.test(prompt)) return { tool: "propose_spec", input: { draft: monthStats(slot) } };
   if (/key account|customer|client/.test(prompt))
     return { tool: "propose_spec", input: { draft: salesBy("key_accounts", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
   if (/product/.test(prompt)) return { tool: "propose_spec", input: { draft: salesBy("products", /piece/.test(prompt) ? "qty_pieces" : "value_ron", slot) } };
@@ -162,7 +303,7 @@ export function demoBrain(messages: Msg[]): BrainTurn {
     tool: "ask",
     input: {
       question: "What would you like to see? (This demo runs a scripted stand-in for the model.)",
-      options: ["Sales flow as a Sankey", "Orders by key account", "Lots expiring this month"],
+      options: ["Sales flow as a Sankey", "Sales by key account as a pie", "Pieces delivered per week", "The month at a glance"],
     },
   };
 }

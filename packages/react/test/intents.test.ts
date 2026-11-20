@@ -102,12 +102,13 @@ describe("intent runner (P3, Invariant 5)", () => {
     expect(order).toEqual(["Clearance 3", "Clearance 2", "Clearance 1", "Clearance 3", "Clearance 2", "Clearance 1"]);
   });
 
-  it("rate-limits per artifact, counting a batch as one unit", async () => {
+  it("rate-limits per user and intent across views, counting a batch as one unit", async () => {
     let t = 0;
     const { run } = setup(true, () => t);
-    const call = () => run({ artifactId: "a1", acts: ["campaign.draft"], intent: "campaign.draft", calls: [draftCall(1), draftCall(2)] });
-    for (let i = 0; i < 5; i++) expect((await call()).ok).toBe(true);
-    expect(await call()).toMatchObject({ ok: false, error: "rate" });
+    // Spread over five views: still one user's five calls.
+    const call = (view = "a1") => run({ artifactId: view, acts: ["campaign.draft"], intent: "campaign.draft", calls: [draftCall(1), draftCall(2)] });
+    for (let i = 0; i < 5; i++) expect((await call(`a${i}`)).ok).toBe(true);
+    expect(await call("a9")).toMatchObject({ ok: false, error: "rate" });
     t = 61_000;
     expect((await call()).ok).toBe(true);
   });

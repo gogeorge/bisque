@@ -1,5 +1,5 @@
-import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
-import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
+import { constantTimeEqual, formatProblems, own, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
+import { contractHash, sharedFieldKeys, validateManifest, type ContractManifest } from "@bisque/contract";
 import {
   DiagnosticsSchema,
   PushRequestSchema,
@@ -13,9 +13,9 @@ import {
 } from "@bisque/spec";
 import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
-import { systemBlocks, TOOLS } from "./prompt";
+import { REFERENCE_BUDGET, systemBlocks, TOOLS } from "./prompt";
 import { memoryProposals, type ProposalStore } from "./proposals";
-import type { ContractRegistry } from "./registry";
+import { pushKeys, tokenKeys, type ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
 
 export type ConductorOptions = {
@@ -33,6 +33,12 @@ export type ConductorOptions = {
   proposalTtlMs?: number;
   /** Where open proposals wait for diagnostics. Defaults to one process's memory; use a shared store on serverless hosts. See {@link ProposalStore}. */
   proposals?: ProposalStore;
+  /**
+   * Characters of contract reference sent whole (default 48,000, about 13k
+   * tokens). A larger contract is focused per request on the resources its
+   * words point at, with the rest named in one line.
+   */
+  referenceBudget?: number;
   /** Rate limits and token budgets. Defaults to `memoryLimiter()`; `false` turns them off. */
   limiter?: Limiter | false;
   now?: () => number;
@@ -76,6 +82,7 @@ export class Conductor {
       maxTokens: 16_000,
       proposalTtlMs: 30 * 60_000,
       now: Date.now,
+      referenceBudget: REFERENCE_BUDGET,
       ...opts,
       proposals: opts.proposals ?? memoryProposals(),
       limiter: opts.limiter ?? memoryLimiter(),
@@ -90,7 +97,7 @@ export class Conductor {
     const unverified = decodeApp(token);
     const app = unverified && this.o.registry.app(unverified);
     if (!app) throw new ConductorError(401, "unknown app");
-    const v = await verifyToken(token, app.secretKey, this.o.now());
+    const v = await verifyToken(token, tokenKeys(app), this.o.now());
     if (!v.ok) throw new ConductorError(401, `session token ${v.error}`);
     return v.claims;
   }
@@ -98,9 +105,19 @@ export class Conductor {
   /** `bisque push`: stores a contract manifest, only with a review signed for exactly this hash. */
   async push(app: string, secret: string | undefined, body: unknown): Promise<{ hash: string; version: string }> {
     const cfg = this.o.registry.app(app);
-    if (!cfg || !secret || !constantTimeEqual(secret.replace(/^Bearer\s+/i, ""), cfg.secretKey)) throw new ConductorError(401, "bad secret key");
+    const presented = secret?.replace(/^Bearer\s+/i, "");
+    // Compared with every accepted key, so the time taken does not say which matched.
+    const matches = cfg && presented ? pushKeys(cfg).map((k) => constantTimeEqual(presented, k)) : [];
+    if (!matches.includes(true)) throw new ConductorError(401, "bad secret key");
     const parsed = PushRequestSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "bad push body");
+    const shape = validateManifest(parsed.data.manifest);
+    if (shape.length)
+      throw new ConductorError(
+        422,
+        "the manifest is malformed; build it with toManifest",
+        shape.map(({ path, message }) => ({ path, message })),
+      );
     const manifest = parsed.data.manifest as unknown as ContractManifest;
     if (manifest.app !== app) throw new ConductorError(400, "manifest is for another app");
     const hash = await contractHash(manifest);
@@ -127,24 +144,39 @@ export class Conductor {
     // Custody guard, defence in depth behind the provider (P1): only declared
     // context keys, only host-shared fields, only declared theme tokens,
     // nothing else from the page.
-    for (const k of Object.keys(req.context.values)) if (!m.context[k]) throw new ConductorError(400, `context "${k}" is not declared by the contract`);
+    for (const k of Object.keys(req.context.values)) if (!own(m.context, k)) throw new ConductorError(400, `context "${k}" is not declared by the contract`);
     const shareable = new Set(sharedFieldKeys(m));
     for (const k of Object.keys(req.sharedValues ?? {})) if (!shareable.has(k)) throw new ConductorError(400, `${k} is not a shared field`);
-    for (const k of Object.keys(req.theme ?? {})) if (!m.theme?.[k]) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
-    if (req.context.slot && !m.slots[req.context.slot]) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
+    for (const k of Object.keys(req.theme ?? {})) if (!own(m.theme, k)) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
+    if (req.context.slot && !own(m.slots, req.context.slot)) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
 
     const callType: CallType = req.current || req.currentAutomation ? "refine" : "spec";
     const automations = !!req.automations && !!m.automations;
     const refused = await this.o.admit?.(claims, callType);
     if (refused) return { type: "error", message: refused };
 
-    const system = systemBlocks(m, req.sharedValues);
+    // The user's role decides what the model is told exists; a large contract is focused on what this request is about.
+    const reads = [...(req.current?.manifest.reads ?? []), ...(req.currentAutomation ? [req.currentAutomation.data.scan] : [])];
+    const system = systemBlocks(m, req.sharedValues, {
+      role: claims.role,
+      prompt: [req.prompt, ...req.history.filter((h) => h.role === "user").map((h) => h.text)].join("\n"),
+      reads,
+      budget: this.o.referenceBudget,
+    });
     const messages: ModelMessage[] = [];
     for (const h of req.history) messages.push({ role: h.role, content: [{ type: "text", text: h.text }] });
     if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: [{ type: "text", text: "(earlier conversation)" }] });
     const turn = [
       `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, role: claims.role, ...(m.automations ? { automations: automations ? "on" : "off" } : {}), ...req.context.values })}`,
       req.theme ? `Current theme: ${JSON.stringify(req.theme)}` : "",
+      // Preferences, not rules: they shape the proposal, and the host's validator still decides what is allowed.
+      req.glossary && Object.keys(req.glossary).length
+        ? `Workspace terms (defined by its admins; prefer them over guesses, never over the contract):\n${Object.entries(req.glossary)
+            .slice(0, 30)
+            .map(([k, v]) => `- ${k}: ${v}`)
+            .join("\n")}`
+        : "",
+      req.instructions?.trim() ? `The user's standing preferences (their own words; follow them when the contract allows): ${req.instructions.trim()}` : "",
       req.current ? `Current draft (revise this):\n${JSON.stringify(req.current)}` : "",
       req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,

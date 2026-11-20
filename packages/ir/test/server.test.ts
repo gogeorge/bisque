@@ -54,4 +54,32 @@ describe("serveQuery (server executor)", () => {
     expect((await serveDistinct("key_accounts", "name", { manifest: m, role: "member", load })).length).toBeGreaterThan(0);
     await expect(serveDistinct("products", "name", { manifest: m, role: "member", load })).rejects.toThrow(/not a shared field/);
   });
+
+  it("uses the role it is given, so a role that cannot read a resource loads nothing", async () => {
+    const restricted = { ...m, resources: { ...m.resources, sales: { ...m.resources.sales, read: ["admin"] } } } as typeof m;
+    let calls = 0;
+    const load = async (r: string) => {
+      calls++;
+      return rowsOf(r);
+    };
+    await expect(serveQuery({ ir, params: { month: "2026-09-01" } }, { manifest: restricted, role: "member", load })).rejects.toThrow(/query rejected/);
+    expect(calls).toBe(0);
+    const ok = await serveQuery({ ir, params: { month: "2026-09-01" } }, { manifest: restricted, role: "admin", load });
+    expect(ok.rows.length).toBeGreaterThan(0);
+  });
+
+  it("refuses request keys it does not know, such as a tenant or a resource name", async () => {
+    const load = async (r: string) => rowsOf(r);
+    await expect(serveQuery({ ir, tenant: "other" }, { manifest: m, role: "member", load })).rejects.toThrow(/bad query request/);
+    await expect(serveQuery({ ir, today: "next tuesday" }, { manifest: m, role: "member", load })).rejects.toThrow(/bad query request/);
+    await expect(serveQuery(null, { manifest: m, role: "member", load })).rejects.toThrow(/bad query request/);
+  });
+
+  it("distinct values drop nulls, repeat once and come sorted; the role and argument types are checked", async () => {
+    const rows = [{ name: "b" }, { name: null }, { name: "a" }, { name: "b" }, {}] as Row[];
+    expect(await serveDistinct("key_accounts", "name", { manifest: m, role: "member", load: async () => rows })).toEqual(["a", "b"]);
+    const restricted = { ...m, resources: { ...m.resources, key_accounts: { ...m.resources.key_accounts, read: ["admin"] } } } as typeof m;
+    await expect(serveDistinct("key_accounts", "name", { manifest: restricted, role: "member", load: async () => rows })).rejects.toThrow(/cannot read/);
+    await expect(serveDistinct(["key_accounts"], "name", { manifest: m, role: "member", load: async () => rows })).rejects.toThrow(/not a shared field/);
+  });
 });

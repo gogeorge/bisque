@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { signToken, type Identity } from "@bisque/core";
 import { defineBisque, toManifest, z } from "@bisque/contract";
 import { memoryExecutor } from "@bisque/ir";
@@ -43,7 +43,7 @@ const store = { cards: rows };
 afterEach(cleanup);
 
 type Apply = (a: Automation, o: { replaces?: string }) => Promise<{ ok: true } | { ok: false; message: string }>;
-function mount(identity: Identity, onAutomationApply?: Apply) {
+function mount(identity: Identity, onAutomationApply?: Apply, data: Record<string, unknown[]> = store) {
   const model = new ScriptedProvider(() => [toolUse("propose_automation", { automation: alert })]);
   const app = createConductorApp({
     registry: staticRegistry([{ app: "tracker", secretKey: SECRET, allowedOrigins: [] }], [{ manifest, review: null }], { requireSignature: false }),
@@ -64,7 +64,7 @@ function mount(identity: Identity, onAutomationApply?: Apply) {
   render(
     <BisqueProvider
       config={contract}
-      executor={memoryExecutor(() => store)}
+      executor={memoryExecutor(() => data as typeof store)}
       store={memoryArtifactStore()}
       conductor={conductor}
       identity={identity}
@@ -104,5 +104,82 @@ describe("automation proposals in the composer", () => {
     await ask("email me");
     expect(await screen.findByText(/Not available here/)).toBeTruthy();
     expect(JSON.stringify(model.requests[0].messages)).toContain('\\"automations\\":\\"off\\"');
+  });
+
+  it("keeps the card open and shows the host's reason when the host refuses to save", async () => {
+    const onAutomationApply = vi.fn<Apply>(async () => ({ ok: false, message: "You already have 20 automations." }));
+    mount({ tenant: "t", user: "u", role: "member", locale: "en" }, onAutomationApply);
+    await ask("email me when a critical card is open for more than a week");
+    await screen.findByText("Critical cards open over a week");
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("You already have 20 automations.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+    expect(screen.queryByText(/Automation saved/)).toBeNull();
+  });
+
+  it("says when nothing matches today, so the first run would be quiet", async () => {
+    mount({ tenant: "t", user: "u", role: "member", locale: "en" }, async () => ({ ok: true }), { cards: [rows[1]] });
+    await ask("email me when a critical card is open for more than a week");
+    expect(await screen.findByText(/Nothing matches today/)).toBeTruthy();
+  });
+
+  it("removes Apply once the proposal is discarded", async () => {
+    const onAutomationApply = vi.fn<Apply>(async () => ({ ok: true }));
+    mount({ tenant: "t", user: "u", role: "member", locale: "en" }, onAutomationApply);
+    await ask("email me when a critical card is open for more than a week");
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Apply" })).toBeNull());
+    expect(onAutomationApply).not.toHaveBeenCalled();
+  });
+});
+
+describe("subscribing to a saved view", () => {
+  it("sends the host a weekly digest of the view's own query", async () => {
+    const got: Automation[] = [];
+    const s = memoryArtifactStore();
+    await s.saveRevision(
+      {
+        id: "v1",
+        rev: 0,
+        tenant: "t",
+        owner: "u",
+        visibility: "private",
+        status: "live",
+        contractVersion: "1",
+        format: 1,
+        createdAt: "",
+        updatedAt: "",
+        updatedBy: "u",
+        draft: {
+          kind: "spec",
+          body: {
+            component: "table",
+            title: { en: "High priority" },
+            data: { scan: "cards", where: [["priority", "=", "high"]], select: ["id", "title"], limit: 100 },
+            encode: { columns: [{ field: "title" }] },
+          },
+          manifest: { reads: ["cards"], acts: [] },
+          placement: { slot: "home" },
+        },
+      } as never,
+      null,
+    );
+    render(
+      <BisqueProvider
+        config={contract}
+        executor={memoryExecutor(() => store)}
+        store={s}
+        identity={{ tenant: "t", user: "u", role: "member", locale: "en" }}
+        onAutomationApply={(a) => void got.push(a)}
+      >
+        <BisqueSlot id="home" context={{}} />
+      </BisqueProvider>,
+    );
+    const card = (await screen.findByText("High priority")).closest("section")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Artifact menu" }));
+    fireEvent.click(within(card).getByRole("menuitem", { name: "Subscribe…" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => expect(got).toHaveLength(1));
+    expect(got[0]).toMatchObject({ schedule: { every: "week", on: "mon" }, then: { notify: "email" }, when: "always", data: { scan: "cards" } });
   });
 });

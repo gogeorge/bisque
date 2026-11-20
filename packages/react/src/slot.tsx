@@ -1,9 +1,12 @@
+import { own } from "@bisque/core";
 import { useEffect, useState } from "react";
 import { localize, type Artifact } from "@bisque/spec";
-import { ArtifactView } from "./artifact-view";
+import { ArtifactView, type Arrangement } from "./artifact-view";
+import type { Preference } from "./prefs";
 import type { RendererMap } from "./renderers";
-import { useBisque } from "./provider";
+import { useBisque, usePreference } from "./provider";
 import { t } from "./i18n";
+import { BisqueTemplates } from "./templates";
 
 /** Artifacts placed in a slot that this user can see, minus the ones they hid. */
 export function useSlotArtifacts(slot: string): Artifact[] {
@@ -17,6 +20,16 @@ export function useSlotArtifacts(slot: string): Artifact[] {
     return () => void (live = false);
   }, [store, tenant, user, slot, artifactsVersion]);
   return list;
+}
+
+/** Pinned views first, then the user's own order, then the rest in the order they were made. */
+export function arrange(list: Artifact[], layout: Preference<"layout">): Artifact[] {
+  const rank = (a: Artifact) => {
+    const o = layout.order.indexOf(a.id);
+    return o < 0 ? layout.order.length + list.indexOf(a) : o;
+  };
+  const pinned = (a: Artifact) => (layout.pinned.includes(a.id) ? 0 : 1);
+  return [...list].sort((a, b) => pinned(a) - pinned(b) || rank(a) - rank(b));
 }
 
 export type BisqueSlotProps = {
@@ -36,25 +49,61 @@ export type BisqueSlotProps = {
  */
 export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlotProps) {
   const b = useBisque();
-  const slot = b.manifest.slots[id];
-  const artifacts = useSlotArtifacts(id);
+  const slot = own(b.manifest.slots, id);
+  const listed = useSlotArtifacts(id);
+  const [layout, setLayout] = usePreference("layout", id);
+  const [picking, setPicking] = useState(false);
+  const artifacts = arrange(listed, layout);
   if (!slot) {
     if (typeof console !== "undefined") console.warn(`[bisque] <BisqueSlot id="${id}"> is not declared in the contract`);
     return null;
   }
+  // Only this user's arrangement changes: the views themselves, and everyone else's order, stay as they are.
+  const arrangeFor = (a: Artifact, i: number): Arrangement => {
+    const has = (list: string[]) => list.includes(a.id);
+    const toggle = (k: "narrow" | "collapsed" | "pinned") => void setLayout((l) => ({ ...l, [k]: l[k].includes(a.id) ? l[k].filter((x) => x !== a.id) : [...l[k], a.id] }));
+    const move = (d: -1 | 1) =>
+      void setLayout((l) => {
+        const ids = artifacts.map((x) => x.id);
+        const j = i + d;
+        if (j < 0 || j >= ids.length) return l;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        return { ...l, order: ids };
+      });
+    return {
+      pinned: has(layout.pinned),
+      narrow: has(layout.narrow),
+      collapsed: has(layout.collapsed),
+      // A view moves only among views pinned like it, so pinning stays the first rule of the order.
+      canMoveUp: i > 0 && layout.pinned.includes(artifacts[i - 1].id) === has(layout.pinned),
+      canMoveDown: i < artifacts.length - 1 && layout.pinned.includes(artifacts[i + 1].id) === has(layout.pinned),
+      move,
+      toggle,
+    };
+  };
   const ctx = Object.fromEntries(slot.context.map((k) => [k, context[k]]));
   const canAuthor = !!b.conductor && slot.accepts.includes("spec");
+  // Templates need no assistant: adding one is a copy, checked like any other view.
+  const fitting = slot.accepts.includes("spec") ? b.templateList.filter((x) => x.status === "published" && !!b.templateDraft(x, id).draft).length : 0;
   return (
     <div className={`bq-slot${className ? ` ${className}` : ""}`} data-bisque-slot={id}>
-      {artifacts.map((a) => (
-        <ArtifactView key={a.id} artifact={a} context={ctx} renderers={renderers} />
+      {artifacts.map((a, i) => (
+        <ArtifactView key={a.id} artifact={a} context={ctx} renderers={renderers} arrangement={arrangeFor(a, i)} />
       ))}
-      {canAuthor && (
+      {picking && fitting > 0 && <BisqueTemplates slot={id} context={ctx} />}
+      {(canAuthor || fitting > 0) && (
         <div className="bq-empty">
-          <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: id, context: ctx })}>
-            + {t(b.locale, "addView")}
-          </button>
-          {!artifacts.length && slot.starters.length > 0 && (
+          {canAuthor && (
+            <button type="button" className="bq-btn" onClick={() => b.openComposer({ slot: id, context: ctx })}>
+              + {t(b.locale, "addView")}
+            </button>
+          )}
+          {fitting > 0 && (
+            <button type="button" className="bq-btn" aria-expanded={picking} onClick={() => setPicking((x) => !x)}>
+              {t(b.locale, "fromTemplates")} ({fitting})
+            </button>
+          )}
+          {canAuthor && !artifacts.length && slot.starters.length > 0 && (
             <>
               <span>{t(b.locale, "try")}</span>
               {slot.starters.map((s) => (
@@ -93,7 +142,7 @@ export function BisqueNav({ slot, current, onSelect, renderItem, context = {} }:
     active: a.id === current,
     select: () => onSelect(a.id),
   }));
-  const canAuthor = !!b.conductor && b.manifest.slots[slot]?.accepts.includes("page");
+  const canAuthor = !!b.conductor && own(b.manifest.slots, slot)?.accepts.includes("page");
   return (
     <>
       {items.map((it) =>

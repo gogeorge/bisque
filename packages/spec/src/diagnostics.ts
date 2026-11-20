@@ -39,6 +39,12 @@ function categorical(spec: Spec): string[] {
     case "line":
     case "area":
       return [spec.encode.x, ...(spec.encode.series ? [spec.encode.series] : [])];
+    case "pie":
+      return [spec.encode.label];
+    case "heatmap":
+      return [spec.encode.x, spec.encode.y];
+    case "scatter":
+      return spec.encode.series ? [spec.encode.series] : [];
     default:
       return spec.data.groupBy ?? [];
   }
@@ -54,6 +60,13 @@ function numeric(spec: Spec): string[] {
       return Array.isArray(spec.encode.y) ? spec.encode.y : [spec.encode.y];
     case "kpi":
       return [spec.encode.value];
+    case "pie":
+    case "heatmap":
+      return [spec.encode.value];
+    case "scatter":
+      return [spec.encode.x, spec.encode.y];
+    case "stats":
+      return spec.encode.items.map((x) => x.value);
     default:
       return (spec.data.measures ?? []).map((m) => m.as);
   }
@@ -75,8 +88,15 @@ export function renderDiagnostics(proposal: string, spec: Spec, res: QueryResult
   if (res.resolution.some((r) => r.status === "ambiguous")) errors.add("ambiguous_names");
   if (opts.renderError) errors.add("component_error");
   let otherBucket: Diagnostics["otherBucket"] = "not set";
-  const cap = spec.component === "sankey" ? spec.otherBucket?.maxTargets : spec.component === "bar" ? spec.otherBucket?.maxCategories : undefined;
-  const bucketCol = spec.component === "sankey" ? spec.encode.target : spec.component === "bar" ? spec.encode.x : undefined;
+  const cap =
+    spec.component === "sankey"
+      ? spec.otherBucket?.maxTargets
+      : spec.component === "bar"
+        ? spec.otherBucket?.maxCategories
+        : spec.component === "pie"
+          ? (spec.otherBucket?.maxSlices ?? 8)
+          : undefined;
+  const bucketCol = spec.component === "sankey" ? spec.encode.target : spec.component === "bar" ? spec.encode.x : spec.component === "pie" ? spec.encode.label : undefined;
   if (cap && bucketCol) otherBucket = counts[bucketCol] > cap ? "applied" : "not needed";
   else if (bucketCol && counts[bucketCol] > 50) errors.add("too_many_categories");
   return {

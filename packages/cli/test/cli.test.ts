@@ -4,7 +4,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider } from "@bisque/conductor";
 import { sankeyDraft } from "../../../examples/4caster-fixture/src";
-import { check, init, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
+import { artifactsScoping, check, init, initPlan, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
+import { artifactsMigration, artifactsUpgradeMigration, templatesMigration } from "../src/templates";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TMP = join(here, "../.tmp");
@@ -118,7 +119,7 @@ describe("init (S1)", () => {
       "supabase/migrations/.keep": "",
     });
     const plan = JSON.parse(init(root, { agent: true }).out[0]);
-    expect(plan.steps.map((s: { id: string }) => s.id)).toEqual(["install", "config", "token-route", "env", "artifacts-table", "csp", "next"]);
+    expect(plan.steps.map((s: { id: string }) => s.id)).toEqual(["install", "config", "token-route", "env", "artifacts-table", "templates-table", "csp", "next"]);
     const r = init(root);
     expect(r.out.join("\n")).toContain("Detected Next.js (App Router), Supabase");
     expect(existsSync(join(root, "src/bisque.config.ts"))).toBe(true);
@@ -264,5 +265,80 @@ export const fixtures = f;
     expect(text).toContain("review sheet not signed for this contract");
     await review(root, { sign: "dev@4caster" });
     expect((await check(root, { artifacts: "artifacts.json", acceptBreaking: true })).code).toBe(0);
+  });
+});
+
+describe("artifacts migration", () => {
+  const sql = artifactsMigration();
+  const policy = (name: string) => sql.slice(sql.indexOf(`create policy bisque_artifacts_${name}`)).split(";")[0];
+
+  it("scopes every policy to the user's tenant", () => {
+    for (const p of ["read", "insert", "update"]) expect(policy(p)).toContain("tenant = public.bisque_artifacts_tenant()");
+    expect(policy("update")).toMatch(/with check \(tenant = /);
+  });
+
+  it("defaults the tenant to one per user when the JWT names none", () => {
+    expect(sql).toContain("coalesce(auth.jwt() -> 'app_metadata' ->> 'tenant', auth.uid()::text)");
+  });
+
+  it("lets an update change only status, the head flag, hidden_by and the stamp; others only themselves in hidden_by", () => {
+    const guard = sql.slice(sql.indexOf("_guard() returns trigger"), sql.indexOf("create trigger"));
+    expect(guard).toContain("array['status', 'is_head', 'hidden_by', 'updated_at', 'updated_by']");
+    expect(guard).toContain("cannot become the head again");
+    expect(guard).toMatch(/where u <> me[\s\S]*where u <> me/);
+  });
+});
+
+describe("upgrading an unscoped artifacts table", () => {
+  const OLD = `create table if not exists public.bisque_artifacts (id text);\ncreate policy bisque_artifacts_read on public.bisque_artifacts for select to authenticated using (owner = auth.uid()::text or visibility = 'workspace');\n`;
+  const project = (migrations: Record<string, string>) => {
+    const root = join(TMP, `up-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(join(root, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "host", dependencies: { next: "15", "@supabase/supabase-js": "2" } }));
+    for (const [f, sql] of Object.entries(migrations)) writeFileSync(join(root, "supabase/migrations", f), sql);
+    return root;
+  };
+
+  it("tells apart no table, an unscoped one and a scoped one", () => {
+    expect(artifactsScoping(project({}))).toBe("none");
+    expect(artifactsScoping(project({ "1_bisque_artifacts.sql": OLD }))).toBe("unscoped");
+    expect(artifactsScoping(project({ "1_bisque_artifacts.sql": OLD, "2_bisque_artifacts_tenant.sql": artifactsUpgradeMigration() }))).toBe("scoped");
+    expect(artifactsScoping(project({ "1_bisque_artifacts.sql": artifactsMigration() }))).toBe("scoped");
+  });
+
+  it("init writes the upgrade once, and it replaces every policy idempotently", () => {
+    const root = project({ "1_bisque_artifacts.sql": OLD });
+    const plan = initPlan(root);
+    const step = plan.steps.find((s) => s.id === "artifacts-tenant");
+    expect(step?.path).toMatch(/_bisque_artifacts_tenant\.sql$/);
+    expect(plan.steps.some((s) => s.id === "artifacts-table")).toBe(false);
+    const sql = artifactsUpgradeMigration();
+    for (const p of ["read", "insert", "update"]) expect(sql).toContain(`drop policy if exists bisque_artifacts_${p} on public.bisque_artifacts;`);
+    expect(sql).toContain("drop trigger if exists bisque_artifacts_guard");
+    expect(sql).toContain("tenant = public.bisque_artifacts_tenant()");
+    expect(sql).not.toContain("create table");
+  });
+});
+
+describe("templates migration", () => {
+  const sql = templatesMigration();
+
+  it("scopes every policy to the tenant and has no delete policy", () => {
+    for (const p of ["read", "insert", "update"])
+      expect(sql.slice(sql.indexOf(`create policy bisque_templates_${p}`)).split(";")[0]).toContain("tenant = public.bisque_artifacts_tenant()");
+    expect(sql).not.toMatch(/for delete/);
+  });
+
+  it("is written after the artifacts table, whose tenant function it uses, and only once", () => {
+    const root = join(TMP, `tpl-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(join(root, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "host", dependencies: { "@supabase/supabase-js": "2" } }));
+    const paths = initPlan(root)
+      .steps.filter((s) => s.path?.startsWith("supabase/"))
+      .map((s) => s.path!);
+    expect(paths.map((p) => p.replace(/^.*\d_/, ""))).toEqual(["bisque_artifacts.sql", "bisque_templates.sql"]);
+    expect([...paths].sort()).toEqual(paths);
+    writeFileSync(join(root, "supabase/migrations/1_bisque_templates.sql"), sql);
+    expect(initPlan(root).steps.some((s) => s.id === "templates-table")).toBe(false);
   });
 });

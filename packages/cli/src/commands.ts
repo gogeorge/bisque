@@ -7,9 +7,30 @@ import { files, loadConfig, readIntrospected, readJson, readLock, readReview, wr
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";
 import { parseMigrations } from "./sql";
-import { artifactsMigration, cspSnippet, tokenRoute, configStub } from "./templates";
+import { artifactsMigration, artifactsUpgradeMigration, cspSnippet, tokenRoute, configStub, templatesMigration, TENANT_MARKER } from "./templates";
 
 export type Result = { code: number; out: string[] };
+
+/**
+ * Whether the project's Supabase migrations create the artifacts table, and
+ * whether one of them scopes it to the tenant (the policies before 0.3 did not).
+ */
+export function artifactsScoping(root: string): "none" | "scoped" | "unscoped" {
+  const dir = join(root, "supabase/migrations");
+  if (!existsSync(dir)) return "none";
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql"));
+  const texts = files.map((f) => readFileSync(join(dir, f), "utf8"));
+  if (!texts.some((x) => x.includes(`create table if not exists public.${PRODUCT.artifactsTable}`))) return "none";
+  return texts.some((x) => x.includes(TENANT_MARKER)) ? "scoped" : "unscoped";
+}
+/** Whether a migration already creates the templates table. */
+export function hasTemplatesTable(root: string): boolean {
+  const dir = join(root, "supabase/migrations");
+  if (!existsSync(dir)) return false;
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .some((f) => readFileSync(join(dir, f), "utf8").includes(`create table if not exists public.${PRODUCT.templatesTable}`));
+}
 const ok = (out: string[]): Result => ({ code: 0, out });
 const fail = (out: string[]): Result => ({ code: 1, out });
 
@@ -63,14 +84,30 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
   });
   if (d.supabase) {
     const dir = "supabase/migrations";
-    const exists = existsSync(join(root, dir)) && readdirSync(join(root, dir)).some((f) => f.includes(PRODUCT.artifactsTable));
-    if (!exists)
+    const scoping = artifactsScoping(root);
+    if (scoping === "unscoped")
+      steps.push({
+        id: "artifacts-tenant",
+        action: "write",
+        path: `${dir}/${stamp()}_${PRODUCT.artifactsTable}_tenant.sql`,
+        content: artifactsUpgradeMigration(),
+        note: "scopes the artifacts table to the tenant; earlier migrations let every tenant read shared artifacts",
+      });
+    if (scoping === "none")
       steps.push({
         id: "artifacts-table",
         action: "write",
         path: `${dir}/${stamp()}_${PRODUCT.artifactsTable}.sql`,
         content: artifactsMigration(),
         note: "artifact store in your own database (decision D1)",
+      });
+    if (!hasTemplatesTable(root))
+      steps.push({
+        id: "templates-table",
+        action: "write",
+        path: `${dir}/${stamp()}_${PRODUCT.templatesTable}.sql`,
+        content: templatesMigration(),
+        note: "workspace templates, reviewed by admins (optional: pass supabaseTemplateStore to the provider)",
       });
   }
   steps.push({ id: "csp", action: "manual", content: cspSnippet(d.name), note: `Add to your CSP: ${cspSnippet(d.name)}` });
@@ -115,7 +152,7 @@ export function introspect(root: string, opts: { from: string; out?: string; dry
   if (opts.from !== "supabase") return fail([`--from ${opts.from} is not supported in v1 (supabase only)`]);
   const dir = join(root, "supabase/migrations");
   if (!existsSync(dir)) return fail([`no supabase/migrations in ${root}`]);
-  const sqlFiles = readdirSync(dir).filter((f) => f.endsWith(".sql") && !f.includes(PRODUCT.artifactsTable));
+  const sqlFiles = readdirSync(dir).filter((f) => f.endsWith(".sql") && !f.includes(PRODUCT.artifactsTable) && !f.includes(PRODUCT.templatesTable));
   const tables = parseMigrations(sqlFiles.map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") })));
   const plans = planTables(tables);
   const score = scorePlans(plans);
@@ -238,6 +275,11 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
   out.push(`quality   ${quality.score}/100${dq}   ${[...dtext, ...noFixture].join("   ")}`.trimEnd());
   for (const c of derived.filter((x) => !x.ok)) errors.push(`derived '${c.resource}' ${c.label} does not match the host screen`);
 
+  if (artifactsScoping(root) === "unscoped") {
+    out.push("artifacts ✗ the artifacts table is not scoped to the tenant");
+    errors.push(`the ${PRODUCT.artifactsTable} policies let every tenant read shared artifacts; run \`${PRODUCT.cli} init\` to write the upgrade migration, then apply it`);
+  }
+
   const signed = readReview(root);
   if (!signed || signed.contractHash !== l.hash)
     errors.push(`review sheet not signed for this contract (run \`${PRODUCT.cli} review\`, then \`${PRODUCT.cli} review --sign <you>\`)`);
@@ -273,8 +315,9 @@ export async function push(root: string, opts: { config?: string; url?: string; 
   const body = { manifest: l.manifest as ContractManifest, review: { contractHash: r.contractHash, signer: r.signer, signedAt: r.signedAt } };
   const url = (opts.url ?? process.env[ENV.conductorUrl] ?? PRODUCT.conductorUrl).replace(/\/$/, "");
   if (opts.dryRun) return ok([`would push ${l.manifest.app}@${l.manifest.version} (${JSON.stringify(body).length} bytes, names and schemas only) to ${url}`]);
-  const secret = opts.secret ?? process.env[ENV.secretKey];
-  if (!secret) return fail([`✗ ${ENV.secretKey} is not set`]);
+  // A conductor configured with a separate push key accepts only that one.
+  const secret = opts.secret ?? process.env[ENV.pushKey] ?? process.env[ENV.secretKey];
+  if (!secret) return fail([`✗ neither ${ENV.pushKey} nor ${ENV.secretKey} is set`]);
   const f = opts.fetch ?? fetch;
   const res = await f(`${url}/v1/apps/${encodeURIComponent(l.manifest.app)}/contracts`, {
     method: "POST",

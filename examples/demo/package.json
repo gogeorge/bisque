@@ -1,6 +1,6 @@
 {
   "name": "@bisque/demo",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "A 4caster-shaped host running Flows A and B end to end",
   "type": "module",

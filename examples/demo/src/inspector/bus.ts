@@ -23,7 +23,9 @@ export type IntentEvent = Base & {
   error?: string;
 };
 export type ArtifactEvent = Base & { kind: "artifact"; op: "save" | "archive" | "hide" | "unhide"; artifactId: string; rev?: number; title?: string; error?: string };
-export type InspectorEvent = ConductorEvent | TokenEvent | IntentEvent | ArtifactEvent;
+/** A rating the user gave a composer reply: the host's to keep, never sent to the conductor. */
+export type FeedbackEvent = Base & { kind: "feedback"; rating: "up" | "down"; reply: string; prompt: string; proposalId?: string; slot?: string };
+export type InspectorEvent = ConductorEvent | TokenEvent | IntentEvent | ArtifactEvent | FeedbackEvent;
 
 const MAX_EVENTS = 300;
 let events: InspectorEvent[] = [];
@@ -54,6 +56,11 @@ export const inspector = {
   },
   events: () => events,
 };
+
+/** The demo host's onFeedback: it records the rating where the inspector shows it. */
+export function recordFeedback(f: { rating: "up" | "down"; kind: string; prompt: string; proposalId?: string; slot?: string }) {
+  push<FeedbackEvent>({ kind: "feedback", rating: f.rating, reply: f.kind, prompt: f.prompt, proposalId: f.proposalId, slot: f.slot });
+}
 
 export function useInspectorEvents(): InspectorEvent[] {
   return useSyncExternalStore(inspector.subscribe, inspector.events);

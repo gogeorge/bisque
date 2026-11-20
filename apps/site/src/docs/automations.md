@@ -52,7 +52,7 @@ The card the user approves is written by code from the rule (`describeAutomation
 ]
 ```
 
-- **A row moves on only when the step before it succeeded.** One that fails is kept in `state.progress` and resumes at the failed step on the next run, so earlier steps don't run twice.
+- **A row moves on only when the step before it succeeded.** One that fails is kept in `state.progress` and resumes at the failed step on the next run, so earlier steps don't run twice. A handler that throws counts as a failed step. If the message fails after the intents ran, those rows wait for the message alone.
 - **The message lists only the rows every step finished.** A row counts as reported once all its steps have run.
 - **One run takes at most 50 rows**, and no more than the smallest `batch` of the intents it calls.
 
@@ -103,7 +103,13 @@ if (out.alert) await tellOwner(owner, out.alert);
 
 - **It checks whether the rule is due** (`isDue`). A missed tick catches up once, not once per missed slot. Pass `force: true` for a "Run now" button.
 - **It validates the rule again** against today's contract and the owner's role. A rule that no longer fits is marked `broken` and does nothing.
-- **It loads only what the query touches**, through your loader. If your data is in Postgres, pass `query` instead of `load`, and the rule runs as one statement in your database: `query: (ir, { today }) => runSql(ir, { ...db, manifest, today })`, with `runSql` from `{{scope}}/sql` and `db` as in [Data in Postgres](/docs/react#data-in-postgres).
+- **It loads only what the query touches**, through your loader. For tables too large to load, pass `query` instead of `load`, and the query runs in your database:
+
+  ```ts
+  query: (ir, { today }) => serveSql({ ir, today }, { manifest, role: ownerRole, from: (r) => scopedTable(r, { tenant_id: owner.tenant }), query: sqlFor(db) }),
+  ```
+
+  `today` is the date in the contract's time zone, so `{ today: -7 }` means the same week whichever server runs the rule.
 - **It returns the state to store:** last run, status (`sent`, `acted`, `quiet`, `broken` or `error`), the keys already reported and workflow progress.
 
 ## Tell owners when something breaks

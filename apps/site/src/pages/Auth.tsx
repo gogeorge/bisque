@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { currentAccount, logIn, safeNext, signUp } from "../account";
+import { accounts, isSimulated, safeNext } from "../account";
 import { Link, navigate, useLocation } from "../router";
 import { usePageTitle } from "../usePageTitle";
 
@@ -34,11 +34,20 @@ export function Field({ label, name, type = "text", autoComplete, error, hint, v
   );
 }
 
-const PASSWORD_NOTE = "This is a simulation: your password is only checked here, then discarded. Don't use a real one.";
+const PASSWORD_NOTE = isSimulated ? "This is a simulation: your password is only checked here, then discarded. Don't use a real one." : undefined;
+
+/** An error that belongs to no single field, such as the service being unreachable. */
+export function FormError({ error }: { error?: string }) {
+  return error ? (
+    <p className="field-error" role="alert">
+      {error}
+    </p>
+  ) : null;
+}
 
 function useRedirectIfSignedIn(next: string) {
   useEffect(() => {
-    if (currentAccount()) navigate(next, { replace: true });
+    if (accounts().snapshot().account) navigate(next, { replace: true });
   }, [next]);
 }
 
@@ -56,9 +65,9 @@ export function SignUp() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = signUp(form);
+    const r = await accounts().signUp(form);
     if (r.ok) navigate(next);
     else {
       setErrors(r.errors);
@@ -84,6 +93,7 @@ export function SignUp() {
           error={errors.password}
           hint={PASSWORD_NOTE}
         />
+        <FormError error={errors.form} />
         <button type="submit" className="btn btn-wide">
           Create account
         </button>
@@ -103,9 +113,9 @@ export function LogIn() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = logIn(form);
+    const r = await accounts().logIn(form);
     if (r.ok) navigate(next);
     else {
       setErrors(r.errors);
@@ -116,7 +126,7 @@ export function LogIn() {
   return (
     <div className="auth">
       <h1>Log in</h1>
-      <p className="auth-lede">Accounts only exist in the browser you created them in.</p>
+      {isSimulated && <p className="auth-lede">Accounts only exist in the browser you created them in.</p>}
       <form onSubmit={submit} noValidate>
         <Field label="Email" name="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email} />
         <Field
@@ -127,8 +137,9 @@ export function LogIn() {
           value={form.password}
           onChange={set("password")}
           error={errors.password}
-          hint="This is a simulation: any password works for an existing account."
+          hint={isSimulated ? "This is a simulation: any password works for an existing account." : undefined}
         />
+        <FormError error={errors.form} />
         <button type="submit" className="btn btn-wide">
           Log in
         </button>

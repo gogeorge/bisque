@@ -1,5 +1,5 @@
 import { PRODUCT } from "@bisque/core";
-import { sharedFieldKeys, type ContractManifest, type JsonSchema } from "@bisque/contract";
+import { metricDefinition, sharedFieldKeys, type ContractManifest, type JsonSchema } from "@bisque/contract";
 import { qualityFormula } from "./introspect";
 
 /**
@@ -21,7 +21,7 @@ export type BisqueFixtures = { derived?: DerivedFixture[] };
 
 export type ReviewItem = {
   id: string;
-  section: "EXPOSED" | "EXCLUDED" | "SHARED WITH MODEL" | "INTENTS" | "AUTOMATIONS" | "DERIVED" | "UNREVIEWED";
+  section: "EXPOSED" | "EXCLUDED" | "SHARED WITH MODEL" | "METRICS" | "INTENTS" | "AUTOMATIONS" | "DERIVED" | "UNREVIEWED";
   text: string;
   /** ok: nothing to do. risky: needs the signer's acknowledgement. blocking: must be fixed; cannot be signed away. */
   level: "ok" | "info" | "risky" | "blocking";
@@ -99,6 +99,15 @@ export async function buildReview(m: ContractManifest, opts: { fixtures?: Bisque
   }
   for (const key of sharedFieldKeys(m))
     items.push({ id: `share:${key}`, section: "SHARED WITH MODEL", text: `${key} (values: share)`, level: "risky", note: "confirm: these values reach the model" });
+  // Every view of these numbers will use exactly this definition, so the signer reads each one.
+  for (const name of Object.keys(m.metrics ?? {}))
+    items.push({
+      id: `metric:${name}`,
+      section: "METRICS",
+      text: `${m.metrics![name].label} = ${metricDefinition(name, m.metrics!)}`,
+      level: "info",
+      note: "every view of this number uses this definition",
+    });
   for (const [name, i] of Object.entries(m.intents)) {
     const loose = unbounded(name, i.args as JsonSchema);
     let level: ReviewItem["level"] = "ok",

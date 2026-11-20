@@ -113,8 +113,8 @@ describe("Flow A: a view below the month table", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
     await ask("sankey of sales by key account");
     await screen.findByText("Sales flow: key account → product");
-    await ask("only Metro and TABAC, in pieces");
-    const card = (await screen.findByText("Pieces flow: Metro and TABAC → product")).closest(".bq-proposal") as HTMLElement;
+    await ask("only Alder and Brightway, in pieces");
+    const card = (await screen.findByText("Pieces flow: Alder and Brightway → product")).closest(".bq-proposal") as HTMLElement;
     expect(card.textContent).toContain("Measure: sales value (RON) → pieces");
     expect(card.textContent).toMatch(/Filter: \+/);
   });

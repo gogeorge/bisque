@@ -1,7 +1,9 @@
-import { BisqueError, MAX_ROWS, canonicalJson } from "@bisque/core";
+import { BisqueError, MAX_ROWS, canonicalJson, own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
-import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
+import { expandMetrics } from "./metrics";
+import { bucketDate, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
+import { applyCompute } from "./compute";
 
 export type Source = (resource: string) => Row[];
 
@@ -23,10 +25,23 @@ export type QueryResult = {
 
 const qualify = (scan: string, f: string) => (f.includes(".") ? f : `${scan}.${f}`);
 
-function prefix(resource: string, row: Row): Row {
+/**
+ * A row's fields under `resource.field`. Fields the contract types as numbers
+ * are read as numbers when they arrive as numeric strings (numeric columns
+ * over JSON), so comparisons, sorting and aggregates treat them as numbers.
+ */
+function prefix(resource: string, row: Row, numbers: ReadonlySet<string>): Row {
   const out: Row = {};
-  for (const k in row) out[`${resource}.${k}`] = row[k];
+  for (const k in row) {
+    const v = row[k];
+    out[`${resource}.${k}`] = numbers.has(k) && typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : v;
+  }
   return out;
+}
+
+function numberFields(m: ContractManifest, resource: string): Set<string> {
+  const fields = own(m.resources, resource)?.fields ?? {};
+  return new Set(Object.keys(fields).filter((f) => fields[f].type === "number"));
 }
 
 export function addDaysIso(date: string, days: number): string {
@@ -37,7 +52,7 @@ export function addDaysIso(date: string, days: number): string {
 
 function resolveScalar(v: IRScalar, opts: RunOptions): unknown {
   if (v && typeof v === "object" && "param" in v) {
-    if (!opts.params || !(v.param in opts.params)) throw new BisqueError(`param "${v.param}" has no value`);
+    if (!opts.params || !Object.hasOwn(opts.params, v.param)) throw new BisqueError(`param "${v.param}" has no value`);
     return opts.params[v.param];
   }
   if (v && typeof v === "object" && "today" in v) return addDaysIso(opts.today ?? new Date().toISOString().slice(0, 10), v.today);
@@ -80,9 +95,14 @@ function aggregate(agg: string, field: string, rows: Row[]): unknown {
   if (agg === "count") return field === "*" ? rows.length : rows.filter((r) => r[field] != null).length;
   const vals = rows.map((r) => r[field]).filter((v) => v != null);
   if (agg === "countDistinct") return new Set(vals.map(String)).size;
-  if (!vals.length) return agg === "sum" ? 0 : null;
-  if (agg === "sum") return clean((vals as number[]).reduce((a, b) => a + b, 0));
-  if (agg === "avg") return clean((vals as number[]).reduce((a, b) => a + b, 0) / vals.length);
+  if (agg === "sum" || agg === "avg") {
+    // Numbers often arrive as strings (numeric columns over JSON); `+` would join them, so they are converted, and anything that is no number is left out.
+    const nums = vals.map(Number).filter(Number.isFinite);
+    if (!nums.length) return agg === "sum" ? 0 : null;
+    const total = nums.reduce((a, b) => a + b, 0);
+    return clean(agg === "sum" ? total : total / nums.length);
+  }
+  if (!vals.length) return null;
   // biome-ignore lint/complexity/useMathMinMax: also compares dates and strings, which Math.min would turn into NaN.
   if (agg === "min") return vals.reduce((a, b) => ((b as number) < (a as number) ? b : a));
   // biome-ignore lint/complexity/useMathMinMax: as for min.
@@ -105,26 +125,39 @@ function compareValues(a: unknown, b: unknown): number {
  */
 export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   const m = opts.manifest;
-  const { ir, resolution } = resolveMatches(input, src, m);
-  const scanRes = m.resources[ir.scan];
+  const expanded = expandMetrics(input, m);
+  if (expanded.problems.length) throw new BisqueError("query rejected", expanded.problems);
+  const { ir, resolution } = resolveMatches(expanded.ir, src, m);
+  const scanRes = own(m.resources, ir.scan);
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
-  let rows = src(ir.scan).map((r) => prefix(ir.scan, r));
+  const scanNumbers = numberFields(m, ir.scan);
+  let rows = src(ir.scan).map((r) => prefix(ir.scan, r, scanNumbers));
   const inScope = new Set([ir.scan]);
   for (const j of ir.join ?? []) {
     const on = qualify(ir.scan, j.on);
     const [res, field] = [on.slice(0, on.indexOf(".")), on.slice(on.indexOf(".") + 1)];
-    if (!inScope.has(res) || m.resources[res]?.fields[field]?.ref !== j.to) throw new BisqueError("undeclared join", []);
-    const key = m.resources[j.to].key ?? "id";
-    const idx = new Map(src(j.to).map((t) => [String(t[key]), prefix(j.to, t)]));
+    if (!inScope.has(res) || own(own(m.resources, res)?.fields, field)?.ref !== j.to) throw new BisqueError("undeclared join", []);
+    const key = own(m.resources, j.to)?.key ?? "id";
+    const toNumbers = numberFields(m, j.to);
+    const idx = new Map(src(j.to).map((t) => [String(t[key]), prefix(j.to, t, toNumbers)]));
     // Many-to-one: each row gains at most one partner, so cardinality never grows.
     rows = rows.map((r) => ({ ...r, ...(idx.get(String(r[on])) ?? {}) }));
     inScope.add(j.to);
   }
-  for (const c of ir.where ?? []) {
-    const f = qualify(ir.scan, c[0]);
-    const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
-    rows = rows.filter((r) => cmp(r[f], c[1], v));
+  for (const b of ir.bucket ?? []) {
+    const from = qualify(ir.scan, b.field);
+    const to = `${ir.scan}.${b.as}`;
+    rows = rows.map((r) => ({ ...r, [to]: bucketDate(r[from], b.by) }));
   }
+  const passes = (conds: IRCond[]) => {
+    const tests = conds.map((c) => {
+      const f = qualify(ir.scan, c[0]);
+      const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
+      return (r: Row) => cmp(r[f], c[1], v);
+    });
+    return (r: Row) => tests.every((t) => t(r));
+  };
+  if (ir.where?.length) rows = rows.filter(passes(ir.where));
   let out: Row[];
   if (ir.groupBy?.length || ir.measures?.length) {
     const groupBy = ir.groupBy ?? [];
@@ -136,13 +169,16 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
       else groups.set(k, [r]);
     }
     if (!groupBy.length && !groups.size) groups.set("[]", []);
+    const measures = (ir.measures ?? []).map((raw) => {
+      const x = measureOf(raw);
+      if (x.agg === "metric") throw new BisqueError(`metric ${x.field} was not expanded`);
+      return { agg: x.agg, field: x.field === "*" ? "*" : qualify(ir.scan, x.field), as: x.as, keep: x.where?.length ? passes(x.where) : null };
+    });
     out = [...groups.values()].map((g) => {
       const row: Row = {};
       for (const f of groupBy) row[f] = g[0]?.[qualify(ir.scan, f)] ?? null;
-      for (const raw of ir.measures ?? []) {
-        const { agg, field, as } = measureOf(raw);
-        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), g);
-      }
+      // A filtered measure ("returned pieces") counts only its own rows of the group; the group stays.
+      for (const x of measures) row[x.as] = aggregate(x.agg, x.field, x.keep ? g.filter(x.keep) : g);
       return row;
     });
   } else {
@@ -161,7 +197,7 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   }
   const total = out.length;
   const n = Math.min(ir.limit, scanRes.cap ?? MAX_ROWS, MAX_ROWS);
-  return { rows: out.slice(0, n), total, truncated: total > n, resolution };
+  return { rows: applyCompute(out.slice(0, n), ir.compute), total, truncated: total > n, resolution };
 }
 
 /** Anything that can run IR: the in-memory executor in v1; a server executor after it. */

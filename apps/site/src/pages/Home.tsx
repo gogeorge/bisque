@@ -9,7 +9,7 @@ const STEPS = [
   { title: "You write a contract", body: "It lists the resources, fields, actions and page slots people may use. A command drafts it from your schema." },
   { title: "A person signs it", body: "A review sheet shows everything exposed on one screen. The contract can't be pushed until someone with a name signs it." },
   { title: "Your users ask", body: "In a composer inside your app. The model gets their words and your schema, and answers with a declarative spec." },
-  { title: "It runs on your side", body: "Your app validates the spec, runs its query in the browser or on your server, and draws it with your theme." },
+  { title: "It runs on your side", body: "Your app validates the spec, runs its query in the browser or as one query in your database, and draws it with your theme." },
 ];
 
 const KINDS = [
@@ -30,11 +30,19 @@ const KINDS = [
   },
 ];
 
+const CAPABILITIES = [
+  ["Numbers mean one thing", "Declare \u201csales value\u201d once in the contract. Every view uses your definition, and its card says so."],
+  ["Worth checking, in plain words", "Each proposal says what it adds up and what it doesn't, and which date picks the period. Written by code, not the model."],
+  ["Queries in your database", "Views run in the browser, or as one parameterised query in PostgreSQL or SQLite, scoped to the tenant."],
+  ["Templates, reviewed", "Members offer a view to the workspace. An admin previews and approves it, and everyone adds a copy checked against their own role."],
+  ["Automations", "\u201cEmail me when\u2026\u201d rules that your server runs on its schedule, under the same contract."],
+  ["Works with A2UI", "Any saved view exports as an A2UI surface for agents' clients, and presses come back as checked actions."],
+  ["Your choice of model", "Anthropic, OpenAI or Gemini, with fallback between them, per-tenant limits and daily token budgets."],
+  ["Fit for large customers", "The model sees only what the user's role can read, focused on the question, so hundreds of tables don't cost accuracy."],
+];
+
 const GUARANTEES = [
-  [
-    "The model never sees a record",
-    "Queries run in your user's browser or on your server. No record value reaches the conductor, except fields you mark shareable and rough count buckets.",
-  ],
+  ["Records stay with you", "No record value reaches the conductor, except fields you mark shareable and rough count buckets. Queries run in the browser or your database."],
   ["The model only proposes", "The conductor has no tool that writes or saves. It can only suggest a spec, ask a question or explain a limit."],
   ["Your app has the final say", "Every proposal is validated again in your app, against your contract and the user's role."],
   ["Explanations come from code", "What a view does is written by a deterministic describer that reads the spec, not by the model."],
@@ -182,16 +190,30 @@ export function Home() {
         </dl>
       </section>
 
+      <section className="wrap section">
+        <h2>Built for numbers people act on</h2>
+        <p className="section-lede">Views your customers can trust in front of their own customers.</p>
+        <dl className="guarantees">
+          {CAPABILITIES.map(([term, text]) => (
+            <div key={term}>
+              <dt>{term}</dt>
+              <dd>{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <section className="wrap section not-yet">
         <h2>What it doesn't do yet</h2>
         <p className="section-lede">Better you hear this now than in week three.</p>
         <ul>
-          <li>Queries run in the browser, or on your server through your own loader or Postgres. Other databases need a loader for now; native adapters for them come next.</li>
-          <li>Users add views, tools and automations in the places you declare. They can't change your existing screens, and the model never writes code that runs.</li>
+          <li>Users add views, tools and automations in the places you declare, and the model never writes code that runs.</li>
           <li>Automations run on your scheduler and send through your channels. {PRODUCT.name} doesn't host a scheduler or send email itself.</li>
           <li>
             React and Next.js are the supported hosts, and <code>{PRODUCT.cli} introspect</code> reads Supabase migrations only.
           </li>
+          <li>SQL execution covers PostgreSQL and SQLite. Other databases can serve queries through the in-memory executor.</li>
+          <li>The A2UI export follows the published descriptions of the format and hasn't been certified against its specification.</li>
           <li>
             The packages aren't published yet. <Link to="/docs/quickstart">The quickstart</Link> says how to install them for now.
           </li>

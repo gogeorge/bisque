@@ -73,10 +73,10 @@ describe("templates", () => {
 
   it("lists every title, label and filter value an author would publish", () => {
     const d = structuredClone(sankeyDraft) as unknown as Draft;
-    d.body.data.where = [...(d.body.data.where ?? []), ["key_accounts.name", "match", ["Metro", "TABAC"]]];
+    d.body.data.where = [...(d.body.data.where ?? []), ["key_accounts.name", "match", ["Alder", "Brightway"]]];
     const disc = templateDisclosure(d);
     expect(disc.text).toContain("Sales flow: key account → product");
-    expect(disc.values).toEqual(["Metro", "TABAC"]);
+    expect(disc.values).toEqual(["Alder", "Brightway"]);
     const action = templateDisclosure(expiringDraft as unknown as Draft);
     expect(action.text.length).toBeGreaterThan(0);
   });

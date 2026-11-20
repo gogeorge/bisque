@@ -14,6 +14,11 @@ describe("@bisque/next", () => {
     expect((await verifyToken(token, "other")).ok).toBe(false);
   });
 
+  it("refuses to mint a token the conductor would refuse", async () => {
+    await expect(mintBisqueToken({ secret: "sk_test", app: "a", tenant: "", user: "u1", role: "member" })).rejects.toThrow(/tenant must be/);
+    await expect(mintBisqueToken({ secret: "sk_test", app: "a", tenant: "t", user: undefined as never, role: "member" })).rejects.toThrow(/user must be/);
+  });
+
   it("refuses anonymous callers", async () => {
     const route = createTokenRoute(async () => null, { secret: "sk_test" });
     expect((await route(new Request("http://x/api/bisque/token", { method: "POST" }))).status).toBe(401);

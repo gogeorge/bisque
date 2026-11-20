@@ -959,6 +959,25 @@ textarea {
 .prose li {
   margin-block: 5px;
 }
+/* Numbers drawn by a counter: the browser's own marker spaces "1 ." apart in this face. */
+.prose ol {
+  list-style: none;
+  counter-reset: item;
+}
+.prose ol > li {
+  counter-increment: item;
+  position: relative;
+}
+.prose ol > li::before {
+  content: counter(item) ".";
+  position: absolute;
+  left: -22px;
+  width: 18px;
+  text-align: right;
+  color: var(--muted, #66706a);
+  /* This face's figures are tabular by default, which leaves a gap before the dot. */
+  font-variant-numeric: proportional-nums;
+}
 .prose :not(pre) > code {
   background: #e8e8e1;
   padding: 1px 5px;

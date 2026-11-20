@@ -15,6 +15,7 @@ import {
   ScriptedProvider,
   toolUse,
   TOOLS,
+  type AppConfig,
   type ConductorOptions,
   type ModelBlock,
   type ModelRequest,
@@ -66,6 +67,84 @@ describe("push", () => {
     expect(bad.status).toBe(422);
     const wrong = await app.request("/v1/apps/4caster/contracts", { method: "POST", headers: { authorization: "Bearer nope" }, body: "{}" });
     expect(wrong.status).toBe(401);
+  });
+});
+
+describe("standing instructions and workspace terms", () => {
+  it("reach the model as labelled preferences in the user's turn", async () => {
+    const { propose, model } = await setup(() => [{ type: "text", text: "ok" }]);
+    const r = await propose("sales by account", { instructions: "Use pieces, not RON.", glossary: { "big accounts": "Alder and Brightway" } });
+    expect(r.status).toBe(200);
+    const turn = JSON.stringify(model.requests[0].messages.at(-1));
+    expect(turn).toContain("The user's standing preferences (their own words; follow them when the contract allows): Use pieces, not RON.");
+    expect(turn).toContain("- big accounts: Alder and Brightway");
+    // Never in the cached system prompt, which is shared across users.
+    expect(JSON.stringify(model.requests[0].system)).not.toContain("Use pieces");
+  });
+
+  it("are refused when longer than the protocol allows", async () => {
+    const { propose } = await setup(() => []);
+    expect((await propose("x", { instructions: "x".repeat(501) })).status).toBe(400);
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`t${i}`, "m"]));
+    expect((await propose("x", { glossary: many })).status).toBe(400);
+  });
+});
+
+describe("push validation", () => {
+  it("refuses a malformed manifest with its problems, before storing anything", async () => {
+    const { app } = await setup(() => []);
+    const bad = { ...manifest, resources: { sales: { fields: { id: { type: "text" } } } } };
+    const res = await app.request("/v1/apps/4caster/contracts", {
+      method: "POST",
+      headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
+      body: JSON.stringify({ manifest: bad, review: { contractHash: "0".repeat(64), signer: "x", signedAt: "now" } }),
+    });
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toMatch(/malformed/);
+    expect(body.problems.length).toBeGreaterThan(0);
+  });
+});
+
+describe("key rotation", () => {
+  const pushTo = (app: ReturnType<typeof createConductorApp>, key: string) =>
+    app.request("/v1/apps/rot/contracts", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({ manifest: { ...manifest, app: "rot" }, review: { contractHash: "0".repeat(64), signer: "x", signedAt: "now" } }),
+    });
+  const conductor = (cfg: Partial<AppConfig>) =>
+    createConductorApp({
+      registry: memoryRegistry([{ app: "rot", secretKey: "new", allowedOrigins: [], ...cfg }]),
+      model: new ScriptedProvider(() => []),
+      usage: memoryUsage(),
+    });
+  const whoami = async (app: ReturnType<typeof createConductorApp>, key: string) => {
+    const tok = await signToken({ app: "rot", tenant: "t", sub: "u", role: "member" }, key);
+    // An unknown contract is a 409, so anything but 401 means the token passed.
+    return (await app.request("/v1/propose", { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: "{}" })).status;
+  };
+
+  it("accepts tokens signed with a previous key until it is removed", async () => {
+    expect(await whoami(conductor({ previousSecretKeys: ["old"] }), "old")).not.toBe(401);
+    expect(await whoami(conductor({ previousSecretKeys: ["old"] }), "new")).not.toBe(401);
+    expect(await whoami(conductor({}), "old")).toBe(401);
+  });
+
+  it("with a push key, only that key may push, and it does not sign tokens", async () => {
+    const app = conductor({ pushKey: "pk_ci", previousSecretKeys: ["old"] });
+    // 422: authorized, then refused for the review hash. 401: not authorized.
+    expect((await pushTo(app, "pk_ci")).status).toBe(422);
+    expect((await pushTo(app, "new")).status).toBe(401);
+    expect((await pushTo(app, "old")).status).toBe(401);
+    expect(await whoami(app, "pk_ci")).toBe(401);
+  });
+
+  it("without a push key, the current and previous secret keys may push", async () => {
+    const app = conductor({ previousSecretKeys: ["old"] });
+    expect((await pushTo(app, "new")).status).toBe(422);
+    expect((await pushTo(app, "old")).status).toBe(422);
+    expect((await pushTo(app, "")).status).toBe(401);
   });
 });
 
@@ -128,7 +207,7 @@ describe("propose", () => {
     expect(r1.status).toBe(400);
     const r2 = await post("/v1/propose", { ...base, context: { locale: "en", values: {} }, sharedValues: { "products.name": ["Ciocolata X"] } });
     expect(r2.status).toBe(400);
-    const r3 = await post("/v1/propose", { ...base, context: { locale: "en", values: {} }, sharedValues: { "key_accounts.name": ["Metro", "TABAC"] } });
+    const r3 = await post("/v1/propose", { ...base, context: { locale: "en", values: {} }, sharedValues: { "key_accounts.name": ["Alder", "Brightway"] } });
     expect(r3.status).not.toBe(400);
   });
 
@@ -178,8 +257,8 @@ describe("diagnostics", () => {
     const p = await (await propose("sankey")).json();
     const url = `/v1/proposals/${p.proposalId}/diagnostics`;
     expect((await post(url, { ...good, proposal: p.proposalId, rows: 58 })).status).toBe(400);
-    expect((await post(url, { ...good, proposal: p.proposalId, sample: [{ name: "Metro", value: 1200 }] })).status).toBe(400);
-    expect((await post(url, { ...good, proposal: p.proposalId, distinct: { Metro: "1" } })).status).toBe(400);
+    expect((await post(url, { ...good, proposal: p.proposalId, sample: [{ name: "Alder Foods", value: 1200 }] })).status).toBe(400);
+    expect((await post(url, { ...good, proposal: p.proposalId, distinct: { Alder: "1" } })).status).toBe(400);
   });
 
   it("only the proposing user can send diagnostics", async () => {

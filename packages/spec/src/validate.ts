@@ -1,6 +1,6 @@
-import { nest, problem, type Problem, type Role } from "@bisque/core";
+import { nest, own, problem, type Problem, type Role } from "@bisque/core";
 import { canAct, type ContractManifest, type FieldType } from "@bisque/contract";
-import { validateIR, zodProblems, type Column } from "@bisque/ir";
+import { periodProblems, validateIR, zodProblems, type Column } from "@bisque/ir";
 import { DraftSchema, type ArgExpr, type Draft, type Spec } from "./schema";
 
 export type DraftValidation = {
@@ -54,7 +54,7 @@ export function unsafeTextProblems(input: unknown): Problem[] {
 function paramTypes(spec: Spec, m: ContractManifest): Record<string, FieldType | "any"> {
   const out: Record<string, FieldType | "any"> = {};
   for (const [name, p] of Object.entries(spec.params ?? {})) {
-    if ("bind" in p) out[name] = m.context[p.bind.slice("host.context.".length)]?.type.type ?? "any";
+    if ("bind" in p) out[name] = own(m.context, p.bind.slice("host.context.".length))?.type.type ?? "any";
     else out[name] = p.control === "slider" ? "number" : p.control === "toggle" ? "boolean" : "any";
   }
   return out;
@@ -83,7 +83,33 @@ export function encodeColumns(spec: Spec): { path: string; col: string; numeric?
     case "kpi":
       return [{ path: "encode.value", col: spec.encode.value, numeric: true }];
     case "table":
-      return spec.encode.columns.map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }));
+      return spec.encode.columns.map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field, numeric: c.bar || undefined }));
+    case "pie":
+      return [
+        { path: "encode.label", col: spec.encode.label },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "scatter":
+      return [
+        { path: "encode.x", col: spec.encode.x, numeric: true },
+        { path: "encode.y", col: spec.encode.y, numeric: true },
+        ...(spec.encode.label ? [{ path: "encode.label", col: spec.encode.label }] : []),
+        ...(spec.encode.series ? [{ path: "encode.series", col: spec.encode.series }] : []),
+      ];
+    case "heatmap":
+      return [
+        { path: "encode.x", col: spec.encode.x },
+        { path: "encode.y", col: spec.encode.y },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "stats":
+      return spec.encode.items.map((x, i) => ({ path: `encode.items.${i}.value`, col: x.value, numeric: true }));
+    case "form":
+      return spec.encode.fields.flatMap((f, i) =>
+        f.options
+          ? [{ path: `encode.fields.${i}.options.value`, col: f.options.value }, ...(f.options.label ? [{ path: `encode.fields.${i}.options.label`, col: f.options.label }] : [])]
+          : [],
+      );
     case "grid":
     case "actionTable":
       return [{ path: "encode.rowKey", col: e.rowKey as string }, ...(e.columns as { field: string }[]).map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }))];
@@ -103,6 +129,7 @@ export function invoked(spec: Spec): { intents: string[]; navigations: string[] 
   const intents = new Set<string>();
   if (spec.component === "actionTable") intents.add(spec.encode.action.intent);
   if (spec.component === "grid") for (const c of spec.encode.columns) if (c.edit) intents.add(c.edit.intent);
+  if (spec.component === "form") intents.add(spec.encode.intent);
   return { intents: [...intents], navigations: spec.onClick ? [spec.onClick.navigate] : [] };
 }
 
@@ -125,7 +152,7 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   const spec = draft.body;
 
   // Placement (S): the slot must exist and accept this kind.
-  const slot = m.slots[draft.placement.slot];
+  const slot = own(m.slots, draft.placement.slot);
   if (!slot) P.push(problem("placement.slot", "unknown_slot", `unknown slot "${draft.placement.slot}" (slots: ${Object.keys(m.slots).join(", ")})`));
   else {
     const asPage = slot.accepts.includes("page") && !slot.accepts.includes("spec");
@@ -137,7 +164,7 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   for (const [name, p] of Object.entries(spec.params ?? {})) {
     if ("bind" in p) {
       const key = p.bind.slice("host.context.".length);
-      if (!m.context[key]) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
+      if (!own(m.context, key)) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
       else if (slot && !slot.context.includes(key))
         P.push(
           problem(`body.params.${name}.bind`, "context", `slot ${draft.placement.slot} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`),
@@ -163,22 +190,41 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
       else if (numeric && c.type !== "number") P.push(problem(`body.${path}`, "encode", `"${col}" must be a number column`));
     }
     if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "a KPI shows one number; remove groupBy"));
+    if (spec.component === "stats" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "stats show one row of measures; remove groupBy"));
+    // "Vs last month": the previous period must be findable by moving one of the query's own date filters.
+    const cmp = spec.component === "kpi" || spec.component === "stats" ? spec.encode.compare : undefined;
+    if (cmp) P.push(...nest("body.encode.compare", periodProblems(v.ir, cmp.field, m)));
+    if (spec.component === "heatmap" && spec.encode.x === spec.encode.y) P.push(problem("body.encode.y", "encode", "x and y must differ"));
+    if (spec.component === "scatter" && spec.encode.x === spec.encode.y) P.push(problem("body.encode.y", "encode", "x and y must differ"));
+    // Highlight rules compare like a filter: order only on numbers and dates, and a value of the column's kind.
+    const columnsWithRules = spec.component === "table" || spec.component === "grid" || spec.component === "actionTable" ? spec.encode.columns : [];
+    columnsWithRules.forEach((col, i) =>
+      (col.highlight ?? []).forEach((h, j) => {
+        const c = own(v.columns, col.field);
+        if (!c) return;
+        const path = `body.encode.columns.${i}.highlight.${j}`;
+        const ordered = ["<", "<=", ">", ">="].includes(h.op);
+        if (ordered && !["number", "date", "datetime"].includes(c.type)) P.push(problem(`${path}.op`, "type", `${col.field} is ${c.type}; ${h.op} needs a number or date column`));
+        if (c.type === "number" && typeof h.value !== "number") P.push(problem(`${path}.value`, "type", `${col.field} is a number column; compare with a number`));
+      }),
+    );
     if (spec.component === "sankey" && spec.encode.source === spec.encode.target) P.push(problem("body.encode.target", "encode", "source and target must differ"));
   }
 
   // Acts (I): every invoked intent must be declared in the manifest, exist, and be allowed (P3).
   const { intents, navigations } = invoked(spec);
   for (const i of intents) {
-    if (!m.intents[i]) P.push(problem("body", "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
+    if (!own(m.intents, i)) P.push(problem("body", "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
     else if (!draft.manifest.acts.includes(i)) P.push(problem("manifest.acts", "undeclared_act", `invokes ${i}, which the manifest does not declare`));
     else if (!canAct(m, opts.role, i)) P.push(problem("manifest.acts", "role_denied", `role ${opts.role} cannot use ${i}`));
   }
   for (const a of draft.manifest.acts) if (!intents.includes(a)) P.push(problem("manifest.acts", "unused_read", `declares ${a} but never invokes it`));
   for (const n of navigations)
-    if (!m.navigation[n]) P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
+    if (!own(m.navigation, n))
+      P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
 
   // Arguments: names must exist in the intent's schema; references must resolve.
-  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
+  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : spec.component === "form" ? spec.encode.fields.map((x) => x.name) : []);
   const checkArgs = (args: Record<string, ArgExpr>, schema: Record<string, unknown> | undefined, path: string, extra: string[] = []) => {
     const props = Object.keys((schema?.properties ?? {}) as Record<string, unknown>);
     const required = ((schema?.required ?? []) as string[]).filter((r) => !extra.includes(r));
@@ -189,13 +235,26 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
     for (const r of refs) {
       if (r.kind === "field" && !v.columns[r.name]) P.push(problem(r.path, "encode", `"${r.name}" is not a column of the query`));
       if (r.kind === "input" && !inputs.has(r.name)) P.push(problem(r.path, "encode", `"${r.name}" is not a declared row input`));
-      if (r.kind === "param" && !spec.params?.[r.name]) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
+      if (r.kind === "param" && !own(spec.params, r.name)) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
     }
   };
-  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, m.intents[spec.encode.action.intent]?.args, "body.encode.action.args");
+  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, own(m.intents, spec.encode.action.intent)?.args, "body.encode.action.args");
   if (spec.component === "grid")
-    spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, m.intents[c.edit.intent]?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
-  if (spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, "body.onClick.args");
+    spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, own(m.intents, c.edit.intent)?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
+  if (spec.onClick) checkArgs(spec.onClick.args, own(m.navigation, spec.onClick.navigate)?.args, "body.onClick.args");
+  if (spec.component === "form") {
+    checkArgs(spec.encode.args, own(m.intents, spec.encode.intent)?.args, "body.encode.args");
+    // A form has no row: its arguments come from its fields, params, literals and today.
+    const refs: Parameters<typeof argRefs>[2] = [];
+    for (const [k, e] of Object.entries(spec.encode.args)) argRefs(e, `body.encode.args.${k}`, refs);
+    for (const r of refs) if (r.kind === "field") P.push(problem(r.path, "encode", "a form has no row; use { input } for a field of the form"));
+    spec.encode.fields.forEach((f, i) => {
+      if (f.type === "select" && !f.options) P.push(problem(`body.encode.fields.${i}.options`, "schema", "a select field names the query column it offers"));
+      if (f.type !== "select" && f.options) P.push(problem(`body.encode.fields.${i}.options`, "schema", "only select fields take options"));
+    });
+    const names = spec.encode.fields.map((f) => f.name);
+    if (new Set(names).size !== names.length) P.push(problem("body.encode.fields", "schema", "field names must differ"));
+  }
 
   // Locales (I16): the default locale is required by the card; missing others fall back.
   if (!spec.title[m.defaultLocale]) P.push(problem("body.title", "locale", `title needs a ${m.defaultLocale} entry`));

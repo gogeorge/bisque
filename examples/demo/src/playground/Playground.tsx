@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import type { Identity } from "@bisque/core";
-import { contract, DEMO_TODAY, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "@bisque/fixture-4caster";
+import { contract, DEMO_TODAY } from "@bisque/fixture-4caster";
 import { ArtifactBody, BisqueProvider, useBisque, type ConductorClient, type QueryState } from "@bisque/react";
-import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest, type ProposeResponse } from "@bisque/spec";
+import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest } from "@bisque/spec";
 import { allRecords, artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
-import { Inspector, Json } from "../inspector/Inspector";
+import { Inspector } from "../inspector/Inspector";
+import { DiagnosticsPanel, EXAMPLES, NavigationList, type Origin, OriginTag, QueryFacts, type Turn, TurnView, parseDraft, pretty } from "./parts";
 import "./playground.css";
 
 /**
@@ -73,26 +74,6 @@ export function Playground() {
       <Inspector getRecords={allRecords} />
     </BisqueProvider>
   );
-}
-
-type Turn = { kind: "user"; text: string } | { kind: "reply"; res: ProposeResponse; ms: number } | { kind: "failed"; text: string };
-type Origin = { kind: "model"; proposalId: string; repaired: boolean } | { kind: "example"; name: string } | { kind: "edited" };
-
-const EXAMPLES: Record<string, { label: string; draft: unknown }> = {
-  sankey: { label: "Sankey: sales by key account → product (Flow A)", draft: sankeyDraft },
-  refined: { label: "Sankey refined: Metro and TABAC, in pieces", draft: sankeyRefinedDraft },
-  expiring: { label: "Expiring lots → campaign drafts (Flow B)", draft: expiringDraft },
-};
-
-const pretty = (v: unknown) => JSON.stringify(v, null, 2);
-
-function parseDraft(text: string): { ok: true; value: unknown } | { ok: false; error: string } | null {
-  if (!text.trim()) return null;
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
 }
 
 function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: number; name: string; args: Record<string, unknown> }[] }) {
@@ -424,164 +405,10 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
             <p className="pg-hint">A valid draft previews here.</p>
           )}
         </div>
-        {nav.length > 0 && (
-          <div className="pg-checks">
-            <h3>Navigation requested</h3>
-            <ul className="pg-problems plain">
-              {nav.map((n) => (
-                <li key={n.at}>
-                  <code>{n.name}</code> {JSON.stringify(n.args)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {draft && q?.result && (
-          <div className="pg-checks">
-            <h3>Query result</h3>
-            <dl className="pg-facts">
-              <dt>Rows</dt>
-              <dd>
-                {q.result.rows.length}
-                {q.result.truncated ? ` of ${q.result.total} (truncated by limit)` : ""}
-              </dd>
-              <dt>Columns</dt>
-              <dd>
-                {Object.entries(q.columns)
-                  .map(([k, c]) => `${k}: ${c.type}`)
-                  .join(" · ")}
-              </dd>
-              {Object.keys(q.params).length > 0 && (
-                <>
-                  <dt>Params</dt>
-                  <dd>
-                    {Object.entries(q.params)
-                      .map(([k, x]) => `${k}=${String(x)}`)
-                      .join(" · ")}
-                  </dd>
-                </>
-              )}
-              {q.result.resolution.length > 0 && (
-                <>
-                  <dt>Names</dt>
-                  <dd>{q.result.resolution.map((r) => `“${r.literal}” ${r.status}${r.values.length ? ` → ${r.values.join(", ")}` : ""}`).join(" · ")}</dd>
-                </>
-              )}
-            </dl>
-            {q.error && <p className="pg-bad">{q.error}</p>}
-            <details>
-              <summary>First rows (stay in this browser)</summary>
-              <Json value={q.result.rows.slice(0, 10)} />
-            </details>
-          </div>
-        )}
-        {diagnostics && (
-          <div className="pg-checks">
-            <div className="pg-col-head">
-              <h3>Diagnostics</h3>
-              <span className="pg-muted">bucketed shape the composer sends once per proposal</span>
-              <span className="pg-spacer" />
-              <button type="button" className="pg-btn" onClick={() => void sendDiagnostics()}>
-                Send to conductor
-              </button>
-            </div>
-            <Json value={diagnostics} />
-            {diag && <p className={diag.type === "failed" || diag.type === "error" ? "pg-bad" : "pg-good"}>{diagLabel(diag)}</p>}
-          </div>
-        )}
+        <NavigationList nav={nav} />
+        {draft && q?.result && <QueryFacts q={q} />}
+        {diagnostics && <DiagnosticsPanel diagnostics={diagnostics} diag={diag} onSend={() => void sendDiagnostics()} />}
       </section>
-    </div>
-  );
-}
-
-function diagLabel(d: DiagnosticsResponse | { type: "failed"; message: string }): string {
-  if (d.type === "ok") return `Conductor: ok${d.note ? ` (${d.note})` : ""}`;
-  if (d.type === "proposal") return "Conductor repaired the proposal; the new draft is loaded.";
-  return `Conductor: ${d.message}`;
-}
-
-function OriginTag({ origin }: { origin: Origin | null }) {
-  if (!origin) return null;
-  if (origin.kind === "model") return <span className="pg-tag model">from the conductor{origin.repaired ? " · repaired" : ""}</span>;
-  if (origin.kind === "example") return <span className="pg-tag">example</span>;
-  return <span className="pg-tag edited">edited by hand</span>;
-}
-
-function TurnView({ t, onOption, busy }: { t: Turn; onOption: (o: string) => void; busy: boolean }) {
-  const { locale, manifest } = useBisque();
-  if (t.kind === "user") return <div className="pg-turn user">{t.text}</div>;
-  if (t.kind === "failed") return <div className="pg-turn bad">Request failed: {t.text}</div>;
-  const r = t.res;
-  const ms = <span className="pg-ms">{t.ms < 1000 ? `${Math.round(t.ms)} ms` : `${(t.ms / 1000).toFixed(1)} s`}</span>;
-  if (r.type === "proposal")
-    return (
-      <div className="pg-turn">
-        <span className="pg-tag model">proposal</span> {localize(r.draft.body.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}
-        {ms}
-        {r.note && <p className="pg-muted">{r.note}</p>}
-      </div>
-    );
-  if (r.type === "ask")
-    return (
-      <div className="pg-turn">
-        <span className="pg-tag">ask</span> {r.question}
-        {ms}
-        <div className="pg-options">
-          {r.options.map((o) => (
-            <button type="button" key={o} className="pg-chip" disabled={busy} onClick={() => onOption(o)}>
-              {o}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  if (r.type === "limit")
-    return (
-      <div className="pg-turn">
-        <span className="pg-tag limit">limit</span> {r.message}
-        {ms}
-        {r.nearest && <p className="pg-muted">Nearest: {r.nearest}</p>}
-      </div>
-    );
-  if (r.type === "answer")
-    return (
-      <div className="pg-turn">
-        <span className="pg-tag">answer</span> {r.text}
-        {ms}
-      </div>
-    );
-  if (r.type === "theme")
-    return (
-      <div className="pg-turn">
-        <span className="pg-tag model">theme</span>{" "}
-        {Object.entries(r.tokens)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join(", ")}
-        {ms}
-        {r.note && <p className="pg-muted">{r.note}</p>}
-      </div>
-    );
-  if (r.type === "automation")
-    return (
-      <div className="pg-turn">
-        <span className="pg-tag model">automation</span> {localize(r.automation.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}
-        {ms}
-        {r.note && <p className="pg-muted">{r.note}</p>}
-      </div>
-    );
-  return (
-    <div className="pg-turn bad">
-      <span className="pg-tag bad">error</span> {r.message}
-      {ms}
-      {r.problems?.length ? (
-        <ul className="pg-problems">
-          {r.problems.map((p, i) => (
-            <li key={i}>
-              <code>{p.path}</code> {p.message}
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }

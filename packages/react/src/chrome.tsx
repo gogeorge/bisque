@@ -10,8 +10,20 @@ function formatArg(v: unknown, format: string | undefined, locale: string): stri
   if (Array.isArray(v)) return v.length ? v.map(String).join(", ") : format === "list" ? "all" : "—";
   if (format === "percent") return formatCell(v, "percent", locale);
   if (format === "money") return formatCell(v, "money", locale);
-  if (format === "date") return formatCell(v, "date", locale);
+  // A plain ISO date reads better as one, even when the host gave no format.
+  if (format === "date" || (format === undefined && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v))) return formatCell(v, "date", locale);
   return v == null ? "—" : String(v);
+}
+
+/** A column heading for an argument the host gave no label: "dateFrom" and "date_from" read "date from". */
+export function argLabel(key: string): string {
+  return (
+    key
+      .replace(/_/g, " ")
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .trim() || key
+  );
 }
 
 /**
@@ -45,7 +57,7 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (o
             <thead>
               <tr>
                 {keys.map((k) => (
-                  <th key={k}>{req.fields[k]?.label ?? k}</th>
+                  <th key={k}>{req.fields[k]?.label ?? argLabel(k)}</th>
                 ))}
               </tr>
             </thead>

@@ -45,22 +45,56 @@ export async function signToken(claims: Omit<TokenClaims, "iat" | "exp">, secret
   return `${head}.${payload}.${sig}`;
 }
 
-export type VerifyResult = { ok: true; claims: TokenClaims } | { ok: false; error: "malformed" | "signature" | "expired" };
+export type VerifyError = "malformed" | "signature" | "expired" | "claims";
+export type VerifyResult = { ok: true; claims: TokenClaims } | { ok: false; error: VerifyError };
 
-export async function verifyToken(token: string, secret: string, now = Date.now()): Promise<VerifyResult> {
+/** How far a token's `iat` may lie in the future, for clocks that drift between host and conductor. */
+export const CLOCK_SKEW_SECONDS = 60;
+
+/**
+ * Verifies a token against one secret, or against several while a key is
+ * being rotated (the current one first, then the ones still accepted). The
+ * signature makes the claims authentic, not well formed, so their shape is
+ * checked too: a host bug that mints a token without a tenant must fail here,
+ * not as a limiter keyed on `undefined`.
+ */
+export async function verifyToken(token: string, secret: string | readonly string[], now = Date.now()): Promise<VerifyResult> {
   const parts = token.split(".");
   if (parts.length !== 3) return { ok: false, error: "malformed" };
   const [head, payload, sig] = parts;
-  const expected = b64url(await hmac(secret, `${head}.${payload}`));
-  if (!constantTimeEqual(expected, sig)) return { ok: false, error: "signature" };
-  let claims: TokenClaims;
-  try {
-    claims = JSON.parse(new TextDecoder().decode(fromB64url(payload)));
-  } catch {
-    return { ok: false, error: "malformed" };
+  const header = decodeJson(head);
+  if (header?.alg !== "HS256") return { ok: false, error: "malformed" };
+  const secrets = (typeof secret === "string" ? [secret] : secret).filter(Boolean);
+  let signed = false;
+  for (const s of secrets) {
+    // Every key is tried, so the time taken does not say which one matched.
+    if (constantTimeEqual(b64url(await hmac(s, `${head}.${payload}`)), sig)) signed = true;
   }
+  if (!signed) return { ok: false, error: "signature" };
+  const claims = decodeJson(payload);
+  if (!claims) return { ok: false, error: "malformed" };
   if (typeof claims.exp !== "number" || claims.exp * 1000 < now) return { ok: false, error: "expired" };
+  if (!validClaims(claims, now)) return { ok: false, error: "claims" };
   return { ok: true, claims };
+}
+
+const nonEmpty = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 256;
+
+function validClaims(c: Record<string, unknown>, now: number): c is TokenClaims {
+  if (!nonEmpty(c.app) || !nonEmpty(c.tenant) || !nonEmpty(c.sub) || !nonEmpty(c.role)) return false;
+  if (c.locale !== undefined && !nonEmpty(c.locale)) return false;
+  if (typeof c.iat !== "number" || !Number.isFinite(c.iat)) return false;
+  if (c.iat > now / 1000 + CLOCK_SKEW_SECONDS) return false;
+  return (c.exp as number) >= c.iat;
+}
+
+function decodeJson(part: string): Record<string, unknown> | undefined {
+  try {
+    const v = JSON.parse(new TextDecoder().decode(fromB64url(part)));
+    return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** String comparison whose time does not depend on where the inputs differ. */

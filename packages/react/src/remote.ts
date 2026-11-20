@@ -1,4 +1,4 @@
-import { canonicalJson, fnv1a } from "@bisque/core";
+import { canonicalJson } from "@bisque/core";
 import type { Executor, IR, QueryResult } from "@bisque/ir";
 
 export type RemoteTransport = {
@@ -26,7 +26,8 @@ export function remoteExecutor(t: RemoteTransport, opts: { maxEntries?: number }
   return {
     run(ir, ro) {
       const params = ro.params ?? {};
-      const key = fnv1a(canonicalJson({ ir, params, today: ro.today ?? null }));
+      // The full canonical text, not a hash of it, as in memoryExecutor: a collision would serve another query's rows.
+      const key = canonicalJson({ ir, params, today: ro.today ?? null });
       const hit = cache.get(key);
       if (hit) return hit;
       if (cache.size >= max) cache = new Map();
@@ -49,5 +50,30 @@ export function remoteExecutor(t: RemoteTransport, opts: { maxEntries?: number }
       cache = new Map();
       listeners.forEach((f) => f());
     },
+  };
+}
+
+/**
+ * The transport for a query route on the host's own origin, such as
+ * `createQueryRoute` from @bisque/next/query: POST runs a query, GET
+ * `?resource=&field=` reads shared values. Cookies go along, so the route
+ * reads the user's session the way the rest of the host's API does.
+ */
+export function httpQueryTransport(url: string, opts: { fetch?: typeof fetch; headers?: Record<string, string> } = {}): RemoteTransport {
+  const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const call = async <T>(input: string, init: RequestInit): Promise<T> => {
+    const res = await f(input, { credentials: "same-origin", ...init, headers: { ...opts.headers, ...init.headers } });
+    const body = await res.json().catch(() => null);
+    if (!res.ok)
+      throw new Error(
+        body?.problems?.length
+          ? `${body.error}: ${body.problems.map((p: { message: string }) => p.message).join("; ")}`
+          : (body?.error ?? `the query route answered ${res.status}`),
+      );
+    return body as T;
+  };
+  return {
+    query: (req) => call<QueryResult>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req) }),
+    distinct: (resource, field) => call<string[]>(`${url}${url.includes("?") ? "&" : "?"}${new URLSearchParams({ resource, field })}`, { method: "GET" }),
   };
 }

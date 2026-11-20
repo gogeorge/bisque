@@ -72,9 +72,6 @@ importers:
       '@bisque/next':
         specifier: workspace:*
         version: link:../../packages/next
-      '@bisque/sql':
-        specifier: workspace:*
-        version: link:../../packages/sql
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1
@@ -256,6 +253,10 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@electric-sql/pglite':
+        specifier: 0.5.16
+        version: 0.5.16
 
   packages/next:
     dependencies:
@@ -268,6 +269,9 @@ importers:
       '@bisque/core':
         specifier: workspace:*
         version: link:../core
+      '@bisque/ir':
+        specifier: workspace:*
+        version: link:../ir
 
   packages/react:
     dependencies:
@@ -323,25 +327,6 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
-
-  packages/sql:
-    dependencies:
-      '@bisque/contract':
-        specifier: workspace:*
-        version: link:../contract
-      '@bisque/core':
-        specifier: workspace:*
-        version: link:../core
-      '@bisque/ir':
-        specifier: workspace:*
-        version: link:../ir
-    devDependencies:
-      '@bisque/spec':
-        specifier: workspace:*
-        version: link:../spec
-      '@electric-sql/pglite':
-        specifier: 0.5.16
-        version: 0.5.16
 
 packages:
 

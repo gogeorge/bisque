@@ -1,9 +1,10 @@
+import { own } from "@bisque/core";
 import type { ContractManifest } from "@bisque/contract";
 import type { IR, IRCond, Row } from "./schema";
 
 /**
  * Symbolic `match` filters (issue I2). The model writes the user's words —
- * `["key_accounts.name", "match", ["Metro", "TABAC"]]` — and the host
+ * `["key_accounts.name", "match", ["Alder", "Brightway"]]` — and the host
  * resolves them against its own values, locally. Nothing about the
  * resolution goes back to the model except the bucketed diagnostics.
  */
@@ -19,6 +20,21 @@ export function normalize(s: string): string {
   return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Names containing `n`, best tier first: those that start with it, then those
+ * with a word that starts with it, then any. A later tier is used only when
+ * the earlier ones find nothing, so "ald" means "Alder", not "Alder" or
+ * "Valdero", and "bri" means "Brightway" even when "Upbright" exists.
+ */
+function closest(known: string[], n: string): string[] {
+  const norm = known.map((k) => [k, normalize(k)] as const);
+  const contains = norm.filter(([, k]) => k.includes(n));
+  const starts = contains.filter(([, k]) => k.startsWith(n));
+  if (starts.length) return starts.map(([k]) => k);
+  const wordStarts = contains.filter(([, k]) => k.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(n)));
+  return (wordStarts.length ? wordStarts : contains).map(([k]) => k);
+}
+
 export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractManifest): { ir: IR; resolution: MatchResolution[] } {
   if (!ir.where?.some((c) => c[1] === "match")) return { ir, resolution: [] };
   const resolution: MatchResolution[] = [];
@@ -27,7 +43,7 @@ export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractMan
     const name = c[0].includes(".") ? c[0] : `${ir.scan}.${c[0]}`;
     const dot = name.indexOf(".");
     const [resource, field] = [name.slice(0, dot), name.slice(dot + 1)];
-    if (!m.resources[resource]) return c;
+    if (!own(m.resources, resource)) return c;
     const known = [
       ...new Set(
         src(resource)
@@ -46,7 +62,7 @@ export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractMan
         resolution.push({ field: c[0], literal: lit, status: "exact", values: exact });
         continue;
       }
-      const partial = known.filter((k) => normalize(k).includes(n));
+      const partial = closest(known, n);
       if (partial.length === 1) {
         chosen.push(partial[0]);
         resolution.push({ field: c[0], literal: lit, status: "unique", values: partial });
