@@ -4,9 +4,12 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 
 ## 0.3.0
 
-- **Published on npm.** The packages are public under the [`@crasi`](https://www.npmjs.com/org/crasi) scope: `@bisque/core` is now `@crasi/bisque-core`, `@bisque/react` is `@crasi/bisque-react`, and so on for all nine. Hosts install them as ordinary dependencies instead of vendoring `out/*.tgz`. Update every import and the `@bisque/*` entries in `package.json`; nothing else about the packages changed.
+- **Published on npm.** The packages are public under the [`@crasi`](https://www.npmjs.com/org/crasi) scope: `@bisque/core` is now `@crasi/bisque-core`, `@bisque/react` is `@crasi/bisque-react`, and so on for all ten. Hosts install them as ordinary dependencies instead of vendoring `out/*.tgz`. Update every import and the `@bisque/*` entries in `package.json`; nothing else about the packages changed.
 - **`pkg()`** in `@crasi/bisque-core` spells a package name or subpath: `pkg("next/server")` is `@crasi/bisque-next/server`. Everything that generates an import — the CLI's templates, the dashboard's snippets, the docs — goes through it, so a future rename stays mechanical (D5). `PRODUCT.scope` is `@crasi` and `PRODUCT.pkgPrefix` is `bisque-`.
 - **MIT licence**, and a README per package, both carried in every tarball.
+- **`@crasi/bisque-sql`.** Hosts whose data is in Postgres can answer the browser's queries with `serveSqlQuery` and `serveSqlDistinct` instead of `serveQuery`: one parameterised statement per query, a tenant filter on every touched resource (refused when empty, or `scope: "database"` for RLS), and a `tables` map for tables, views and host-written subqueries. Results match the in-memory executor, `match` resolution included; the tests check this on PGlite with a property test.
+- **`runAutomation` takes `query`** in place of `load`, so a rule can run in the database too. `load` is now optional; a run with neither fails with an error state.
+- **CI checks formatting** (`pnpm format:check`).
 
 ## 0.2.0
 

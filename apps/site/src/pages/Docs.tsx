@@ -26,7 +26,8 @@ export function Docs({ slug }: { slug: string }) {
     }
     const a = el.closest("a");
     const href = a?.getAttribute("href");
-    if (!a || !href?.startsWith("/") || !isPlainClick(e)) return;
+    // /demo/ is a separate static app, so it loads as a page, not a route.
+    if (!a || !href?.startsWith("/") || href.startsWith("/demo/") || !isPlainClick(e)) return;
     e.preventDefault();
     navigate(href);
   };

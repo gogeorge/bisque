@@ -1,7 +1,7 @@
 import { expect, expectSettled, test } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/playground.html");
+  await page.goto("playground.html");
   await expect(page.getByRole("heading", { name: "Bisque playground" })).toBeVisible();
 });
 

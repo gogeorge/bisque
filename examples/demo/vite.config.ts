@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { mintBisqueToken } from "@crasi/bisque-next/server";
@@ -33,12 +34,35 @@ function tokenRoute(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), tokenRoute()],
+const stub = (name: string) => fileURLToPath(new URL(`./src/hosted-stubs/${name}`, import.meta.url));
+
+export default defineConfig(({ mode }) => {
   // Two pages: the 4caster-shaped host and the playground.
-  build: { rollupOptions: { input: { demo: "index.html", playground: "playground.html" } } },
-  define: {
-    __CONDUCTOR_URL__: JSON.stringify("http://localhost:8787"),
-    __MODEL_LABEL__: JSON.stringify("scripted stand-in"),
-  },
+  const input = { demo: "index.html", playground: "playground.html" };
+  if (mode !== "hosted")
+    return {
+      plugins: [react(), tokenRoute()],
+      build: { rollupOptions: { input } },
+      define: {
+        __CONDUCTOR_URL__: JSON.stringify("http://localhost:8787"),
+        __MODEL_LABEL__: JSON.stringify("scripted stand-in"),
+        __IN_PAGE__: "false",
+      },
+    };
+  // `vite build --mode hosted`: a static copy for the website at /demo/, with the
+  // conductor and token route inside the page (src/inpage.ts) and no server at all.
+  return {
+    base: "/demo/",
+    plugins: [react()],
+    build: { rollupOptions: { input }, outDir: "../../apps/site/dist/demo", emptyOutDir: true, chunkSizeWarningLimit: 1500 },
+    define: {
+      __CONDUCTOR_URL__: JSON.stringify("/demo/conductor"),
+      __MODEL_LABEL__: JSON.stringify("scripted stand-in, in this page"),
+      __IN_PAGE__: "true",
+    },
+    resolve: {
+      // The conductor's file-backed stores and the Anthropic SDK are never called in the page.
+      alias: { "node:fs/promises": stub("fs.ts"), "node:path": stub("path.ts"), "@anthropic-ai/sdk": stub("anthropic.ts") },
+    },
+  };
 });

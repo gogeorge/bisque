@@ -1,0 +1,56 @@
+{
+  "name": "@crasi/bisque-sql",
+  "version": "0.3.0",
+  "description": "Runs query IR as parameterised Postgres on the host's server",
+  "license": "MIT",
+  "author": "Crasi",
+  "homepage": "https://github.com/gogeorge/bisque#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gogeorge/bisque.git",
+    "directory": "packages/sql"
+  },
+  "bugs": "https://github.com/gogeorge/bisque/issues",
+  "keywords": [
+    "bisque",
+    "generative-ui",
+    "ai",
+    "llm",
+    "postgres",
+    "sql",
+    "executor"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@crasi/bisque-core": "workspace:*",
+    "@crasi/bisque-contract": "workspace:*",
+    "@crasi/bisque-ir": "workspace:*"
+  },
+  "devDependencies": {
+    "@crasi/bisque-spec": "workspace:*",
+    "@electric-sql/pglite": "0.5.16"
+  }
+}

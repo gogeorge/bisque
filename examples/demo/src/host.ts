@@ -24,8 +24,10 @@ export const allRecords = () => {
 export const bisqueIntents = recordIntents(actions);
 export const ARTIFACTS_KEY = "bisque.demo.artifacts";
 export const artifactStore = recordStore(localStorageArtifactStore(ARTIFACTS_KEY));
+/** The hosted build answers in this page (see inpage.ts); the local build never bundles it. */
+const inPage: typeof fetch = async (input, init) => (await import("./inpage")).inPageFetch(input, init);
 /** A conductor client with its own token cache; make a new one when the signed-in user changes. */
-export const makeConductor = () => httpConductorClient({ url: __CONDUCTOR_URL__, tokenUrl: "/api/bisque/token", fetch: recordingFetch() });
+export const makeConductor = () => httpConductorClient({ url: __CONDUCTOR_URL__, tokenUrl: "/api/bisque/token", fetch: recordingFetch(__IN_PAGE__ ? inPage : undefined) });
 export const conductor = makeConductor();
 
 /** Demo sign-in: a cookie the dev server's token route reads. */

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@crasi/bisque-core";
 import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@crasi/bisque-contract";
-import { IRSchema, runIR, validateIR, zodProblems, type Column, type Row } from "@crasi/bisque-ir";
+import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@crasi/bisque-ir";
 import { evalArgs } from "./args";
 import { describeDraft, localize } from "./describe";
 import { Args, Format, Label, Title, type ArgExpr, type Draft } from "./schema";
@@ -367,8 +367,14 @@ export type RunnableAutomation = {
 export type RunAutomationOptions = {
   manifest: ContractManifest;
   now?: Date;
-  /** Rows of one resource for the owner, scoped and capped by the host, as for `serveQuery`. */
-  load: (resource: string) => Promise<Row[]>;
+  /** Rows of one resource for the owner, scoped and capped by the host, as for `serveQuery`. Give this or `query`. */
+  load?: (resource: string) => Promise<Row[]>;
+  /**
+   * Runs the automation's validated query as the owner, in place of `load`,
+   * for hosts whose data is in a database: `(ir, { today }) => runSql(ir, { ...db, manifest, today })`
+   * with `runSql` from @crasi/bisque-sql. `today` is the owner's date in the contract's time zone.
+   */
+  query?: (ir: IR, opts: { today: string }) => Promise<QueryResult>;
   /** Delivers a message on one of the contract's channels, to the owner. */
   notify?: (message: AutomationMessage) => Promise<void>;
   /** Calls an intent as the owner, through the host's own write path. */
@@ -408,6 +414,24 @@ function titleOf(a: unknown, opts: RunAutomationOptions): string {
   return "Automation";
 }
 
+async function queryRows(ir: IR, today: string, opts: RunAutomationOptions): Promise<QueryResult> {
+  if (opts.query) return opts.query(ir, { today });
+  const load = opts.load;
+  if (!load) throw new BisqueError("runAutomation needs load or query");
+  const touched = [ir.scan, ...(ir.join ?? []).map((j) => j.to)];
+  const loaded = new Map<string, Row[]>();
+  await Promise.all(touched.map(async (res) => loaded.set(res, await load(res))));
+  return runIR(
+    ir,
+    (res) => {
+      const rows = loaded.get(res);
+      if (!rows) throw new BisqueError(`resource ${res} was not loaded`);
+      return rows;
+    },
+    { manifest: opts.manifest, today },
+  );
+}
+
 async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promise<RunOutcome> {
   const m = opts.manifest;
   const now = opts.now ?? new Date();
@@ -433,19 +457,8 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
 
   const done = (s: Partial<AutomationState>): RunOutcome => ({ ran: true, state: { ...state, ...s, lastRunAt: now.toISOString() } });
   try {
-    const touched = [a.data.scan, ...(a.data.join ?? []).map((j) => j.to)];
-    const loaded = new Map<string, Row[]>();
-    await Promise.all(touched.map(async (res) => loaded.set(res, await opts.load(res))));
     const today = localParts(now, tz).date;
-    const result = runIR(
-      a.data,
-      (res) => {
-        const rows = loaded.get(res);
-        if (!rows) throw new BisqueError(`resource ${res} was not loaded`);
-        return rows;
-      },
-      { manifest: m, today },
-    );
+    const result = await queryRows(a.data, today, opts);
 
     const keyOf = (row: Row) => (a.key ? String(row[a.key] ?? "") : canonicalJson(row));
     const seen = new Set(state.seen ?? []);

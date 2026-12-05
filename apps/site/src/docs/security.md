@@ -12,9 +12,9 @@ The design goal is that a model never needs your data to be useful. This page sa
 
 The conductor sends these to its model provider to produce a proposal.
 
-## What stays in the browser
+## What stays with you
 
-Every other record value, every query result and every rendered view. The query runs in your user's browser, on data your app already gave them.
+Every other record value, every query result and every rendered view. The query runs in your user's browser, on data your app already gave them, or on your own server with `serveQuery` or `serveSqlQuery`. Either way, the rows go only to your page.
 
 ## What's enforced
 
@@ -31,7 +31,7 @@ Every other record value, every query result and every rendered view. The query 
 
 ## Access control
 
-Queries run on data your app has already loaded for that user, so {{name}} doesn't widen what they can see. Your existing access rules still decide what's in the browser. Contract `roles` can narrow it further, but they don't replace those rules.
+Queries run on data your app has already loaded for that user, or on rows your server scopes to them, so {{name}} doesn't widen what they can see. Your existing access rules still decide what's in the browser. Contract `roles` can narrow it further, but they don't replace those rules.
 
 The same goes for writes: intents call your functions, so your server-side checks still apply and should stay in place.
 
@@ -48,4 +48,4 @@ The same goes for writes: intents call your functions, so your server-side check
 
 ## Checking it yourself
 
-The demo in the repository has an inspector that lists every request as exact JSON, and scans it against your records. That scan is a development aid, not a guarantee: it skips small whole numbers, round hundreds, years and computed totals.
+The demo, [hosted](/demo/) and in the repository, has an inspector that lists every request as exact JSON, and scans it against your records. That scan is a development aid, not a guarantee: it skips small whole numbers, round hundreds, years and computed totals.

@@ -36,7 +36,7 @@ The `{{cli}}-conductor` command starts a single-node conductor, by default on po
 {{secretKey}}=your-secret \
 {{env}}ALLOWED_ORIGINS=https://app.yourcompany.com \
 ANTHROPIC_API_KEY=your-provider-key \
-npx {{cli}}-conductor
+npx --no {{cli}}-conductor
 ```
 
 | Variable                                                | What it does                                                           |

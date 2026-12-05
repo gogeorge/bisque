@@ -25,6 +25,8 @@ To try it:
 - **Automations.** Ask _"email me expiring lots every Monday"_ (or _"add a note to each expiring lot, then email me…"_ for a two-step workflow) and apply it. Then, on **Automations**, press **Run now** to play the host's scheduler: the message lands in the demo's inbox, and a second run has nothing new to send. See [Automations](#automations).
 - **Limits.** _"delete all orders from last month"_ is explained instead of attempted.
 
+The website also serves this demo at `/demo/`, as a static build with no server: `pnpm --filter @crasi/bisque-demo build:hosted` (part of the site's build) runs the conductor and the token route inside the page, with the scripted stand-in (`examples/demo/src/inpage.ts`). That copy is the link to send people. It shows the same flows and the same inspector, but the custody boundary is between two objects in one tab, not two processes, so the local demo is the one that proves it. `pnpm test:e2e` runs the demo's browser tests against both.
+
 ## Using it from another repository
 
 The packages are published on npm under the [`@crasi`](https://www.npmjs.com/org/crasi) scope, as
@@ -86,7 +88,7 @@ npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
 - **End-to-end tests** run against the scripted stand-in, even when the shell has `ANTHROPIC_API_KEY` set. The first run needs a browser: `npx -y pnpm@10.34.9 --filter @crasi/bisque-demo exec playwright install chromium`.
 - **Packages** export `src/*.ts` inside this repository. `publishConfig` points the published copies at `dist/`, and `pnpm -r publish` releases the nine under `@crasi/bisque-*`. `pnpm build` writes each `dist/` and copies the root `LICENSE` into every package.
 - **Vercel.** `vercel.json` deploys `apps/site` and the conductor as one project, so leave the project's Root Directory at the repository root. The conductor's function keeps pushed contracts, open proposals and limit counts in one instance's memory (see `packages/conductor/server.ts`). `vercel dev` serves the site, but can't start the conductor yet, so run that with `tsx packages/conductor/src/serve.ts`.
-- **Formatting.** `biome.jsonc` configures the formatter, but it has not been applied to the code yet, so CI enforces lint only.
+- **Formatting.** `pnpm format` applies the Biome formatter, and CI fails on unformatted files (`pnpm format:check`).
 - **CI** (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`.
 - **Nightly corpus** (`.github/workflows/nightly-corpus.yml`) runs the eval corpus against the real model and writes the report to the run's summary. It costs money per run, and it is skipped until the repository has an `ANTHROPIC_API_KEY` secret. A custody hit or a failed model call fails the run. Cases with an unexpected outcome only show in the report.
 
@@ -111,6 +113,7 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `packages/core`            | constants (D5), errors, HS256 session tokens, hashing, count buckets                                                                                                                                                                                                                                                                                                                                 |
 | `packages/contract`        | `defineBisque`, `ref`, `derived`, manifest + hash, semver diff with `renamedFrom`, the model's reference text                                                                                                                                                                                                                                                                                        |
 | `packages/ir`              | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution, `serveQuery`/`serveDistinct` for hosts whose data lives on their server                                                                                                                                                                                   |
+| `packages/sql`             | `compileSql`, `runSql`, `serveSqlQuery`/`serveSqlDistinct`: the same queries as one parameterised Postgres statement in the host's database, scoped per tenant, with the in-memory executor's answers                                                                                                                                                                                                |
 | `packages/spec`            | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol, automation schema and runner, theme-token validation and describer, templates (specs shared across tenants)                                                                                                                |
 | `packages/conductor`       | Hono service: propose-only tools (`propose_spec`, `propose_theme`, `propose_automation`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; `Limiter` and `ProposalStore` seams; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
 | `packages/react`           | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer with spec, theme and automation proposal cards, `ThemeControls`, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1), `remoteExecutor`                                                                                                                                               |
@@ -200,7 +203,7 @@ Not yet built:
 - L2 patches and L3 code artifacts (with their sandbox origin);
 - extension points;
 - `disclose: "aggregate"`;
-- server executor / SQL adapters, which are the first item after v1;
+- SQL adapters for databases other than Postgres (`@crasi/bisque-sql` covers Postgres);
 - billing.
 
 Views still run only while open: the spec validator rejects `schedule`, `channel`, `cron` and `notify` in a view and points at automations instead. No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.

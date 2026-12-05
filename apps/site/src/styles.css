@@ -475,6 +475,37 @@ textarea {
   color: var(--muted);
 }
 
+.kinds {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.kinds li {
+  padding: 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.kinds h3 {
+  font-size: 20px;
+}
+.kinds p {
+  margin-top: 8px;
+  font-size: 15.5px;
+  color: var(--muted);
+}
+.kinds .kinds-ask {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--cobalt-wash);
+  color: var(--cobalt-deep);
+  border-radius: 4px;
+  font-size: 15px;
+}
+
 .band {
   background: var(--surface);
   border-block: 1px solid var(--line);
@@ -1032,6 +1063,9 @@ textarea {
 }
 
 @media (max-width: 860px) {
+  .kinds {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .hero {
     grid-template-columns: 1fr;
     gap: 22px;

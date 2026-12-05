@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader runner --port 5180 --strictPort",
-    "build": "vite build --configLoader runner",
+    "build": "vite build --configLoader runner && pnpm --filter @crasi/bisque-demo build:hosted",
     "test:e2e": "playwright test",
     "typecheck": "tsc -p ."
   },
@@ -26,6 +26,7 @@
   "devDependencies": {
     "@crasi/bisque-conductor": "workspace:*",
     "@crasi/bisque-next": "workspace:*",
+    "@crasi/bisque-sql": "workspace:*",
     "@playwright/test": "^1.64.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.2.0",

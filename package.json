@@ -12,6 +12,7 @@
     "smoke:pack": "tsx scripts/smoke-pack.ts",
     "lint": "biome lint . --error-on-warnings",
     "format": "biome format --write .",
+    "format:check": "biome format .",
     "demo": "npx -y pnpm@10.34.9 --filter @crasi/bisque-demo dev",
     "bisque": "tsx packages/cli/src/bin.ts",
     "site": "npx -y pnpm@10.34.9 --filter @crasi/bisque-site dev",

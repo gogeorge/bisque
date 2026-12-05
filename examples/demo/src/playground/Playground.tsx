@@ -38,7 +38,7 @@ export function Playground() {
       palette={["#2f7d4f", "#d08a2e", "#3d6fb6", "#b5476b", "#7b5cc4", "#8a8f2a", "#2d97a6", "#9c5a3c"]}
     >
       <header className="pg-bar">
-        <a className="pg-back" href="/">
+        <a className="pg-back" href={import.meta.env.BASE_URL}>
           ← 4caster demo
         </a>
         <h1>Bisque playground</h1>

@@ -35,7 +35,7 @@ Signing writes `{{reviewFile}}`, tied to this contract's hash. It's refused if a
 Add this to your pipeline:
 
 ```bash
-npx {{cli}} check --artifacts export.json
+npx --no {{cli}} check --artifacts export.json
 ```
 
 It fails on:

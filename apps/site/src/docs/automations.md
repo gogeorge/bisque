@@ -103,7 +103,7 @@ if (out.alert) await tellOwner(owner, out.alert);
 
 - **It checks whether the rule is due** (`isDue`). A missed tick catches up once, not once per missed slot. Pass `force: true` for a "Run now" button.
 - **It validates the rule again** against today's contract and the owner's role. A rule that no longer fits is marked `broken` and does nothing.
-- **It loads only what the query touches**, through your loader.
+- **It loads only what the query touches**, through your loader. If your data is in Postgres, pass `query` instead of `load`, and the rule runs as one statement in your database: `query: (ir, { today }) => runSql(ir, { ...db, manifest, today })`, with `runSql` from `{{scope}}/sql` and `db` as in [Data in Postgres](/docs/react#data-in-postgres).
 - **It returns the state to store:** last run, status (`sent`, `acted`, `quiet`, `broken` or `error`), the keys already reported and workflow progress.
 
 ## Tell owners when something breaks

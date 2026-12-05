@@ -307,3 +307,38 @@ main {
   margin-top: 8px;
   flex-wrap: wrap;
 }
+
+/* The hosted build's intro bar (App.tsx, HostedIntro). */
+.hosted-intro {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 10px 16px;
+  background: #fdf6e3;
+  border-bottom: 1px solid #ecdcae;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.hosted-intro p {
+  margin: 0;
+  flex: 1;
+  max-width: 120ch;
+}
+.hosted-intro-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  white-space: nowrap;
+}
+.hosted-intro-actions a {
+  color: var(--accent);
+}
+.hosted-intro-actions button {
+  border: 0;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
