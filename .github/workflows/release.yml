@@ -1,0 +1,85 @@
+name: Release
+
+# Publishes the ten @crasi/bisque-* packages when a version tag is pushed.
+#
+# Authentication is npm's trusted publishing: no token, no secret. It needs
+# each package to name this repository and this workflow as its trusted
+# publisher, under the package's Settings on npmjs.com, which can only be set
+# once the package exists -- so the first release of a new package is still a
+# local `pnpm -r publish --access public`. Trusted publishing also wants a
+# recent npm (>= 11.5.1), which is why npm is updated below.
+#
+# To publish with a granular automation token instead, add it as the NPM_TOKEN
+# secret and give the publish step:
+#   env:
+#     NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+# plus a line writing //registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN} to
+# ~/.npmrc. Provenance then needs this repository to be public.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing, and the provenance attestation
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # The pnpm version comes from packageManager in package.json.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: npm install -g npm@latest
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      # Builds every package's dist/ and writes the tarballs to out/.
+      - run: pnpm run pack
+      # Installs those tarballs in a clean project and runs them on plain Node.
+      - run: pnpm smoke:pack
+
+      - name: Check the tag matches the packages' version
+        if: github.ref_type == 'tag'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          for manifest in packages/*/package.json; do
+            version=$(node -p "require('./$manifest').version")
+            if [ "$version" != "$tag" ]; then
+              echo "::error::$manifest is $version, but the tag says $tag"
+              exit 1
+            fi
+          done
+          echo "all packages are $tag"
+
+      - name: Publish to npm
+        run: |
+          for tarball in out/*.tgz; do
+            spec=$(tar -xzOf "$tarball" package/package.json | node -e 'let s="";process.stdin.on("data",(c)=>{s+=c}).on("end",()=>{const p=JSON.parse(s);process.stdout.write(`${p.name}@${p.version}`)})')
+            if npm view "$spec" version >/dev/null 2>&1; then
+              echo "$spec is already on the registry, skipping"
+              continue
+            fi
+            echo "publishing $spec"
+            npm publish "$tarball" --access public --provenance
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarballs
+          path: out/*.tgz
+          retention-days: 14
