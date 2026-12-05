@@ -2,13 +2,19 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## 0.3.0
+
+- **Published on npm.** The packages are public under the [`@crasi`](https://www.npmjs.com/org/crasi) scope: `@bisque/core` is now `@crasi/bisque-core`, `@bisque/react` is `@crasi/bisque-react`, and so on for all nine. Hosts install them as ordinary dependencies instead of vendoring `out/*.tgz`. Update every import and the `@bisque/*` entries in `package.json`; nothing else about the packages changed.
+- **`pkg()`** in `@crasi/bisque-core` spells a package name or subpath: `pkg("next/server")` is `@crasi/bisque-next/server`. Everything that generates an import — the CLI's templates, the dashboard's snippets, the docs — goes through it, so a future rename stays mechanical (D5). `PRODUCT.scope` is `@crasi` and `PRODUCT.pkgPrefix` is `bisque-`.
+- **MIT licence**, and a README per package, both carried in every tarball.
+
 ## 0.2.0
 
-- **Automations.** Contracts can declare `automations` and mark intents `automate`. The conductor proposes rules with `propose_automation`, `@bisque/spec` validates, describes and runs them (`validateAutomation`, `describeAutomation`, `runAutomation`), and the composer shows them with a preview of today's matches.
+- **Automations.** Contracts can declare `automations` and mark intents `automate`. The conductor proposes rules with `propose_automation`, `@crasi/bisque-spec` validates, describes and runs them (`validateAutomation`, `describeAutomation`, `runAutomation`), and the composer shows them with a preview of today's matches.
 - **Workflows.** An automation's `then` can be up to four steps: intents in order per row, then one message. A row that fails a step resumes there on the next run.
 - **Owner alerts.** `runAutomation` returns an `alert` when a rule turns broken or fails three runs in a row.
 - **Hardening from main:** rate limits and token budgets (`Limiter`), 429 and 503 answers with `Retry-After`, and the review fixes.
-- **From the Canon integration:** theme proposals and `ThemeControls`, templates, Gemini and OpenAI providers with `fallbackProvider`, `serveQuery` and `remoteExecutor`, `staticRegistry`, `admit`, and `@bisque/next/conductor`.
+- **From the Canon integration:** theme proposals and `ThemeControls`, templates, Gemini and OpenAI providers with `fallbackProvider`, `serveQuery` and `remoteExecutor`, `staticRegistry`, `admit`, and `@crasi/bisque-next/conductor`.
 - **`ProposalStore`** is `get`, `put(id, proposal, now)` and `delete`. Stores written against the canon-integration branch's `set` and `gc` need `put` instead.
 
 ## 0.1.0

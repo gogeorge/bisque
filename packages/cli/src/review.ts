@@ -1,5 +1,5 @@
-import { PRODUCT } from "@bisque/core";
-import { sharedFieldKeys, type ContractManifest, type JsonSchema } from "@bisque/contract";
+import { PRODUCT } from "@crasi/bisque-core";
+import { sharedFieldKeys, type ContractManifest, type JsonSchema } from "@crasi/bisque-contract";
 import { qualityFormula } from "./introspect";
 
 /**

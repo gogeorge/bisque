@@ -1,16 +1,22 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ENV } from "@bisque/core";
-import { AnthropicProvider } from "@bisque/conductor";
+import { fileURLToPath } from "node:url";
+import { ENV } from "@crasi/bisque-core";
+import { AnthropicProvider } from "@crasi/bisque-conductor";
 import { scanCanaries, seedCanaries } from "./canary";
 import { runCorpus, scriptedProvider } from "./harness";
 import { RESULTS_DIR, runFailures, summarize, type SavedRun } from "./report";
 
 /**
- * `pnpm --filter @bisque/eval corpus`: runs the corpus against the real
+ * `pnpm --filter @crasi/bisque-eval corpus`: runs the corpus against the real
  * model when ANTHROPIC_API_KEY is set, otherwise the scripted stand-in, on a
  * canary-seeded store, and writes the run to eval/results.
  */
+// Picks up ANTHROPIC_API_KEY from the repo root .env (gitignored); variables already set in the shell win.
+try {
+  process.loadEnvFile(fileURLToPath(new URL("../../.env", import.meta.url)));
+} catch {}
+
 const key = process.env.ANTHROPIC_API_KEY;
 const provider = key ? new AnthropicProvider({ apiKey: key, model: process.env[ENV.model] }) : scriptedProvider();
 const { store, canaries } = seedCanaries();

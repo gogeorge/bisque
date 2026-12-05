@@ -1,4 +1,4 @@
-import { mulberry32, seedStore, type Store } from "@bisque/fixture-4caster";
+import { mulberry32, seedStore, type Store } from "@crasi/bisque-fixture-4caster";
 
 /**
  * Canaries for H3 (§12). Each record value gets a unique token that no tester

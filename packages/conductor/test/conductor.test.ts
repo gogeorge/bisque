@@ -2,8 +2,8 @@ import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { signToken } from "@bisque/core";
-import { contractHash, toManifest } from "@bisque/contract";
+import { signToken } from "@crasi/bisque-core";
+import { contractHash, toManifest } from "@crasi/bisque-contract";
 import { contract, sankeyDraft, expiringDraft } from "../../../examples/4caster-fixture/src";
 import {
   createConductorApp,

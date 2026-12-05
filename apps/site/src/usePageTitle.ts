@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { PRODUCT } from "@bisque/core";
+import { PRODUCT } from "@crasi/bisque-core";
 
 export function usePageTitle(title?: string) {
   useEffect(() => {

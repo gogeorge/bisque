@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider } from "@bisque/conductor";
+import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider } from "@crasi/bisque-conductor";
 import { sankeyDraft } from "../../../examples/4caster-fixture/src";
 import { check, init, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
 
@@ -175,7 +175,7 @@ describe("review, check, push (S2b, S10)", () => {
 
   it("H5c: seeded agent mistakes are caught before deploy", async () => {
     const root = project({
-      "bisque.config.ts": `import { defineBisque, z } from "@bisque/contract";
+      "bisque.config.ts": `import { defineBisque, z } from "@crasi/bisque-contract";
 import base, { fixtures as f } from ${JSON.stringify(FIXTURE_CONFIG)};
 export default defineBisque({
   ...base,
@@ -236,7 +236,7 @@ export const fixtures = { derived: f.derived.map((d) => ({ ...d, expected: () =>
     writeFileSync(join(root, "artifacts.json"), JSON.stringify([art("a_9Lx", byBrand), art("a_lots", lots), art("a_sankey", sankeyDraft)]));
     writeFileSync(
       join(root, "bisque.config.ts"),
-      `import { defineBisque, z } from "@bisque/contract";
+      `import { defineBisque, z } from "@crasi/bisque-contract";
 import base, { fixtures as f } from ${JSON.stringify(FIXTURE_CONFIG)};
 const { brand, ...products } = base.resources.products.fields;
 const { qty_pieces, ...lots } = base.resources.stock_lots.fields;

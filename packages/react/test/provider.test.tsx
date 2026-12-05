@@ -1,9 +1,9 @@
 import { memo, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Identity } from "@bisque/core";
-import { memoryExecutor } from "@bisque/ir";
-import type { Draft } from "@bisque/spec";
+import type { Identity } from "@crasi/bisque-core";
+import { memoryExecutor } from "@crasi/bisque-ir";
+import type { Draft } from "@crasi/bisque-spec";
 import { contract, createActions, createHostState, derivedResources, sankeyDraft, seedStore } from "../../../examples/4caster-fixture/src";
 import { BisqueProvider, memoryArtifactStore, RevisionConflict, useBisque, type ArtifactStore, type IntentOutcome } from "../src";
 

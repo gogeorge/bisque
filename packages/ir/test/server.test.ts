@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toManifest } from "@bisque/contract";
+import { toManifest } from "@crasi/bisque-contract";
 import { contract, derivedResources, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
 import { memoryExecutor, serveDistinct, serveQuery, type Row } from "../src";
 

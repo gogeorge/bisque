@@ -1,4 +1,4 @@
-import { PRODUCT } from "@bisque/core";
+import { PRODUCT, pkg } from "@crasi/bisque-core";
 
 export function configStub(app: string, importFrom: string): string {
   return `import { defineBisque, z } from "${importFrom}";
@@ -19,7 +19,7 @@ export default defineBisque({
 
 export function tokenRoute(supabase: boolean): string {
   if (supabase)
-    return `import { mintBisqueToken } from "${PRODUCT.scope}/next/server";
+    return `import { mintBisqueToken } from "${pkg("next/server")}";
 import { createClient } from "@/lib/supabase/server";
 
 // Mints a short-lived ${PRODUCT.name} session token for the signed-in user.
@@ -37,7 +37,7 @@ export async function POST() {
   });
 }
 `;
-  return `import { mintBisqueToken } from "${PRODUCT.scope}/next/server";
+  return `import { mintBisqueToken } from "${pkg("next/server")}";
 
 // Mints a short-lived ${PRODUCT.name} session token for the signed-in user.
 export async function POST(req: Request) {

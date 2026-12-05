@@ -1,4 +1,4 @@
-import type { Diagnostics, DiagnosticsResponse, ProposeRequest, ProposeResponse } from "@bisque/spec";
+import type { Diagnostics, DiagnosticsResponse, ProposeRequest, ProposeResponse } from "@crasi/bisque-spec";
 
 /** The composer's view of the conductor. */
 export interface ConductorClient {

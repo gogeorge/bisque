@@ -1,0 +1,24 @@
+# @crasi/bisque-spec
+
+L1 spec schema, catalog, validator, describer, Adjust panel.
+
+Part of [Bisque](https://github.com/gogeorge/bisque): contract-bounded, end-user generative customization for embedded web apps. A host declares a contract; its users ask for views and tools in plain language; a propose-only conductor returns a declarative spec that runs on the user's data in the browser. The model never sees a record.
+
+```bash
+npm i @crasi/bisque-spec
+```
+
+```ts
+import { validateDraft, describeDraft, runAutomation } from "@crasi/bisque-spec";
+
+const result = validateDraft(draft, manifest, { role: "member" }); // the host is the authority, not the model
+const text = describeDraft(draft, manifest); // descriptions come from code
+```
+
+The L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), bucketed diagnostics, theme-token
+validation, templates, and the automation schema and runner.
+
+Every Bisque package shares one version; see the [changelog](https://github.com/gogeorge/bisque/blob/main/CHANGELOG.md). Documentation lives in the
+[repository](https://github.com/gogeorge/bisque#readme).
+
+MIT © Crasi

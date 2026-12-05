@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LIMITS } from "@bisque/conductor";
-import { toManifest } from "@bisque/contract";
-import { PRODUCT } from "@bisque/core";
-import { describeDraft, type Draft, validateDraft } from "@bisque/spec";
-import { memoryExecutor } from "@bisque/ir";
+import { DEFAULT_LIMITS } from "@crasi/bisque-conductor";
+import { toManifest } from "@crasi/bisque-contract";
+import { pkg } from "@crasi/bisque-core";
+import { describeDraft, type Draft, validateDraft } from "@crasi/bisque-spec";
+import { memoryExecutor } from "@crasi/bisque-ir";
 import { SAMPLE_MONTH, SAMPLE_PROMPTS, sampleContract, sampleStore } from "../src/demo/sample";
 import { DOC_PAGES, findDoc, fillNames } from "../src/docs";
 import { SETUP_STEPS } from "../src/steps";
@@ -68,7 +68,7 @@ describe("docs", () => {
 
   it("only imports names the packages really export", async () => {
     const sources = [quickstart, contractDoc, tokens, react, operations].map(fillNames).join("\n");
-    const imports = [...sources.matchAll(/import \{([^}]+)\} from "([^"]+)"/g)].filter((m) => m[2].startsWith(PRODUCT.scope));
+    const imports = [...sources.matchAll(/import \{([^}]+)\} from "([^"]+)"/g)].filter((m) => m[2].startsWith(pkg("")));
     expect(imports.length).toBeGreaterThan(4);
     for (const [, names, from] of imports) {
       const mod = (await import(/* @vite-ignore */ from)) as Record<string, unknown>;

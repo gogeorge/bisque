@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Identity } from "@bisque/core";
-import { toManifest } from "@bisque/contract";
+import type { Identity } from "@crasi/bisque-core";
+import { toManifest } from "@crasi/bisque-contract";
 import { contract, createActions, createHostState, seedStore } from "../../../examples/4caster-fixture/src";
 import { createIntentRunner, createNavigator, type ConfirmRequest } from "../src/intents";
 

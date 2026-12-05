@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { sharedFieldKeys } from "@bisque/contract";
-import { PRODUCT } from "@bisque/core";
+import { sharedFieldKeys } from "@crasi/bisque-contract";
+import { PRODUCT } from "@crasi/bisque-core";
 import { attachContract, detachContract, recordPush, signContract } from "../account";
 import type { ContractModel } from "../builder/model";
 import { sampleModel } from "../builder/model";

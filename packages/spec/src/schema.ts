@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IRSchema, Literal } from "@bisque/ir";
+import { IRSchema, Literal } from "@crasi/bisque-ir";
 
 /** Display strings, per locale. Length caps are part of P6 (chrome integrity). */
 export const Title = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(80));

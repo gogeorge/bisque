@@ -1,4 +1,4 @@
-import type { Role } from "@bisque/core";
+import type { Role } from "@crasi/bisque-core";
 import { canAct, canRead, type ContractManifest, type FieldDescriptor, type JsonSchema } from "./manifest";
 
 /**

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { themeLabel } from "@bisque/contract";
-import { themeValueOk } from "@bisque/spec";
+import { themeLabel } from "@crasi/bisque-contract";
+import { themeValueOk } from "@crasi/bisque-spec";
 import { useBisque } from "./provider";
 
 /**

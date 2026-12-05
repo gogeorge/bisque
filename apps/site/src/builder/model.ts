@@ -1,5 +1,5 @@
-import { type Contract, defineBisque, ref, z } from "@bisque/contract";
-import { PRODUCT } from "@bisque/core";
+import { type Contract, defineBisque, ref, z } from "@crasi/bisque-contract";
+import { pkg } from "@crasi/bisque-core";
 
 /**
  * The contract as a form fills it in: plain, serializable state with no zod
@@ -493,7 +493,7 @@ function argCode(a: ArgModel): string {
 }
 
 export function contractCode(m: ContractModel, x: Extras = {}): string {
-  const L: string[] = [`import { defineBisque, ref, z } from "${PRODUCT.scope}/next";`, "", "export default defineBisque({", `  app: ${q(m.app)},`, `  version: ${q(m.version)},`];
+  const L: string[] = [`import { defineBisque, ref, z } from "${pkg("next")}";`, "", "export default defineBisque({", `  app: ${q(m.app)},`, `  version: ${q(m.version)},`];
   if (m.glossary.length) {
     L.push("  glossary: {");
     for (const g of m.glossary) L.push(`    ${key(g.term.trim())}: ${q(g.meaning.trim())},`);

@@ -1,4 +1,4 @@
-import type { ModelProvider, ModelRequest, ModelResponse } from "@bisque/conductor";
+import type { ModelProvider, ModelRequest, ModelResponse } from "@crasi/bisque-conductor";
 
 export type Traffic = { channel: "conductor" | "model.request" | "model.response"; url?: string; body: string; at: number };
 

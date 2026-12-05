@@ -100,7 +100,7 @@ and role mapping. The secret key is read from `process.env` on the server
 only.
 
 If the conductor runs inside the app (`conductorRoute` from
-`@bisque/next/conductor`), serve the contract with `staticRegistry` and
+`@crasi/bisque-next/conductor`), serve the contract with `staticRegistry` and
 `requireSignature: true` in production. Keep open proposals in the app's
 database (`ProposalStore`), because serverless instances share no memory.
 Use `admit` for plan checks and daily caps.
@@ -127,7 +127,7 @@ validation and persistence. Use values only, never CSS text.
 ## S8: packaging (hosts outside the monorepo)
 
 Run `pnpm run pack` in the Bisque repository and vendor the tarballs. If
-you re-pack the same version, delete the `@bisque/*` entries from the
+you re-pack the same version, delete the `@crasi/bisque-*` entries from the
 lockfile first. npm otherwise keeps the old integrity hash and the old
 code.
 

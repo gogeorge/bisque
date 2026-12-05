@@ -1,6 +1,6 @@
-import type { ContractManifest } from "@bisque/contract";
-import { fieldLabel, resourceLabel } from "@bisque/contract";
-import { measureOf, type IR, type IRCond, type IRScalar } from "@bisque/ir";
+import type { ContractManifest } from "@crasi/bisque-contract";
+import { fieldLabel, resourceLabel } from "@crasi/bisque-contract";
+import { measureOf, type IR, type IRCond, type IRScalar } from "@crasi/bisque-ir";
 import type { Draft, Spec } from "./schema";
 import { invoked } from "./validate";
 

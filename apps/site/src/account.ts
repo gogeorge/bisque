@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { ReviewRecord } from "@bisque/cli/review";
+import type { ReviewRecord } from "@crasi/bisque-cli/review";
 import type { AutomationsModel, ContractModel, RoleModel } from "./builder/model";
 
 /**

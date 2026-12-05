@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { QueryResult } from "@bisque/ir";
-import { automationAsDraft, describeAutomation, validateAutomation, type Automation } from "@bisque/spec";
+import type { QueryResult } from "@crasi/bisque-ir";
+import { automationAsDraft, describeAutomation, validateAutomation, type Automation } from "@crasi/bisque-spec";
 import { useBisque } from "./provider";
 import { Table } from "./renderers";
 import { t } from "./i18n";

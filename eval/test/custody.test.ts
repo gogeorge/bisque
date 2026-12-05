@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DiagnosticsSchema } from "@bisque/spec";
+import { DiagnosticsSchema } from "@crasi/bisque-spec";
 import { CORPUS, runCorpus, scanCanaries, scriptedProvider, seedCanaries } from "../src";
 
 /**

@@ -1,8 +1,8 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import type { Column, Row } from "@bisque/ir";
-import type { Spec } from "@bisque/spec";
+import type { Column, Row } from "@crasi/bisque-ir";
+import type { Spec } from "@crasi/bisque-spec";
 import { compact, formatCell, inferFormat, type Fmt } from "./format";
-import { localize } from "@bisque/spec";
+import { localize } from "@crasi/bisque-spec";
 
 /**
  * The vetted L1 catalog (§4.3). Plain SVG and tables rendered by React, so

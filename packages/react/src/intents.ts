@@ -1,5 +1,5 @@
-import type { Identity, IntentHandler, IntentResult, NavigationHandler } from "@bisque/core";
-import { canAct, type Contract, type ContractManifest } from "@bisque/contract";
+import type { Identity, IntentHandler, IntentResult, NavigationHandler } from "@crasi/bisque-core";
+import { canAct, type Contract, type ContractManifest } from "@crasi/bisque-contract";
 
 export type ConfirmRequest = {
   intent: string;

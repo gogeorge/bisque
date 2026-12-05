@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createServer } from "vite";
-import { ENV, PRODUCT } from "@bisque/core";
-import { contractHash, toManifest } from "@bisque/contract";
-import { AnthropicProvider, createConductorApp, jsonlUsage, memoryRegistry, ScriptedProvider, toolUse, type ModelBlock } from "@bisque/conductor";
-import { contract, demoBrain } from "@bisque/fixture-4caster";
+import { ENV, PRODUCT } from "@crasi/bisque-core";
+import { contractHash, toManifest } from "@crasi/bisque-contract";
+import { AnthropicProvider, createConductorApp, jsonlUsage, memoryRegistry, ScriptedProvider, toolUse, type ModelBlock } from "@crasi/bisque-conductor";
+import { contract, demoBrain } from "@crasi/bisque-fixture-4caster";
 
 /**
  * Runs the two sides of the custody boundary on one machine:
@@ -15,6 +15,11 @@ import { contract, demoBrain } from "@bisque/fixture-4caster";
  * With ANTHROPIC_API_KEY set, the conductor calls the real model; without
  * it, the scripted stand-in from the fixture answers.
  */
+// Picks up ANTHROPIC_API_KEY from the repo root .env (gitignored); variables already set in the shell win.
+try {
+  process.loadEnvFile(fileURLToPath(new URL("../../../.env", import.meta.url)));
+} catch {}
+
 const HOST_PORT = Number(process.env.PORT ?? 5173);
 const CONDUCTOR_PORT = Number(process.env.CONDUCTOR_PORT ?? 8787);
 const secret = process.env[ENV.secretKey] ?? `sk_demo_${randomBytes(12).toString("hex")}`;

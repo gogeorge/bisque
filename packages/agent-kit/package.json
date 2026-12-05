@@ -1,11 +1,28 @@
 {
-  "name": "@bisque/agent-kit",
-  "version": "0.2.0",
-  "private": true,
+  "name": "@crasi/bisque-agent-kit",
+  "version": "0.3.0",
   "description": "SKILL.md and agents.md for coding agents installing Bisque",
+  "license": "MIT",
+  "author": "Crasi",
+  "homepage": "https://github.com/gogeorge/bisque#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gogeorge/bisque.git",
+    "directory": "packages/agent-kit"
+  },
+  "bugs": "https://github.com/gogeorge/bisque/issues",
+  "keywords": [
+    "bisque",
+    "generative-ui",
+    "ai",
+    "llm",
+    "agents",
+    "skill",
+    "claude-code"
+  ],
   "type": "module",
-  "scripts": {
-    "typecheck": "tsc -p ."
+  "engines": {
+    "node": ">=20"
   },
   "exports": {
     ".": "./src/index.ts",
@@ -15,9 +32,12 @@
   "files": [
     "dist",
     "agents.md",
-    "SKILL.md"
+    "SKILL.md",
+    "README.md",
+    "LICENSE"
   ],
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",
@@ -26,5 +46,8 @@
       "./agents.md": "./agents.md",
       "./SKILL.md": "./SKILL.md"
     }
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
   }
 }

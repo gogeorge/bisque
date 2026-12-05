@@ -1,5 +1,5 @@
-import { BisqueError, MAX_ROWS, canonicalJson } from "@bisque/core";
-import type { ContractManifest } from "@bisque/contract";
+import { BisqueError, MAX_ROWS, canonicalJson } from "@crasi/bisque-core";
+import type { ContractManifest } from "@crasi/bisque-contract";
 import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
 

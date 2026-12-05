@@ -1,4 +1,4 @@
-import { ENV } from "@bisque/core";
+import { ENV } from "@crasi/bisque-core";
 import { AnthropicProvider } from "./src/anthropic";
 import { createConductorApp } from "./src/app";
 import { appsFromEnv, limiterFromEnv } from "./src/env";

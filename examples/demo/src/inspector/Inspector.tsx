@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Role } from "@bisque/core";
-import { describeAutomation, describeDraft, validateAutomation, validateDraft, type ProposeRequest, type ProposeResponse } from "@bisque/spec";
-import { useBisque } from "@bisque/react";
+import type { Role } from "@crasi/bisque-core";
+import { describeAutomation, describeDraft, validateAutomation, validateDraft, type ProposeRequest, type ProposeResponse } from "@crasi/bisque-spec";
+import { useBisque } from "@crasi/bisque-react";
 import { inspector, useInspectorEvents, type ConductorEvent, type InspectorEvent } from "./bus";
 import { scanCustody, type CustodyReport } from "./custody";
 import "./inspector.css";

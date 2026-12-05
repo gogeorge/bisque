@@ -1,6 +1,6 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { type ContractManifest, toManifest } from "@bisque/contract";
-import { ENV } from "@bisque/core";
+import { type ContractManifest, toManifest } from "@crasi/bisque-contract";
+import { ENV } from "@crasi/bisque-core";
 import { type Account, deleteApp, type HostApp, rotateKeys, toggleStep, updateGeneral } from "../account";
 import type { Built } from "../builder/model";
 import { CopyButton } from "../Copy";

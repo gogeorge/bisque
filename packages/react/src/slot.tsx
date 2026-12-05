@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { localize, type Artifact } from "@bisque/spec";
+import { localize, type Artifact } from "@crasi/bisque-spec";
 import { ArtifactView } from "./artifact-view";
 import type { RendererMap } from "./renderers";
 import { useBisque } from "./provider";

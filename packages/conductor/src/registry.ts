@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { contractHash, type ContractManifest } from "@bisque/contract";
+import { contractHash, type ContractManifest } from "@crasi/bisque-contract";
 import { ConductorError } from "./conductor";
 
 export type AppConfig = {

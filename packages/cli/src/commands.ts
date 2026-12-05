@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { ENV, PRODUCT, runtimeOrigin } from "@bisque/core";
-import { breakingChanges, contractDiff, describeChange, type ContractManifest } from "@bisque/contract";
-import { localize, migrateDraft, validateDraft, type Artifact } from "@bisque/spec";
+import { ENV, PRODUCT, pkg, runtimeOrigin } from "@crasi/bisque-core";
+import { breakingChanges, contractDiff, describeChange, type ContractManifest } from "@crasi/bisque-contract";
+import { localize, migrateDraft, validateDraft, type Artifact } from "@crasi/bisque-spec";
 import { files, loadConfig, readIntrospected, readJson, readLock, readReview, writeIntrospected, writeLock, writeReview } from "./config";
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";
@@ -38,8 +38,8 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
   const d = detect(root);
   const steps: Step[] = [];
   const base = d.srcDir ? "src/" : "";
-  const importFrom = d.next ? `${PRODUCT.scope}/next` : `${PRODUCT.scope}/contract`;
-  const pkgs = [`${PRODUCT.scope}/react`, d.next ? `${PRODUCT.scope}/next` : `${PRODUCT.scope}/contract`];
+  const importFrom = d.next ? pkg("next") : pkg("contract");
+  const pkgs = [pkg("react"), d.next ? pkg("next") : pkg("contract")];
   steps.push({ id: "install", action: "run", command: `npm install ${pkgs.join(" ")}`, note: "install the SDK" });
   const cfg = `${base}${PRODUCT.configFile}`;
   if (!existsSync(join(root, cfg))) steps.push({ id: "config", action: "write", path: cfg, content: configStub(d.name, importFrom), note: "stub: 0 resources" });
@@ -51,7 +51,7 @@ export function initPlan(root: string): { detected: Detected; steps: Step[] } {
     steps.push({
       id: "token-route",
       action: "manual",
-      note: `add a POST route that calls mintBisqueToken() from ${PRODUCT.scope}/next/server (or signToken from ${PRODUCT.scope}/core) with the signed-in user`,
+      note: `add a POST route that calls mintBisqueToken() from ${pkg("next/server")} (or signToken from ${pkg("core")}) with the signed-in user`,
     });
   }
   steps.push({
@@ -126,12 +126,12 @@ export function introspect(root: string, opts: { from: string; out?: string; dry
   const isStub = !existing || existing.includes("stub: 0 resources");
   if (!opts.dryRun) {
     if (isStub || opts.force) {
-      writeFileSync(join(root, target), emitContract(plans, { app: d.name, importFrom: d.next ? `${PRODUCT.scope}/next` : `${PRODUCT.scope}/contract` }));
+      writeFileSync(join(root, target), emitContract(plans, { app: d.name, importFrom: d.next ? pkg("next") : pkg("contract") }));
       out.push(`✓ Wrote ${target}`);
     } else {
       const draft = join(root, ".bisque/contract.draft.ts");
       mkdirSync(dirname(draft), { recursive: true });
-      writeFileSync(draft, emitContract(plans, { app: d.name, importFrom: d.next ? `${PRODUCT.scope}/next` : `${PRODUCT.scope}/contract` }));
+      writeFileSync(draft, emitContract(plans, { app: d.name, importFrom: d.next ? pkg("next") : pkg("contract") }));
       out.push(`! ${target} already has a contract; wrote the draft to ${relative(root, draft)} (pass --force to overwrite)`);
     }
     writeIntrospected(root, {

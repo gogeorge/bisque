@@ -13,3 +13,6 @@ playwright-report
 .vercel
 dist-vercel
 out
+
+# A packed package carries the root licence.
+packages/*/LICENSE

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { contractHash, sharedFieldKeys, toManifest } from "@bisque/contract";
-import { memoryExecutor } from "@bisque/ir";
-import { ArtifactBody, BisqueProvider, memoryArtifactStore } from "@bisque/react";
-import { describeDraft, type Draft, validateDraft } from "@bisque/spec";
+import { contractHash, sharedFieldKeys, toManifest } from "@crasi/bisque-contract";
+import { memoryExecutor } from "@crasi/bisque-ir";
+import { ArtifactBody, BisqueProvider, memoryArtifactStore } from "@crasi/bisque-react";
+import { describeDraft, type Draft, validateDraft } from "@crasi/bisque-spec";
 import { SAMPLE_MONTH, SAMPLE_PROMPTS, sampleContract, sampleStore } from "./sample";
 
 const store = sampleStore();

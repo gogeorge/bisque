@@ -1,4 +1,4 @@
-import type { TokenClaims } from "@bisque/core";
+import type { TokenClaims } from "@crasi/bisque-core";
 
 export type LimitReason = "user_rate" | "tenant_rate" | "tenant_budget";
 export type LimitDecision = { ok: true } | { ok: false; reason: LimitReason; retryAfterSeconds: number };

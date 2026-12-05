@@ -1,5 +1,5 @@
-import { PRODUCT, type Visibility } from "@bisque/core";
-import type { Artifact, ArtifactRevision } from "@bisque/spec";
+import { PRODUCT, type Visibility } from "@crasi/bisque-core";
+import type { Artifact, ArtifactRevision } from "@crasi/bisque-spec";
 
 /**
  * Where artifacts live (decision D1). The v1 default is the host's own

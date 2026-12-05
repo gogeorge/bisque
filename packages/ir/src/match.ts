@@ -1,4 +1,4 @@
-import type { ContractManifest } from "@bisque/contract";
+import type { ContractManifest } from "@crasi/bisque-contract";
 import type { IR, IRCond, Row } from "./schema";
 
 /**

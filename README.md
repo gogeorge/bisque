@@ -27,21 +27,32 @@ To try it:
 
 ## Using it from another repository
 
-The packages export TypeScript source inside this monorepo. For a host
-outside it:
+The packages are published on npm under the [`@crasi`](https://www.npmjs.com/org/crasi) scope, as
+`@crasi/bisque-*`. A host installs them like any dependency:
+
+```bash
+npm i @crasi/bisque-react @crasi/bisque-next @crasi/bisque-contract
+npx --no bisque init            # after npm i -D @crasi/bisque-cli
+```
+
+Use `npx --no` (or a local install) for the CLI: the unscoped name `bisque` on npm is an unrelated package.
+
+Inside this monorepo the packages export TypeScript source, so nothing has to be built to run the tests or the demo.
+Each package's `publishConfig` points a published or packed copy at `dist/` instead, and
+`scripts/build-packages.ts` builds that (bundled ESM per entry point, plus declarations).
+
+To try an unreleased build in a host without publishing it:
 
 ```bash
 npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in out/
 ```
 
-`publishConfig` points each package's exports at `dist/` and `pnpm pack`
-rewrites `workspace:*` to real versions, so the tarballs install with plain
-npm (`"@bisque/react": "file:vendor/bisque/bisque-react-0.2.0.tgz"`). Add
-`overrides` for the `@bisque/*` names so npm never asks a registry for that
-scope. Canon does exactly this; see `docs/bisque-integration.md` in that
-repository for the whole account.
+`pnpm pack` applies `publishConfig` and rewrites `workspace:*` to real versions, so the tarballs install with plain
+npm (`"@crasi/bisque-react": "file:vendor/bisque/crasi-bisque-react-0.3.0.tgz"`). Add `overrides` for the
+`@crasi/bisque-*` names so npm resolves the whole set from the tarballs. This is how Canon vendored Bisque before it
+was on npm; see `docs/bisque-integration.md` in that repository.
 
-All packages share one version. Bump it before a host re-vendors, since npm keeps an installed tarball whose version hasn't changed; see [CHANGELOG.md](CHANGELOG.md).
+All packages share one version; see [CHANGELOG.md](CHANGELOG.md).
 
 The website runs with `npx -y pnpm@10.34.9 site`, on http://localhost:5180. Its accounts, apps and keys are simulated and stay in the browser's localStorage. To connect a real service, replace `apps/site/src/account.ts`.
 
@@ -72,8 +83,8 @@ npx -y pnpm@10.34.9 smoke:pack   # after build: installs the tarballs in a clean
 npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
 ```
 
-- **End-to-end tests** run against the scripted stand-in, even when the shell has `ANTHROPIC_API_KEY` set. The first run needs a browser: `npx -y pnpm@10.34.9 --filter @bisque/demo exec playwright install chromium`.
-- **Packages** export `src/*.ts` inside this repository. `publishConfig` points the packed copies at `dist/`. They stay `private` until the name is cleared (D5), so tarballs are the way to consume them for now.
+- **End-to-end tests** run against the scripted stand-in, even when the shell has `ANTHROPIC_API_KEY` set. The first run needs a browser: `npx -y pnpm@10.34.9 --filter @crasi/bisque-demo exec playwright install chromium`.
+- **Packages** export `src/*.ts` inside this repository. `publishConfig` points the published copies at `dist/`, and `pnpm -r publish` releases the nine under `@crasi/bisque-*`. `pnpm build` writes each `dist/` and copies the root `LICENSE` into every package.
 - **Vercel.** `vercel.json` deploys `apps/site` and the conductor as one project, so leave the project's Root Directory at the repository root. The conductor's function keeps pushed contracts, open proposals and limit counts in one instance's memory (see `packages/conductor/server.ts`). `vercel dev` serves the site, but can't start the conductor yet, so run that with `tsx packages/conductor/src/serve.ts`.
 - **Formatting.** `biome.jsonc` configures the formatter, but it has not been applied to the code yet, so CI enforces lint only.
 - **CI** (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`.
@@ -103,7 +114,7 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `packages/spec`            | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol, automation schema and runner, theme-token validation and describer, templates (specs shared across tenants)                                                                                                                |
 | `packages/conductor`       | Hono service: propose-only tools (`propose_spec`, `propose_theme`, `propose_automation`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; `Limiter` and `ProposalStore` seams; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
 | `packages/react`           | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer with spec, theme and automation proposal cards, `ThemeControls`, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1), `remoteExecutor`                                                                                                                                               |
-| `packages/next`            | `defineBisque` re-export for `bisque.config.ts`; `@bisque/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers; `@bisque/next/conductor`: `conductorRoute()` mounts the conductor as route handlers                                                                                                                                                                                      |
+| `packages/next`            | `defineBisque` re-export for `bisque.config.ts`; `@crasi/bisque-next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers; `@crasi/bisque-next/conductor`: `conductorRoute()` mounts the conductor as route handlers                                                                                                                                                                          |
 | `packages/cli`             | `bisque init [--agent]`, `introspect --from supabase`, `review [--sign]`, `check`, `push`                                                                                                                                                                                                                                                                                                            |
 | `packages/agent-kit`       | `agents.md` + `SKILL.md`: the coding-agent playbook that stops at the review sheet                                                                                                                                                                                                                                                                                                                   |
 | `eval`                     | canary seeding, traffic recorder, headless corpus runner, H3 CI test, latency/token report                                                                                                                                                                                                                                                                                                           |
@@ -154,7 +165,7 @@ npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 unt
 | M2     | ✓ in the demo and tests (A1–A7, A10–A11 equivalents); latency and tokens logged per call type                                                                                                                     |
 | M3     | ✓ one confirm for a batch, audit rows carry the artifact id, undeclared or bad-arg intents refused                                                                                                                |
 | M4     | ✓ CLI and agent kit. Not yet run against a fresh copy of 4caster by an agent.                                                                                                                                     |
-| M5     | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisque/eval corpus` runs the same corpus against the real model when a key is set, nightly once the secret is added                                |
+| M5     | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @crasi/bisque-eval corpus` runs the same corpus against the real model when a key is set, nightly once the secret is added                          |
 | M6, M7 | not started (stretch / after v1)                                                                                                                                                                                  |
 
 ## Automations
@@ -179,7 +190,7 @@ defineBisque({
 - **What an automation is.** Data, like a spec: a `schedule` (`day`, `weekday`, `week` on a day, `month` on a date, `hour`; an `at` hour only when `cadence` is `"hour"`), a query, `when` (`rows`, or `always` for a digest), `repeat` (`new` reports each row once by its `key`; `all` every time), the `columns` a message shows, and `then`: one action (`notify` on a declared channel, or an `intent` marked `automate`) or a workflow.
 - **Workflows.** `then` can be a list of up to four steps: intents run in order for each row, then at most one `notify`, last, which reports the rows every step succeeded for (_"add each overdue invoice to my tasks, flag it, then email me the list"_). A row moves on only when the step before it succeeded. One that fails stays in `state.progress` and resumes at the failed step on the next run, so earlier steps are not repeated, and it counts as reported only once every step has run.
 - **Proposing.** The conductor has a propose-only tool for this, `propose_automation`, and sends the automation format only to hosts that declare automations. The composer turns it on per request (`automations: true`) when the host passes `onAutomationApply` and the role may automate. The card text comes from `describeAutomation`, and the preview shows what matches today, on the user's data, in the browser.
-- **Saving and running.** On Apply the provider calls `onAutomationApply(automation, { replaces })`; the host stores it for the user. The host's scheduler calls `runAutomation` from `@bisque/spec` for each one, as its owner: it re-validates against today's contract and role (a rule that no longer fits is marked `broken`), decides whether it is due (`isDue`, catching up once after a missed tick), loads only the touched resources through the host's loader, runs the query, and calls the host's `notify` or `act`. It returns the state to store: last run, status, and the keys already reported.
+- **Saving and running.** On Apply the provider calls `onAutomationApply(automation, { replaces })`; the host stores it for the user. The host's scheduler calls `runAutomation` from `@crasi/bisque-spec` for each one, as its owner: it re-validates against today's contract and role (a rule that no longer fits is marked `broken`), decides whether it is due (`isDue`, catching up once after a missed tick), loads only the touched resources through the host's loader, runs the query, and calls the host's `notify` or `act`. It returns the state to store: last run, status, and the keys already reported.
 - **Custody and safety.** Rows never reach the model. A channel always delivers to the automation's owner; the model can name a channel but never an address. An intent can run unattended only with `automate: true`, and `defineBisque` refuses that for `confirm`, `destructive` and `money` intents. One run reports or acts on at most 50 rows, and an intent action at most the intent's `batch`.
 
 ## Not in v1 (C.2)

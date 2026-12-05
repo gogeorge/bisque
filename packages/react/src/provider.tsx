@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Identity, IntentHandler, NavigationHandler } from "@bisque/core";
-import { canAutomate, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisque/contract";
-import type { Executor } from "@bisque/ir";
-import { mergeTheme, type Artifact, type Automation, type Draft } from "@bisque/spec";
+import type { Identity, IntentHandler, NavigationHandler } from "@crasi/bisque-core";
+import { canAutomate, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@crasi/bisque-contract";
+import type { Executor } from "@crasi/bisque-ir";
+import { mergeTheme, type Artifact, type Automation, type Draft } from "@crasi/bisque-spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";

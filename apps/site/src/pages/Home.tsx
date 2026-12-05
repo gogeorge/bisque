@@ -1,6 +1,6 @@
 import { useAccount } from "../account";
 import { lazy, Suspense } from "react";
-import { PRODUCT } from "@bisque/core";
+import { PRODUCT } from "@crasi/bisque-core";
 import { Link } from "../router";
 import { usePageTitle } from "../usePageTitle";
 

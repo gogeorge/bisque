@@ -1,5 +1,5 @@
-import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisque/contract";
-import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE } from "@bisque/spec";
+import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@crasi/bisque-contract";
+import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE } from "@crasi/bisque-spec";
 import type { ModelTool } from "./model";
 
 /**

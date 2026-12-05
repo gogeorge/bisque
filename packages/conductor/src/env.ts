@@ -1,4 +1,4 @@
-import { ENV } from "@bisque/core";
+import { ENV } from "@crasi/bisque-core";
 import { memoryLimiter } from "./limits";
 import type { AppConfig } from "./registry";
 

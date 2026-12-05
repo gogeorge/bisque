@@ -1,4 +1,4 @@
-import { ENV, PRODUCT } from "@bisque/core";
+import { ENV, PRODUCT, pkg } from "@crasi/bisque-core";
 import { type AppSettings, DEFAULT_LIMITS, type HostApp, PROVIDERS } from "../account";
 import { type Built, buildContract, contractCode, type Extras } from "../builder/model";
 
@@ -50,7 +50,7 @@ export function tokenRouteCode(app: HostApp): string {
   const roles = app.settings.roles.map((r) => r.name);
   return [
     `// app/api/${PRODUCT.slug}/token/route.ts`,
-    `import { mintBisqueToken } from "${PRODUCT.scope}/next/server";`,
+    `import { mintBisqueToken } from "${pkg("next/server")}";`,
     "",
     "export async function POST() {",
     "  const session = await getSession();",
@@ -76,9 +76,9 @@ export function conductorCode(app: HostApp): string {
   const imports = [...new Set(used.map((p) => p.className)), ...(used.length > 1 ? ["fallbackProvider"] : []), "memoryLimiter", "staticRegistry"].sort();
   return [
     `// app/api/${PRODUCT.slug}/[...path]/route.ts`,
-    `import { conductorRoute } from "${PRODUCT.scope}/next/conductor";`,
-    `import { ${imports.join(", ")} } from "${PRODUCT.scope}/conductor";`,
-    `import { toManifest } from "${PRODUCT.scope}/contract";`,
+    `import { conductorRoute } from "${pkg("next/conductor")}";`,
+    `import { ${imports.join(", ")} } from "${pkg("conductor")}";`,
+    `import { toManifest } from "${pkg("contract")}";`,
     `import contract from "@/${PRODUCT.configFile.replace(/\.ts$/, "")}";`,
     `import review from "@/${PRODUCT.reviewFile}";`,
     "",

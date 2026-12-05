@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { mintBisqueToken } from "@bisque/next/server";
+import { mintBisqueToken } from "@crasi/bisque-next/server";
 
 /**
  * The host's token route (Listing 2), served by the dev server: it reads

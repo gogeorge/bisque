@@ -1,5 +1,5 @@
-import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisque/core";
-import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
+import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@crasi/bisque-core";
+import { contractHash, sharedFieldKeys, type ContractManifest } from "@crasi/bisque-contract";
 import {
   DiagnosticsSchema,
   PushRequestSchema,
@@ -10,7 +10,7 @@ import {
   validateThemeTokens,
   type DiagnosticsResponse,
   type ProposeResponse,
-} from "@bisque/spec";
+} from "@crasi/bisque-spec";
 import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
 import { systemBlocks, TOOLS } from "./prompt";

@@ -1,4 +1,4 @@
-import { createConductorApp, type ConductorOptions } from "@bisque/conductor";
+import { createConductorApp, type ConductorOptions } from "@crasi/bisque-conductor";
 
 export type ConductorRouteOptions = ConductorOptions & {
   /** The route's path prefix, e.g. "/api/bisque" for `app/api/bisque/[...path]/route.ts`. */

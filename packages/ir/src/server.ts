@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { BisqueError, problem, type Role } from "@bisque/core";
-import { canRead, sharedFieldKeys, type ContractManifest } from "@bisque/contract";
+import { BisqueError, problem, type Role } from "@crasi/bisque-core";
+import { canRead, sharedFieldKeys, type ContractManifest } from "@crasi/bisque-contract";
 import { Value } from "./schema";
 import { runIR, type QueryResult } from "./execute";
 import { validateIR } from "./validate";

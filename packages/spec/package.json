@@ -1,16 +1,39 @@
 {
-  "name": "@bisque/spec",
-  "version": "0.2.0",
-  "private": true,
+  "name": "@crasi/bisque-spec",
+  "version": "0.3.0",
   "description": "L1 spec schema, catalog, validator, describer, Adjust panel",
+  "license": "MIT",
+  "author": "Crasi",
+  "homepage": "https://github.com/gogeorge/bisque#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gogeorge/bisque.git",
+    "directory": "packages/spec"
+  },
+  "bugs": "https://github.com/gogeorge/bisque/issues",
+  "keywords": [
+    "bisque",
+    "generative-ui",
+    "ai",
+    "llm",
+    "spec",
+    "validation",
+    "automations"
+  ],
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",
@@ -22,9 +45,9 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@bisque/core": "workspace:*",
-    "@bisque/contract": "workspace:*",
-    "@bisque/ir": "workspace:*",
+    "@crasi/bisque-core": "workspace:*",
+    "@crasi/bisque-contract": "workspace:*",
+    "@crasi/bisque-ir": "workspace:*",
     "zod": "^4.6.7"
   }
 }

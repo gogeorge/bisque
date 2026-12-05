@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { signToken } from "@bisque/core";
-import { contractHash, toManifest } from "@bisque/contract";
+import { signToken } from "@crasi/bisque-core";
+import { contractHash, toManifest } from "@crasi/bisque-contract";
 import { contract, sankeyDraft } from "../../../examples/4caster-fixture/src";
 import {
   createConductorApp,

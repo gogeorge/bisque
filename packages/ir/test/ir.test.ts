@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { contract, createHostState, derivedResources, monthTableSalesTotal, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
-import { toManifest, type ContractManifest } from "@bisque/contract";
+import { toManifest, type ContractManifest } from "@crasi/bisque-contract";
 import { memoryExecutor, runIR, validateIR, type IR } from "../src";
 
 const m = toManifest(contract);

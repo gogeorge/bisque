@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { toManifest } from "@bisque/contract";
-import { contract, derivedResources, sankeyDraft, seedStore } from "@bisque/fixture-4caster";
+import { toManifest } from "@crasi/bisque-contract";
+import { contract, derivedResources, sankeyDraft, seedStore } from "@crasi/bisque-fixture-4caster";
 import { recordNumbers, scanCustody } from "../src/inspector/custody";
 
 const manifest = toManifest(contract);

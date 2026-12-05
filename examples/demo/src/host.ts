@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from "react";
-import type { Identity, IntentHandler } from "@bisque/core";
-import { toManifest } from "@bisque/contract";
-import { memoryExecutor, type Row } from "@bisque/ir";
-import { runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@bisque/spec";
-import { localStorageArtifactStore, httpConductorClient } from "@bisque/react";
-import { contract, createActions, createHostState, derivedResources, seedStore, DEMO_TODAY, type Store } from "@bisque/fixture-4caster";
+import type { Identity, IntentHandler } from "@crasi/bisque-core";
+import { toManifest } from "@crasi/bisque-contract";
+import { memoryExecutor, type Row } from "@crasi/bisque-ir";
+import { runAutomation, validateAutomation, type Automation, type AutomationAlert, type AutomationMessage, type AutomationState } from "@crasi/bisque-spec";
+import { localStorageArtifactStore, httpConductorClient } from "@crasi/bisque-react";
+import { contract, createActions, createHostState, derivedResources, seedStore, DEMO_TODAY, type Store } from "@crasi/bisque-fixture-4caster";
 import { recordingFetch, recordIntents, recordStore } from "./inspector/bus";
 
 /**

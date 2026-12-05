@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createJiti } from "jiti";
-import { PRODUCT } from "@bisque/core";
-import * as ownContract from "@bisque/contract";
-import type { Contract, ContractManifest } from "@bisque/contract";
+import { PRODUCT, pkg } from "@crasi/bisque-core";
+import * as ownContract from "@crasi/bisque-contract";
+import type { Contract, ContractManifest } from "@crasi/bisque-contract";
 import type { BisqueFixtures, Introspected, ReviewRecord } from "./review";
 
 export type Loaded = {
@@ -41,7 +41,7 @@ export async function loadConfig(root: string, explicit?: string): Promise<Loade
   if (!contract || typeof contract !== "object" || !("resources" in contract)) throw new Error(`${configPath} must export the contract (export default defineBisque({...}))`);
   let lib: typeof ownContract = ownContract;
   try {
-    lib = (await jiti.import(`${PRODUCT.scope}/contract`)) as typeof ownContract;
+    lib = (await jiti.import(pkg("contract"))) as typeof ownContract;
   } catch {
     // The host has no copy of its own: use ours.
   }

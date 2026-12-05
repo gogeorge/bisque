@@ -1,6 +1,6 @@
-import { MAX_ROWS } from "@bisque/core";
-import type { ContractManifest } from "@bisque/contract";
-import { measureOf } from "@bisque/ir";
+import { MAX_ROWS } from "@crasi/bisque-core";
+import type { ContractManifest } from "@crasi/bisque-contract";
+import { measureOf } from "@crasi/bisque-ir";
 import type { ComponentName, Draft, Spec } from "./schema";
 
 /**

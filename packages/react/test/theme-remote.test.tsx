@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { signToken, type Identity } from "@bisque/core";
-import { toManifest } from "@bisque/contract";
-import { memoryExecutor, runIR, type IR } from "@bisque/ir";
-import { createConductorApp, memoryUsage, ScriptedProvider, staticRegistry, toolUse } from "@bisque/conductor";
+import { signToken, type Identity } from "@crasi/bisque-core";
+import { toManifest } from "@crasi/bisque-contract";
+import { memoryExecutor, runIR, type IR } from "@crasi/bisque-ir";
+import { createConductorApp, memoryUsage, ScriptedProvider, staticRegistry, toolUse } from "@crasi/bisque-conductor";
 import { contract, derivedResources, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
 import { BisqueProvider, BisqueSlot, httpConductorClient, memoryArtifactStore, remoteExecutor } from "../src";
 

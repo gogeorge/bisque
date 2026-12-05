@@ -1,18 +1,41 @@
 {
-  "name": "@bisque/next",
-  "version": "0.2.0",
-  "private": true,
+  "name": "@crasi/bisque-next",
+  "version": "0.3.0",
   "description": "Token route, CSP helpers and an in-process conductor route for Next.js hosts",
+  "license": "MIT",
+  "author": "Crasi",
+  "homepage": "https://github.com/gogeorge/bisque#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gogeorge/bisque.git",
+    "directory": "packages/next"
+  },
+  "bugs": "https://github.com/gogeorge/bisque/issues",
+  "keywords": [
+    "bisque",
+    "generative-ui",
+    "ai",
+    "llm",
+    "nextjs",
+    "csp",
+    "auth"
+  ],
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
     "./conductor": "./src/conductor.ts"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",
@@ -32,8 +55,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@bisque/core": "workspace:*",
-    "@bisque/contract": "workspace:*",
-    "@bisque/conductor": "workspace:*"
+    "@crasi/bisque-core": "workspace:*",
+    "@crasi/bisque-contract": "workspace:*",
+    "@crasi/bisque-conductor": "workspace:*"
   }
 }

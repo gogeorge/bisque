@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { signToken, type Identity } from "@bisque/core";
-import { defineBisque, toManifest, z } from "@bisque/contract";
-import { memoryExecutor } from "@bisque/ir";
-import { createConductorApp, memoryUsage, ScriptedProvider, staticRegistry, toolUse } from "@bisque/conductor";
-import type { Automation } from "@bisque/spec";
+import { signToken, type Identity } from "@crasi/bisque-core";
+import { defineBisque, toManifest, z } from "@crasi/bisque-contract";
+import { memoryExecutor } from "@crasi/bisque-ir";
+import { createConductorApp, memoryUsage, ScriptedProvider, staticRegistry, toolUse } from "@crasi/bisque-conductor";
+import type { Automation } from "@crasi/bisque-spec";
 import { BisqueProvider, BisqueSlot, httpConductorClient, memoryArtifactStore } from "../src";
 
 const SECRET = "sk_test";

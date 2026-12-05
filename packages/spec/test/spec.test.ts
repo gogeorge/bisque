@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contract, derivedResources, expiringDraft, sankeyDraft, sankeyRefinedDraft, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
-import { contractDiff, defineBisque, toManifest, z } from "@bisque/contract";
-import { memoryExecutor } from "@bisque/ir";
+import { contractDiff, defineBisque, toManifest, z } from "@crasi/bisque-contract";
+import { memoryExecutor } from "@crasi/bisque-ir";
 import {
   adjustables,
   applyAdjustment,

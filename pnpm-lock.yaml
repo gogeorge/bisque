@@ -35,22 +35,22 @@ importers:
 
   apps/site:
     dependencies:
-      '@bisque/cli':
+      '@crasi/bisque-cli':
         specifier: workspace:*
         version: link:../../packages/cli
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../../packages/contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@bisque/ir':
+      '@crasi/bisque-ir':
         specifier: workspace:*
         version: link:../../packages/ir
-      '@bisque/react':
+      '@crasi/bisque-react':
         specifier: workspace:*
         version: link:../../packages/react
-      '@bisque/spec':
+      '@crasi/bisque-spec':
         specifier: workspace:*
         version: link:../../packages/spec
       '@fontsource-variable/schibsted-grotesk':
@@ -69,10 +69,10 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@bisque/conductor':
+      '@crasi/bisque-conductor':
         specifier: workspace:*
         version: link:../../packages/conductor
-      '@bisque/next':
+      '@crasi/bisque-next':
         specifier: workspace:*
         version: link:../../packages/next
       '@playwright/test':
@@ -93,34 +93,34 @@ importers:
 
   eval:
     dependencies:
-      '@bisque/conductor':
+      '@crasi/bisque-conductor':
         specifier: workspace:*
         version: link:../packages/conductor
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../packages/contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../packages/core
-      '@bisque/fixture-4caster':
+      '@crasi/bisque-fixture-4caster':
         specifier: workspace:*
         version: link:../examples/4caster-fixture
-      '@bisque/ir':
+      '@crasi/bisque-ir':
         specifier: workspace:*
         version: link:../packages/ir
-      '@bisque/react':
+      '@crasi/bisque-react':
         specifier: workspace:*
         version: link:../packages/react
-      '@bisque/spec':
+      '@crasi/bisque-spec':
         specifier: workspace:*
         version: link:../packages/spec
 
   examples/4caster-fixture:
     dependencies:
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../../packages/contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../../packages/core
       zod:
@@ -129,25 +129,25 @@ importers:
 
   examples/demo:
     dependencies:
-      '@bisque/conductor':
+      '@crasi/bisque-conductor':
         specifier: workspace:*
         version: link:../../packages/conductor
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../../packages/contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@bisque/fixture-4caster':
+      '@crasi/bisque-fixture-4caster':
         specifier: workspace:*
         version: link:../4caster-fixture
-      '@bisque/ir':
+      '@crasi/bisque-ir':
         specifier: workspace:*
         version: link:../../packages/ir
-      '@bisque/react':
+      '@crasi/bisque-react':
         specifier: workspace:*
         version: link:../../packages/react
-      '@bisque/spec':
+      '@crasi/bisque-spec':
         specifier: workspace:*
         version: link:../../packages/spec
       react:
@@ -157,7 +157,7 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@bisque/next':
+      '@crasi/bisque-next':
         specifier: workspace:*
         version: link:../../packages/next
       '@hono/node-server':
@@ -186,20 +186,20 @@ importers:
 
   packages/cli:
     dependencies:
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
-      '@bisque/spec':
+      '@crasi/bisque-spec':
         specifier: workspace:*
         version: link:../spec
       jiti:
         specifier: ^2.7.0
         version: 2.7.0
     devDependencies:
-      '@bisque/conductor':
+      '@crasi/bisque-conductor':
         specifier: workspace:*
         version: link:../conductor
 
@@ -208,16 +208,16 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.3.0
         version: 1.3.0(zod@4.6.7)
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
-      '@bisque/ir':
+      '@crasi/bisque-ir':
         specifier: workspace:*
         version: link:../ir
-      '@bisque/spec':
+      '@crasi/bisque-spec':
         specifier: workspace:*
         version: link:../spec
       '@hono/node-server':
@@ -236,7 +236,7 @@ importers:
 
   packages/contract:
     dependencies:
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
       zod:
@@ -247,10 +247,10 @@ importers:
 
   packages/ir:
     dependencies:
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
       zod:
@@ -259,35 +259,35 @@ importers:
 
   packages/next:
     dependencies:
-      '@bisque/conductor':
+      '@crasi/bisque-conductor':
         specifier: workspace:*
         version: link:../conductor
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
 
   packages/react:
     dependencies:
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
-      '@bisque/ir':
+      '@crasi/bisque-ir':
         specifier: workspace:*
         version: link:../ir
-      '@bisque/spec':
+      '@crasi/bisque-spec':
         specifier: workspace:*
         version: link:../spec
       zod:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@bisque/conductor':
+      '@crasi/bisque-conductor':
         specifier: workspace:*
         version: link:../conductor
       '@testing-library/react':
@@ -311,13 +311,13 @@ importers:
 
   packages/spec:
     dependencies:
-      '@bisque/contract':
+      '@crasi/bisque-contract':
         specifier: workspace:*
         version: link:../contract
-      '@bisque/core':
+      '@crasi/bisque-core':
         specifier: workspace:*
         version: link:../core
-      '@bisque/ir':
+      '@crasi/bisque-ir':
         specifier: workspace:*
         version: link:../ir
       zod:

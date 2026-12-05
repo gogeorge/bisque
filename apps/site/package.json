@@ -1,5 +1,5 @@
 {
-  "name": "@bisque/site",
+  "name": "@crasi/bisque-site",
   "version": "0.1.0",
   "private": true,
   "description": "The website for teams adding Bisque to their app: homepage, sign up, dashboard and documentation",
@@ -11,12 +11,12 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@bisque/cli": "workspace:*",
-    "@bisque/contract": "workspace:*",
-    "@bisque/core": "workspace:*",
-    "@bisque/ir": "workspace:*",
-    "@bisque/react": "workspace:*",
-    "@bisque/spec": "workspace:*",
+    "@crasi/bisque-cli": "workspace:*",
+    "@crasi/bisque-contract": "workspace:*",
+    "@crasi/bisque-core": "workspace:*",
+    "@crasi/bisque-ir": "workspace:*",
+    "@crasi/bisque-react": "workspace:*",
+    "@crasi/bisque-spec": "workspace:*",
     "@fontsource-variable/schibsted-grotesk": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "marked": "^18.1.3",
@@ -24,8 +24,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@bisque/conductor": "workspace:*",
-    "@bisque/next": "workspace:*",
+    "@crasi/bisque-conductor": "workspace:*",
+    "@crasi/bisque-next": "workspace:*",
     "@playwright/test": "^1.64.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.2.0",

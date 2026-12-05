@@ -1,16 +1,38 @@
 {
-  "name": "@bisque/core",
-  "version": "0.2.0",
-  "private": true,
+  "name": "@crasi/bisque-core",
+  "version": "0.3.0",
   "description": "Constants, shared types, errors and session tokens",
+  "license": "MIT",
+  "author": "Crasi",
+  "homepage": "https://github.com/gogeorge/bisque#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gogeorge/bisque.git",
+    "directory": "packages/core"
+  },
+  "bugs": "https://github.com/gogeorge/bisque/issues",
+  "keywords": [
+    "bisque",
+    "generative-ui",
+    "ai",
+    "llm",
+    "tokens",
+    "jwt"
+  ],
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "publishConfig": {
+    "access": "public",
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

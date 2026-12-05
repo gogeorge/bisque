@@ -18,14 +18,14 @@ const work = mkdtempSync(join(tmpdir(), "bisque-pack-"));
 const run = (cmd: string, args: string[], cwd: string) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 const CONSUMER = `
-import { signToken, verifyToken, PRODUCT } from "@bisque/core";
-import { defineBisque, contractHash, toManifest, z } from "@bisque/contract";
-import { memoryExecutor, validateIR } from "@bisque/ir";
-import { validateDraft, type Draft } from "@bisque/spec";
-import { createConductorApp, memoryRegistry, ScriptedProvider } from "@bisque/conductor";
-import { BisqueProvider, memoryArtifactStore } from "@bisque/react";
-import { createTokenRoute, bisqueCsp } from "@bisque/next/server";
-import { agentsMd } from "@bisque/agent-kit";
+import { signToken, verifyToken, PRODUCT } from "@crasi/bisque-core";
+import { defineBisque, contractHash, toManifest, z } from "@crasi/bisque-contract";
+import { memoryExecutor, validateIR } from "@crasi/bisque-ir";
+import { validateDraft, type Draft } from "@crasi/bisque-spec";
+import { createConductorApp, memoryRegistry, ScriptedProvider } from "@crasi/bisque-conductor";
+import { BisqueProvider, memoryArtifactStore } from "@crasi/bisque-react";
+import { createTokenRoute, bisqueCsp } from "@crasi/bisque-next/server";
+import { agentsMd } from "@crasi/bisque-agent-kit";
 
 const contract = defineBisque({
   app: "smoke",

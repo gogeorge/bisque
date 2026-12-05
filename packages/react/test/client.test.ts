@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProposeRequest } from "@bisque/spec";
+import type { ProposeRequest } from "@crasi/bisque-spec";
 import { httpConductorClient } from "../src";
 
 const req = { prompt: "x" } as unknown as ProposeRequest;

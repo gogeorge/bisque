@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Artifact } from "@bisque/spec";
+import type { Artifact } from "@crasi/bisque-spec";
 import { sankeyDraft } from "../../../examples/4caster-fixture/src";
 import { RevisionConflict, supabaseArtifactStore } from "../src";
 

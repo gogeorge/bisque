@@ -51,6 +51,9 @@ for (const dir of readdirSync(packagesDir)) {
   rmSync(dist, { recursive: true, force: true });
   mkdirSync(dist, { recursive: true });
 
+  // Every published tarball carries the repository's licence (npm reads it from the package directory).
+  cpSync(join(root, "LICENSE"), join(pkg, "LICENSE"));
+
   cpSync(join(typesDir, dir, "src"), join(dist, "types"), { recursive: true });
   walk(join(dist, "types"), (f) => f.endsWith(".d.ts") && explicitExtensions(f));
 
@@ -66,7 +69,7 @@ for (const dir of readdirSync(packagesDir)) {
     format: "esm",
     platform: "neutral",
     target: "es2022",
-    // Dependencies, other @bisque packages included, stay imports.
+    // Dependencies, the other Bisque packages included, stay imports.
     packages: "external",
     jsx: "automatic",
     sourcemap: true,

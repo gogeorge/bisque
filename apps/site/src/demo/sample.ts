@@ -1,4 +1,4 @@
-import { defineBisque, ref, z } from "@bisque/contract";
+import { defineBisque, ref, z } from "@crasi/bisque-contract";
 
 /**
  * A made-up wholesale app for the homepage demo. The contract and the query

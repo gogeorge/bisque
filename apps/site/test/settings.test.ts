@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_LIMITS as CONDUCTOR_LIMITS } from "@bisque/conductor";
-import { canAct, canAutomate, canRead, canWorkspace, toManifest } from "@bisque/contract";
+import { DEFAULT_LIMITS as CONDUCTOR_LIMITS } from "@crasi/bisque-conductor";
+import { canAct, canAutomate, canRead, canWorkspace, toManifest } from "@crasi/bisque-contract";
 import {
   appsOf,
   changePassword,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Column, QueryResult } from "@bisque/ir";
-import { validateDraft, type Draft, type DraftValidation, type Spec } from "@bisque/spec";
+import type { Column, QueryResult } from "@crasi/bisque-ir";
+import { validateDraft, type Draft, type DraftValidation, type Spec } from "@crasi/bisque-spec";
 import { useBisque } from "./provider";
 
 /**

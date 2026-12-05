@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { canWorkspace } from "@bisque/contract";
-import type { Row } from "@bisque/ir";
-import { describeDraft, evalArgs, localize, validateDraft, type Artifact, type Draft, type Spec } from "@bisque/spec";
+import { canWorkspace } from "@crasi/bisque-contract";
+import type { Row } from "@crasi/bisque-ir";
+import { describeDraft, evalArgs, localize, validateDraft, type Artifact, type Draft, type Spec } from "@crasi/bisque-spec";
 import { DEFAULT_RENDERERS, type RendererMap, type RendererProps } from "./renderers";
 import { missingContext, useDraftQuery, type QueryState } from "./run";
 import { useBisque } from "./provider";

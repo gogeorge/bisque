@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@bisque/core";
-import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisque/contract";
-import { IRSchema, runIR, validateIR, zodProblems, type Column, type Row } from "@bisque/ir";
+import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@crasi/bisque-core";
+import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@crasi/bisque-contract";
+import { IRSchema, runIR, validateIR, zodProblems, type Column, type Row } from "@crasi/bisque-ir";
 import { evalArgs } from "./args";
 import { describeDraft, localize } from "./describe";
 import { Args, Format, Label, Title, type ArgExpr, type Draft } from "./schema";

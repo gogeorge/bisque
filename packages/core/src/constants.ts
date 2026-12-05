@@ -11,7 +11,9 @@
 export const PRODUCT = {
   name: "Bisque",
   slug: "bisque",
-  scope: "@bisque",
+  scope: "@crasi",
+  /** Published names are the scope, this prefix and the short name: `@crasi/bisque-react`. */
+  pkgPrefix: "bisque-",
   cli: "bisque",
   envPrefix: "BISQUE_",
   cloudDomain: "bisque.example",
@@ -24,6 +26,15 @@ export const PRODUCT = {
   artifactsTable: "bisque_artifacts",
   usageTable: "bisque_usage",
 } as const;
+
+/**
+ * The published name of a package, or one of its subpaths:
+ * `pkg("react")` is `@crasi/bisque-react`, `pkg("next/server")` is
+ * `@crasi/bisque-next/server`. Nothing spells a package name any other way.
+ */
+export function pkg(path: string): string {
+  return `${PRODUCT.scope}/${PRODUCT.pkgPrefix}${path}`;
+}
 
 export const ENV = {
   publishableKey: `${PRODUCT.envPrefix}PUBLISHABLE_KEY`,

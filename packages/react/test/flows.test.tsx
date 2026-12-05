@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { signToken, type Identity } from "@bisque/core";
-import { contractHash, toManifest } from "@bisque/contract";
-import { memoryExecutor } from "@bisque/ir";
-import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock } from "@bisque/conductor";
+import { signToken, type Identity } from "@crasi/bisque-core";
+import { contractHash, toManifest } from "@crasi/bisque-contract";
+import { memoryExecutor } from "@crasi/bisque-ir";
+import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock } from "@crasi/bisque-conductor";
 import { contract, createActions, createHostState, demoBrain, derivedResources, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
 import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, httpConductorClient, memoryArtifactStore } from "../src";
 

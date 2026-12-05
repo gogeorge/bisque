@@ -1,8 +1,8 @@
-import { canonicalJson, fnv1a } from "@bisque/core";
-import type { Executor, IR, QueryResult } from "@bisque/ir";
+import { canonicalJson, fnv1a } from "@crasi/bisque-core";
+import type { Executor, IR, QueryResult } from "@crasi/bisque-ir";
 
 export type RemoteTransport = {
-  /** Runs one query on the host's server (see `serveQuery` in @bisque/ir). The manifest never travels. */
+  /** Runs one query on the host's server (see `serveQuery` in @crasi/bisque-ir). The manifest never travels. */
   query(req: { ir: IR; params?: Record<string, unknown>; today?: string }): Promise<QueryResult>;
   /** Distinct values of a shared field (see `serveDistinct`). */
   distinct?(resource: string, field: string): Promise<string[]>;

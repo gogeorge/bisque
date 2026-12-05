@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { PRODUCT } from "@bisque/core";
+import { PRODUCT } from "@crasi/bisque-core";
 import { logOut, useAccount } from "./account";
 import { Mark } from "./Mark";
 import { Dashboard } from "./pages/Dashboard";

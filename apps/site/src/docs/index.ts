@@ -1,5 +1,5 @@
 import { Marked } from "marked";
-import { ENV, PRODUCT } from "@bisque/core";
+import { ENV, PRODUCT, pkg } from "@crasi/bisque-core";
 import automations from "./automations.md?raw";
 import contract from "./contract.md?raw";
 import dashboard from "./dashboard.md?raw";
@@ -27,7 +27,8 @@ const NAMES: Record<string, string> = {
 };
 
 export const fillNames = (source: string) =>
-  source.replace(/\{\{(\w+)\}\}/g, (all, key: string) => {
+  // `{{scope}}/react` is one package: the scope and the name prefix together (D5).
+  source.replace(/\{\{scope\}\}\//g, pkg("")).replace(/\{\{(\w+)\}\}/g, (all, key: string) => {
     if (!(key in NAMES)) throw new Error(`unknown name in docs: ${all}`);
     return NAMES[key];
   });

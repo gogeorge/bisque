@@ -1,4 +1,4 @@
-import type { ArtifactStatus, Visibility } from "@bisque/core";
+import type { ArtifactStatus, Visibility } from "@crasi/bisque-core";
 import type { Draft } from "./schema";
 
 /**
