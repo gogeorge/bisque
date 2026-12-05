@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { bucketCount, bucketShare, COUNT_BUCKETS } from "@crasi/bisque-core";
-import type { QueryResult } from "@crasi/bisque-ir";
+import { bucketCount, bucketShare, COUNT_BUCKETS } from "@bisquejs/core";
+import type { QueryResult } from "@bisquejs/ir";
 import type { Spec } from "./schema";
 
 /**

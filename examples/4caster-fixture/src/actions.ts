@@ -1,4 +1,4 @@
-import type { IntentContext, IntentHandler } from "@crasi/bisque-core";
+import type { IntentContext, IntentHandler } from "@bisquejs/core";
 import type { Campaign, Note, Price, Store } from "./store";
 
 /**

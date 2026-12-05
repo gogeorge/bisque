@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MatchResolution } from "@crasi/bisque-ir";
-import { pickMatch } from "@crasi/bisque-ir";
+import type { MatchResolution } from "@bisquejs/ir";
+import { pickMatch } from "@bisquejs/ir";
 import {
   adjustables,
   applyAdjustment,
@@ -16,7 +16,7 @@ import {
   type Draft,
   type ProposeRequest,
   type ProposeResponse,
-} from "@crasi/bisque-spec";
+} from "@bisquejs/spec";
 import { ThemeControls, ThemeSwatches } from "./theme-controls";
 import { AutomationCard, type AutomationTurn } from "./automation-view";
 import { ArtifactBody } from "./artifact-view";

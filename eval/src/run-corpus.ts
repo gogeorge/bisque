@@ -1,14 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ENV } from "@crasi/bisque-core";
-import { AnthropicProvider } from "@crasi/bisque-conductor";
+import { ENV } from "@bisquejs/core";
+import { AnthropicProvider } from "@bisquejs/conductor";
 import { scanCanaries, seedCanaries } from "./canary";
 import { runCorpus, scriptedProvider } from "./harness";
 import { RESULTS_DIR, runFailures, summarize, type SavedRun } from "./report";
 
 /**
- * `pnpm --filter @crasi/bisque-eval corpus`: runs the corpus against the real
+ * `pnpm --filter @bisquejs/eval corpus`: runs the corpus against the real
  * model when ANTHROPIC_API_KEY is set, otherwise the scripted stand-in, on a
  * canary-seeded store, and writes the run to eval/results.
  */

@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-agent-kit",
+  "name": "@bisquejs/agent-kit",
   "version": "0.3.0",
   "description": "SKILL.md and agents.md for coding agents installing Bisque",
   "license": "MIT",

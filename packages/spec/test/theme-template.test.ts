@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defineBisque, toManifest, z } from "@crasi/bisque-contract";
+import { defineBisque, toManifest, z } from "@bisquejs/contract";
 import { contract, expiringDraft, sankeyDraft } from "../../../examples/4caster-fixture/src";
 import { describeTheme, fromTemplate, mergeTheme, templateDisclosure, toTemplate, validateDraft, validateThemeTokens, type Draft } from "../src";
 
@@ -40,7 +40,7 @@ describe("theme proposals", () => {
     const mm = toManifest(c);
     expect(mm.theme).toEqual({ brand: "color", ground: ["ivory", "white"] });
     expect(describeTheme({}, { brand: "#112233" }, mm)).toEqual(["Brand colour: default → #112233"]);
-    const { buildReference } = await import("@crasi/bisque-contract");
+    const { buildReference } = await import("@bisquejs/contract");
     expect(buildReference(mm)).toContain("theme brand: color (#rrggbb) (brand colour)");
     expect(buildReference(mm)).toContain("theme ground: enum(ivory|white)");
   });

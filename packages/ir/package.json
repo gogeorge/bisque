@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-ir",
+  "name": "@bisquejs/ir",
   "version": "0.3.0",
   "description": "Query IR, validator and in-memory executor",
   "license": "MIT",
@@ -45,8 +45,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
     "zod": "^4.6.7"
   }
 }

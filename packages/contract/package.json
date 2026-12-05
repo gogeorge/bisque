@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-contract",
+  "name": "@bisquejs/contract",
   "version": "0.3.0",
   "description": "Host contract: defineBisque, ref(), derived(), manifest, hashing, diff, reference text",
   "license": "MIT",
@@ -45,7 +45,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
+    "@bisquejs/core": "workspace:*",
     "zod": "^4.6.7"
   }
 }

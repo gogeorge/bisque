@@ -1,7 +1,7 @@
 import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { TokenClaims } from "@crasi/bisque-core";
-import type { Draft } from "@crasi/bisque-spec";
+import type { TokenClaims } from "@bisquejs/core";
+import type { Draft } from "@bisquejs/spec";
 import type { ModelMessage, ModelRequest } from "./model";
 
 /**

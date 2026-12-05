@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { verifyToken } from "@crasi/bisque-core";
+import { verifyToken } from "@bisquejs/core";
 import { createTokenRoute, mergeCsp, mintBisqueToken } from "../src/server";
 import { defineBisque, z } from "../src";
 
-describe("@crasi/bisque-next", () => {
+describe("@bisquejs/next", () => {
   it("mints a short-lived token the conductor can verify", async () => {
     const res = await mintBisqueToken({ secret: "sk_test", app: "4caster", tenant: "stv", user: "u1", role: "member", ttl: 900 });
     expect(res.headers.get("cache-control")).toBe("no-store");

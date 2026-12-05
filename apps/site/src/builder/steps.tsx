@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { buildReview, formatReview, type ReviewItem, type ReviewRecord, signReview } from "@crasi/bisque-cli/review";
-import { type Contract, type ContractManifest, sharedFieldKeys } from "@crasi/bisque-contract";
-import { memoryExecutor } from "@crasi/bisque-ir";
-import { ArtifactBody, BisqueProvider, memoryArtifactStore } from "@crasi/bisque-react";
-import { describeDraft, type Draft, validateDraft } from "@crasi/bisque-spec";
-import { PRODUCT } from "@crasi/bisque-core";
+import { buildReview, formatReview, type ReviewItem, type ReviewRecord, signReview } from "@bisquejs/cli/review";
+import { type Contract, type ContractManifest, sharedFieldKeys } from "@bisquejs/contract";
+import { memoryExecutor } from "@bisquejs/ir";
+import { ArtifactBody, BisqueProvider, memoryArtifactStore } from "@bisquejs/react";
+import { describeDraft, type Draft, validateDraft } from "@bisquejs/spec";
+import { PRODUCT } from "@bisquejs/core";
 import { useAccount } from "../account";
 import { CopyButton } from "../Copy";
 import { Link } from "../router";

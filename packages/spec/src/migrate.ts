@@ -1,4 +1,4 @@
-import type { ContractDiff } from "@crasi/bisque-contract";
+import type { ContractDiff } from "@bisquejs/contract";
 import type { Draft } from "./schema";
 
 /**

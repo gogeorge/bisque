@@ -1,15 +1,15 @@
-# @crasi/bisque-core
+# @bisquejs/core
 
 Constants, shared types, errors and session tokens.
 
 Part of [Bisque](https://github.com/gogeorge/bisque): contract-bounded, end-user generative customization for embedded web apps. A host declares a contract; its users ask for views and tools in plain language; a propose-only conductor returns a declarative spec that runs on the user's data in the browser. The model never sees a record.
 
 ```bash
-npm i @crasi/bisque-core
+npm i @bisquejs/core
 ```
 
 ```ts
-import { signToken, verifyToken, PRODUCT, pkg } from "@crasi/bisque-core";
+import { signToken, verifyToken, PRODUCT, pkg } from "@bisquejs/core";
 
 const token = await signToken({ app: "acme", tenant: "t1", sub: "u1", role: "member" }, process.env.BISQUE_SECRET_KEY!);
 const claims = await verifyToken(token, process.env.BISQUE_SECRET_KEY!);

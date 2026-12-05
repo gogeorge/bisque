@@ -1,5 +1,5 @@
-import { type Contract, defineBisque, ref, z } from "@crasi/bisque-contract";
-import { pkg } from "@crasi/bisque-core";
+import { type Contract, defineBisque, ref, z } from "@bisquejs/contract";
+import { pkg } from "@bisquejs/core";
 
 /**
  * The contract as a form fills it in: plain, serializable state with no zod

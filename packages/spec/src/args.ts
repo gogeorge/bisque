@@ -1,4 +1,4 @@
-import { addDaysIso, type Row } from "@crasi/bisque-ir";
+import { addDaysIso, type Row } from "@bisquejs/ir";
 import type { ArgExpr } from "./schema";
 
 export type ArgScope = {

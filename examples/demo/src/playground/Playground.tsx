@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
-import type { Identity } from "@crasi/bisque-core";
-import { contract, DEMO_TODAY, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "@crasi/bisque-fixture-4caster";
-import { ArtifactBody, BisqueProvider, useBisque, type ConductorClient, type QueryState } from "@crasi/bisque-react";
-import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest, type ProposeResponse } from "@crasi/bisque-spec";
+import type { Identity } from "@bisquejs/core";
+import { contract, DEMO_TODAY, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "@bisquejs/fixture-4caster";
+import { ArtifactBody, BisqueProvider, useBisque, type ConductorClient, type QueryState } from "@bisquejs/react";
+import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest, type ProposeResponse } from "@bisquejs/spec";
 import { allRecords, artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
 import { Inspector, Json } from "../inspector/Inspector";
 import "./playground.css";

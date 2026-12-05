@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
 import { PGlite } from "@electric-sql/pglite";
-import { toManifest, type FieldType } from "@crasi/bisque-contract";
-import { memoryExecutor, serveDistinct, serveQuery, validateIR, type IR, type QueryResult, type Row } from "@crasi/bisque-ir";
-import { runAutomation, type Automation, type AutomationMessage } from "@crasi/bisque-spec";
+import { toManifest, type FieldType } from "@bisquejs/contract";
+import { memoryExecutor, serveDistinct, serveQuery, validateIR, type IR, type QueryResult, type Row } from "@bisquejs/ir";
+import { runAutomation, type Automation, type AutomationMessage } from "@bisquejs/spec";
 import { contract, derivedResources, expiringDraft, sankeyDraft, sankeyRefinedDraft, seedStore, DEMO_TODAY, type Store } from "../../../examples/4caster-fixture/src";
 import { compileSql, runSql, serveSqlDistinct, serveSqlQuery, type SqlDatabase } from "../src";
 

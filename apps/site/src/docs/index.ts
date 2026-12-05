@@ -1,5 +1,5 @@
 import { Marked } from "marked";
-import { ENV, PRODUCT, pkg } from "@crasi/bisque-core";
+import { ENV, PRODUCT, pkg } from "@bisquejs/core";
 import automations from "./automations.md?raw";
 import contract from "./contract.md?raw";
 import dashboard from "./dashboard.md?raw";

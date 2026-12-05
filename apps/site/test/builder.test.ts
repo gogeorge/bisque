@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sharedFieldKeys, toManifest } from "@crasi/bisque-contract";
-import { memoryExecutor } from "@crasi/bisque-ir";
-import { validateDraft } from "@crasi/bisque-spec";
+import { sharedFieldKeys, toManifest } from "@bisquejs/contract";
+import { memoryExecutor } from "@bisquejs/ir";
+import { validateDraft } from "@bisquejs/spec";
 import { sampleDates, sampleRows } from "../src/builder/data";
 import { blankField, buildContract, checkModel, contractCode, emptyModel, sampleModel } from "../src/builder/model";
 import { defaultView, FERNHILL_PRESETS, presetsFor, toDraft } from "../src/builder/view";

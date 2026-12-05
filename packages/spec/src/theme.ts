@@ -1,5 +1,5 @@
-import { problem, type Problem, type Role } from "@crasi/bisque-core";
-import { canWorkspace, themeLabel, type ContractManifest } from "@crasi/bisque-contract";
+import { problem, type Problem, type Role } from "@bisquejs/core";
+import { canWorkspace, themeLabel, type ContractManifest } from "@bisquejs/contract";
 
 /**
  * Theme proposals: the user asks "use our company colours" and the model

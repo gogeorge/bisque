@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { IntentHandler, Role } from "@crasi/bisque-core";
-import type { ArtifactStore } from "@crasi/bisque-react";
+import type { IntentHandler, Role } from "@bisquejs/core";
+import type { ArtifactStore } from "@bisquejs/react";
 
 /**
  * The dev inspector's record of everything Bisque does in this tab: each

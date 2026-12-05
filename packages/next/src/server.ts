@@ -1,4 +1,4 @@
-import { ENV, PRODUCT, signToken, type Role } from "@crasi/bisque-core";
+import { ENV, PRODUCT, signToken, type Role } from "@bisquejs/core";
 
 export type MintOptions = {
   /** BISQUE_SECRET_KEY. Server-side only. */

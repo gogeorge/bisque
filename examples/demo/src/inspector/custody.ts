@@ -1,4 +1,4 @@
-import { sharedFieldKeys, type ContractManifest } from "@crasi/bisque-contract";
+import { sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
 
 export type CustodyHit = { path: string; value: string; field: string };
 export type CustodyReport = {

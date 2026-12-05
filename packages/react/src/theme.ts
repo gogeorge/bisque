@@ -1,5 +1,5 @@
-import type { ContractManifest } from "@crasi/bisque-contract";
-import { THEME_COLOR, THEME_LENGTH, themeValueOk } from "@crasi/bisque-spec";
+import type { ContractManifest } from "@bisquejs/contract";
+import { THEME_COLOR, THEME_LENGTH, themeValueOk } from "@bisquejs/spec";
 
 /**
  * Theme tokens (Θ): names to typed values, never CSS text (P6, Invariant 7).

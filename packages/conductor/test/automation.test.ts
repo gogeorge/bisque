@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { signToken } from "@crasi/bisque-core";
-import { contractHash, defineBisque, toManifest, z } from "@crasi/bisque-contract";
+import { signToken } from "@bisquejs/core";
+import { contractHash, defineBisque, toManifest, z } from "@bisquejs/contract";
 import { createConductorApp, memoryUsage, ScriptedProvider, staticRegistry, toolUse, type ModelBlock, type ModelRequest } from "../src";
 
 const SECRET = "sk_test_tracker";

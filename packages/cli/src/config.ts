@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createJiti } from "jiti";
-import { PRODUCT, pkg } from "@crasi/bisque-core";
-import * as ownContract from "@crasi/bisque-contract";
-import type { Contract, ContractManifest } from "@crasi/bisque-contract";
+import { PRODUCT, pkg } from "@bisquejs/core";
+import * as ownContract from "@bisquejs/contract";
+import type { Contract, ContractManifest } from "@bisquejs/contract";
 import type { BisqueFixtures, Introspected, ReviewRecord } from "./review";
 
 export type Loaded = {

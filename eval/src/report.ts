@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { UsageEvent } from "@crasi/bisque-conductor";
+import type { UsageEvent } from "@bisquejs/conductor";
 import type { CaseResult } from "./harness";
 
 export type SavedRun = {
@@ -68,7 +68,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     .sort();
   const file = process.argv[2] ?? files.at(-1);
   if (!file) {
-    console.error("no runs in eval/results; run `pnpm --filter @crasi/bisque-eval corpus` first");
+    console.error("no runs in eval/results; run `pnpm --filter @bisquejs/eval corpus` first");
     process.exit(1);
   }
   console.log(summarize(JSON.parse(readFileSync(join(RESULTS_DIR, file.replace(/^.*\//, "")), "utf8"))).join("\n"));

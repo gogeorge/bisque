@@ -1,4 +1,4 @@
-import { ENV, PRODUCT, pkg } from "@crasi/bisque-core";
+import { ENV, PRODUCT, pkg } from "@bisquejs/core";
 import { type AppSettings, DEFAULT_LIMITS, type HostApp, PROVIDERS } from "../account";
 import { type Built, buildContract, contractCode, type Extras } from "../builder/model";
 

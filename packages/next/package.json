@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-next",
+  "name": "@bisquejs/next",
   "version": "0.3.0",
   "description": "Token route, CSP helpers and an in-process conductor route for Next.js hosts",
   "license": "MIT",
@@ -55,8 +55,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
-    "@crasi/bisque-conductor": "workspace:*"
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/conductor": "workspace:*"
   }
 }

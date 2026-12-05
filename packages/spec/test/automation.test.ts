@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReference, defineBisque, ref, toManifest, z } from "@crasi/bisque-contract";
+import { buildReference, defineBisque, ref, toManifest, z } from "@bisquejs/contract";
 import {
   automationSteps,
   describeAutomation,

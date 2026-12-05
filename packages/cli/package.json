@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-cli",
+  "name": "@bisquejs/cli",
   "version": "0.3.0",
   "description": "bisque init, introspect, review, check, push",
   "license": "MIT",
@@ -55,12 +55,12 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
-    "@crasi/bisque-spec": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/spec": "workspace:*",
     "jiti": "^2.7.0"
   },
   "devDependencies": {
-    "@crasi/bisque-conductor": "workspace:*"
+    "@bisquejs/conductor": "workspace:*"
   }
 }

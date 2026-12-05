@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-demo",
+  "name": "@bisquejs/demo",
   "version": "0.1.0",
   "private": true,
   "description": "A 4caster-shaped host running Flows A and B end to end",
@@ -12,18 +12,18 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-conductor": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-fixture-4caster": "workspace:*",
-    "@crasi/bisque-ir": "workspace:*",
-    "@crasi/bisque-react": "workspace:*",
-    "@crasi/bisque-spec": "workspace:*",
+    "@bisquejs/conductor": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/fixture-4caster": "workspace:*",
+    "@bisquejs/ir": "workspace:*",
+    "@bisquejs/react": "workspace:*",
+    "@bisquejs/spec": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@crasi/bisque-next": "workspace:*",
+    "@bisquejs/next": "workspace:*",
     "@hono/node-server": "^2.1.5",
     "@playwright/test": "^1.64.1",
     "@types/react": "^19.3.0",

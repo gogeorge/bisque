@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { canonicalJson, sha256Hex, type LocalizedText, type Role } from "@crasi/bisque-core";
+import { canonicalJson, sha256Hex, type LocalizedText, type Role } from "@bisquejs/core";
 import { findMeta, REF_META, themeTokenType, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
 
 /**

@@ -1,10 +1,10 @@
-import { signToken, type Identity } from "@crasi/bisque-core";
-import { contractHash, sharedFieldKeys, toManifest, type SharedValues } from "@crasi/bisque-contract";
-import { memoryExecutor } from "@crasi/bisque-ir";
-import { localize, renderDiagnostics, validateAutomation, validateDraft, type Draft, type ProposeResponse } from "@crasi/bisque-spec";
-import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelProvider, type UsageEvent } from "@crasi/bisque-conductor";
-import { httpConductorClient } from "@crasi/bisque-react";
-import { contract, demoBrain, derivedResources, DEMO_TODAY, type Store } from "@crasi/bisque-fixture-4caster";
+import { signToken, type Identity } from "@bisquejs/core";
+import { contractHash, sharedFieldKeys, toManifest, type SharedValues } from "@bisquejs/contract";
+import { memoryExecutor } from "@bisquejs/ir";
+import { localize, renderDiagnostics, validateAutomation, validateDraft, type Draft, type ProposeResponse } from "@bisquejs/spec";
+import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelProvider, type UsageEvent } from "@bisquejs/conductor";
+import { httpConductorClient } from "@bisquejs/react";
+import { contract, demoBrain, derivedResources, DEMO_TODAY, type Store } from "@bisquejs/fixture-4caster";
 import { CORPUS, type CorpusCase } from "./corpus";
 import { TrafficRecorder } from "./recorder";
 

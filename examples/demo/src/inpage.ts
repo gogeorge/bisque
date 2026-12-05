@@ -1,7 +1,7 @@
-import { contractHash, toManifest } from "@crasi/bisque-contract";
-import { createConductorApp, memoryRegistry, ScriptedProvider, toolUse, type ModelBlock } from "@crasi/bisque-conductor";
-import { signToken } from "@crasi/bisque-core";
-import { contract, demoBrain } from "@crasi/bisque-fixture-4caster";
+import { contractHash, toManifest } from "@bisquejs/contract";
+import { createConductorApp, memoryRegistry, ScriptedProvider, toolUse, type ModelBlock } from "@bisquejs/conductor";
+import { signToken } from "@bisquejs/core";
+import { contract, demoBrain } from "@bisquejs/fixture-4caster";
 import { readUser, USERS } from "./host";
 
 /**

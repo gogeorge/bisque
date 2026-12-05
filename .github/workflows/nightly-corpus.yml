@@ -40,13 +40,13 @@ jobs:
       # Fails on a custody hit or a failed model call. Cases with an unexpected outcome only show in the report.
       - name: Run the corpus
         if: steps.key.outputs.present == 'true'
-        run: pnpm --filter @crasi/bisque-eval corpus
+        run: pnpm --filter @bisquejs/eval corpus
       - name: Write the report
         if: always() && steps.key.outputs.present == 'true'
         run: |
           {
             echo '```'
-            pnpm --silent --filter @crasi/bisque-eval report
+            pnpm --silent --filter @bisquejs/eval report
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

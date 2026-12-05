@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@crasi/bisque-core";
-import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@crasi/bisque-contract";
-import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@crasi/bisque-ir";
+import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@bisquejs/core";
+import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisquejs/contract";
+import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisquejs/ir";
 import { evalArgs } from "./args";
 import { describeDraft, localize } from "./describe";
 import { Args, Format, Label, Title, type ArgExpr, type Draft } from "./schema";
@@ -372,7 +372,7 @@ export type RunAutomationOptions = {
   /**
    * Runs the automation's validated query as the owner, in place of `load`,
    * for hosts whose data is in a database: `(ir, { today }) => runSql(ir, { ...db, manifest, today })`
-   * with `runSql` from @crasi/bisque-sql. `today` is the owner's date in the contract's time zone.
+   * with `runSql` from @bisquejs/sql. `today` is the owner's date in the contract's time zone.
    */
   query?: (ir: IR, opts: { today: string }) => Promise<QueryResult>;
   /** Delivers a message on one of the contract's channels, to the owner. */

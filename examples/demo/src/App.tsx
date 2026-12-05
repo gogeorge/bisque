@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { PRODUCT } from "@crasi/bisque-core";
-import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@crasi/bisque-react";
-import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@crasi/bisque-fixture-4caster";
-import { describeAutomation } from "@crasi/bisque-spec";
+import { PRODUCT } from "@bisquejs/core";
+import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisquejs/react";
+import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisquejs/fixture-4caster";
+import { describeAutomation } from "@bisquejs/spec";
 import {
   actions,
   allRecords,

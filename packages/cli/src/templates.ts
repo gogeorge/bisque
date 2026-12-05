@@ -1,4 +1,4 @@
-import { PRODUCT, pkg } from "@crasi/bisque-core";
+import { PRODUCT, pkg } from "@bisquejs/core";
 
 export function configStub(app: string, importFrom: string): string {
   return `import { defineBisque, z } from "${importFrom}";

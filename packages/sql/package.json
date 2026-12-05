@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-sql",
+  "name": "@bisquejs/sql",
   "version": "0.3.0",
   "description": "Runs query IR as parameterised Postgres on the host's server",
   "license": "MIT",
@@ -45,12 +45,12 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
-    "@crasi/bisque-ir": "workspace:*"
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/ir": "workspace:*"
   },
   "devDependencies": {
-    "@crasi/bisque-spec": "workspace:*",
+    "@bisquejs/spec": "workspace:*",
     "@electric-sql/pglite": "0.5.16"
   }
 }

@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { PRODUCT } from "@crasi/bisque-core";
+import { PRODUCT } from "@bisquejs/core";
 import { type Account, type AppSettings, appsOf, createApp, teamOf, useAccount, useAccountState } from "../account";
 import { buildContract } from "../builder/model";
 import { readPlayground } from "../builder/store";

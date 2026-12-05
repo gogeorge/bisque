@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createServer } from "vite";
-import { ENV, PRODUCT } from "@crasi/bisque-core";
-import { contractHash, toManifest } from "@crasi/bisque-contract";
-import { AnthropicProvider, createConductorApp, jsonlUsage, memoryRegistry, ScriptedProvider, toolUse, type ModelBlock } from "@crasi/bisque-conductor";
-import { contract, demoBrain } from "@crasi/bisque-fixture-4caster";
+import { ENV, PRODUCT } from "@bisquejs/core";
+import { contractHash, toManifest } from "@bisquejs/contract";
+import { AnthropicProvider, createConductorApp, jsonlUsage, memoryRegistry, ScriptedProvider, toolUse, type ModelBlock } from "@bisquejs/conductor";
+import { contract, demoBrain } from "@bisquejs/fixture-4caster";
 
 /**
  * Runs the two sides of the custody boundary on one machine:

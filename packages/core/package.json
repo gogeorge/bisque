@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-core",
+  "name": "@bisquejs/core",
   "version": "0.3.0",
   "description": "Constants, shared types, errors and session tokens",
   "license": "MIT",

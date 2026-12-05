@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-fixture-4caster",
+  "name": "@bisquejs/fixture-4caster",
   "version": "0.1.0",
   "private": true,
   "description": "A 4caster-shaped contract and seeded store for tests, the demo and eval",
@@ -11,8 +11,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
     "zod": "^4.6.7"
   }
 }

@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes the ten @crasi/bisque-* packages when a version tag is pushed.
+# Publishes the ten @bisquejs/* packages when a version tag is pushed.
 #
 # Authentication is npm's trusted publishing: no token, no secret. It needs
 # each package to name this repository and this workflow as its trusted

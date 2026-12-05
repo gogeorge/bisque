@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { ENV, PRODUCT } from "@crasi/bisque-core";
+import { ENV, PRODUCT } from "@bisquejs/core";
 import { AnthropicProvider } from "./anthropic";
 import { createConductorApp } from "./app";
 import { appsFromEnv, limiterFromEnv } from "./env";

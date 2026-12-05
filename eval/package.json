@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-eval",
+  "name": "@bisquejs/eval",
   "version": "0.1.0",
   "private": true,
   "description": "Canary custody harness, corpus runner, latency and cost reports",
@@ -13,12 +13,12 @@
     "report": "tsx src/report.ts"
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
-    "@crasi/bisque-ir": "workspace:*",
-    "@crasi/bisque-spec": "workspace:*",
-    "@crasi/bisque-conductor": "workspace:*",
-    "@crasi/bisque-react": "workspace:*",
-    "@crasi/bisque-fixture-4caster": "workspace:*"
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/ir": "workspace:*",
+    "@bisquejs/spec": "workspace:*",
+    "@bisquejs/conductor": "workspace:*",
+    "@bisquejs/react": "workspace:*",
+    "@bisquejs/fixture-4caster": "workspace:*"
   }
 }

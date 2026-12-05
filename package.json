@@ -4,18 +4,18 @@
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
-    "build": "tsx scripts/build-packages.ts && npx -y pnpm@10.34.9 --filter @crasi/bisque-demo --filter @crasi/bisque-site build",
+    "build": "tsx scripts/build-packages.ts && npx -y pnpm@10.34.9 --filter @bisquejs/demo --filter @bisquejs/site build",
     "typecheck": "turbo run typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npx -y pnpm@10.34.9 --filter @crasi/bisque-demo --filter @crasi/bisque-site test:e2e",
+    "test:e2e": "npx -y pnpm@10.34.9 --filter @bisquejs/demo --filter @bisquejs/site test:e2e",
     "smoke:pack": "tsx scripts/smoke-pack.ts",
     "lint": "biome lint . --error-on-warnings",
     "format": "biome format --write .",
     "format:check": "biome format .",
-    "demo": "npx -y pnpm@10.34.9 --filter @crasi/bisque-demo dev",
+    "demo": "npx -y pnpm@10.34.9 --filter @bisquejs/demo dev",
     "bisque": "tsx packages/cli/src/bin.ts",
-    "site": "npx -y pnpm@10.34.9 --filter @crasi/bisque-site dev",
+    "site": "npx -y pnpm@10.34.9 --filter @bisquejs/site dev",
     "pack": "tsx scripts/build-packages.ts && tsx scripts/pack.ts"
   },
   "devDependencies": {

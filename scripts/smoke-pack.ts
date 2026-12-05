@@ -18,15 +18,15 @@ const work = mkdtempSync(join(tmpdir(), "bisque-pack-"));
 const run = (cmd: string, args: string[], cwd: string) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 const CONSUMER = `
-import { signToken, verifyToken, PRODUCT } from "@crasi/bisque-core";
-import { defineBisque, contractHash, toManifest, z } from "@crasi/bisque-contract";
-import { memoryExecutor, validateIR } from "@crasi/bisque-ir";
-import { compileSql } from "@crasi/bisque-sql";
-import { validateDraft, type Draft } from "@crasi/bisque-spec";
-import { createConductorApp, memoryRegistry, ScriptedProvider } from "@crasi/bisque-conductor";
-import { BisqueProvider, memoryArtifactStore } from "@crasi/bisque-react";
-import { createTokenRoute, bisqueCsp } from "@crasi/bisque-next/server";
-import { agentsMd } from "@crasi/bisque-agent-kit";
+import { signToken, verifyToken, PRODUCT } from "@bisquejs/core";
+import { defineBisque, contractHash, toManifest, z } from "@bisquejs/contract";
+import { memoryExecutor, validateIR } from "@bisquejs/ir";
+import { compileSql } from "@bisquejs/sql";
+import { validateDraft, type Draft } from "@bisquejs/spec";
+import { createConductorApp, memoryRegistry, ScriptedProvider } from "@bisquejs/conductor";
+import { BisqueProvider, memoryArtifactStore } from "@bisquejs/react";
+import { createTokenRoute, bisqueCsp } from "@bisquejs/next/server";
+import { agentsMd } from "@bisquejs/agent-kit";
 
 const contract = defineBisque({
   app: "smoke",

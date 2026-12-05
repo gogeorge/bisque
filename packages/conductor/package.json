@@ -1,5 +1,5 @@
 {
-  "name": "@crasi/bisque-conductor",
+  "name": "@bisquejs/conductor",
   "version": "0.3.0",
   "description": "Authoring service: propose-only model calls, validation, one repair turn",
   "license": "MIT",
@@ -54,10 +54,10 @@
     "build:vercel": "esbuild server.ts --bundle --platform=node --format=esm --outfile=dist-vercel/index.js \"--banner:js=import{createRequire}from'node:module';const require=createRequire(import.meta.url);\""
   },
   "dependencies": {
-    "@crasi/bisque-core": "workspace:*",
-    "@crasi/bisque-contract": "workspace:*",
-    "@crasi/bisque-ir": "workspace:*",
-    "@crasi/bisque-spec": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/ir": "workspace:*",
+    "@bisquejs/spec": "workspace:*",
     "zod": "^4.6.7",
     "@anthropic-ai/sdk": "^1.3.0",
     "hono": "^4.13.16",

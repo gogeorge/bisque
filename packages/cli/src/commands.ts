@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { ENV, PRODUCT, pkg, runtimeOrigin } from "@crasi/bisque-core";
-import { breakingChanges, contractDiff, describeChange, type ContractManifest } from "@crasi/bisque-contract";
-import { localize, migrateDraft, validateDraft, type Artifact } from "@crasi/bisque-spec";
+import { ENV, PRODUCT, pkg, runtimeOrigin } from "@bisquejs/core";
+import { breakingChanges, contractDiff, describeChange, type ContractManifest } from "@bisquejs/contract";
+import { localize, migrateDraft, validateDraft, type Artifact } from "@bisquejs/spec";
 import { files, loadConfig, readIntrospected, readJson, readLock, readReview, writeIntrospected, writeLock, writeReview } from "./config";
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";

@@ -1,6 +1,6 @@
-import { BisqueError, MAX_ROWS } from "@crasi/bisque-core";
-import type { ContractManifest, FieldType } from "@crasi/bisque-contract";
-import { addDaysIso, measureOf, type IR, type IRScalar, type IRValue, type Row } from "@crasi/bisque-ir";
+import { BisqueError, MAX_ROWS } from "@bisquejs/core";
+import type { ContractManifest, FieldType } from "@bisquejs/contract";
+import { addDaysIso, measureOf, type IR, type IRScalar, type IRValue, type Row } from "@bisquejs/ir";
 
 /**
  * Where a resource's rows live. A string names a table or view (`"orders"`,

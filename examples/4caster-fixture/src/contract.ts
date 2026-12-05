@@ -1,4 +1,4 @@
-import { defineBisque, derived, ref, z } from "@crasi/bisque-contract";
+import { defineBisque, derived, ref, z } from "@bisquejs/contract";
 
 /**
  * Listing 1 of the paper, adapted to the shapes in 4caster's

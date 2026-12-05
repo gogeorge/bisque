@@ -1,6 +1,6 @@
-import { nest, problem, type Problem, type Role } from "@crasi/bisque-core";
-import { canAct, type ContractManifest, type FieldType } from "@crasi/bisque-contract";
-import { validateIR, zodProblems, type Column } from "@crasi/bisque-ir";
+import { nest, problem, type Problem, type Role } from "@bisquejs/core";
+import { canAct, type ContractManifest, type FieldType } from "@bisquejs/contract";
+import { validateIR, zodProblems, type Column } from "@bisquejs/ir";
 import { DraftSchema, type ArgExpr, type Draft, type Spec } from "./schema";
 
 export type DraftValidation = {

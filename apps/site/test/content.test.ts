@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LIMITS } from "@crasi/bisque-conductor";
-import { toManifest } from "@crasi/bisque-contract";
-import { pkg } from "@crasi/bisque-core";
-import { describeDraft, type Draft, validateDraft } from "@crasi/bisque-spec";
-import { memoryExecutor } from "@crasi/bisque-ir";
+import { DEFAULT_LIMITS } from "@bisquejs/conductor";
+import { toManifest } from "@bisquejs/contract";
+import { pkg } from "@bisquejs/core";
+import { describeDraft, type Draft, validateDraft } from "@bisquejs/spec";
+import { memoryExecutor } from "@bisquejs/ir";
 import { SAMPLE_MONTH, SAMPLE_PROMPTS, sampleContract, sampleStore } from "../src/demo/sample";
 import { DOC_PAGES, findDoc, fillNames } from "../src/docs";
 import { SETUP_STEPS } from "../src/steps";

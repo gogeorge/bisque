@@ -1,4 +1,4 @@
-import type { Column } from "@crasi/bisque-ir";
+import type { Column } from "@bisquejs/ir";
 
 export type Fmt = "number" | "money" | "percent" | "date" | "month" | "text";
 

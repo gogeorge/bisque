@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 import { resolve } from "node:path";
-import { PRODUCT } from "@crasi/bisque-core";
+import { PRODUCT } from "@bisquejs/core";
 import { check, init, introspect, push, review, type Result } from "./commands";
 
 const USAGE = `${PRODUCT.cli} <command> [options]

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildReference, contractHash, toManifest } from "@crasi/bisque-contract";
-import { PRODUCT } from "@crasi/bisque-core";
+import { buildReference, contractHash, toManifest } from "@bisquejs/contract";
+import { PRODUCT } from "@bisquejs/core";
 import { CopyButton } from "../Copy";
 import { navigate, useLocation } from "../router";
 import { ContractForm, type Edit } from "./ContractForm";

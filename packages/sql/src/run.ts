@@ -1,6 +1,6 @@
-import { BisqueError, problem, type Role } from "@crasi/bisque-core";
-import { canRead, sharedFieldKeys, type ContractManifest } from "@crasi/bisque-contract";
-import { ServerQueryRequestSchema, resolveMatches, validateIR, type IR, type QueryResult, type Row } from "@crasi/bisque-ir";
+import { BisqueError, problem, type Role } from "@bisquejs/core";
+import { canRead, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
+import { ServerQueryRequestSchema, resolveMatches, validateIR, type IR, type QueryResult, type Row } from "@bisquejs/ir";
 import { TOTAL_COLUMN, compileSql, normalizeRow, quoteIdent, scopedFrom, type Scope, type TableSource } from "./compile";
 
 /**

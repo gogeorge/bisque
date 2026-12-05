@@ -1,4 +1,4 @@
-# @crasi/bisque-sql
+# @bisquejs/sql
 
 Runs query IR as parameterised Postgres on the host's server.
 
@@ -7,14 +7,14 @@ contract; its users ask for views and tools in plain language; a propose-only co
 runs on the user's data in the browser. The model never sees a record.
 
 ```bash
-npm i @crasi/bisque-sql
+npm i @bisquejs/sql
 ```
 
 For hosts whose data lives in Postgres rather than in the browser's working set. The route answers the composer's
-queries with one parameterised statement, in place of `serveQuery` from `@crasi/bisque-ir`:
+queries with one parameterised statement, in place of `serveQuery` from `@bisquejs/ir`:
 
 ```ts
-import { serveSqlQuery } from "@crasi/bisque-sql";
+import { serveSqlQuery } from "@bisquejs/sql";
 
 const rows = await serveSqlQuery(await req.json(), {
   manifest,

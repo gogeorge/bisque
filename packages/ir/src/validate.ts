@@ -1,6 +1,6 @@
 import type { z } from "zod";
-import { MAX_ROWS, problem, type Problem, type Role } from "@crasi/bisque-core";
-import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@crasi/bisque-contract";
+import { MAX_ROWS, problem, type Problem, type Role } from "@bisquejs/core";
+import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisquejs/contract";
 import { IRSchema, measureOf, type IR, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BisqueError, problem, type LocalizedText, type Problem, type Role } from "@crasi/bisque-core";
+import { BisqueError, problem, type LocalizedText, type Problem, type Role } from "@bisquejs/core";
 
 export { z };
 

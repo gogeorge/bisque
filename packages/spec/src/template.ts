@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { problem, type Problem, type Role } from "@crasi/bisque-core";
-import type { ContractDiff, ContractManifest } from "@crasi/bisque-contract";
+import { problem, type Problem, type Role } from "@bisquejs/core";
+import type { ContractDiff, ContractManifest } from "@bisquejs/contract";
 import { DraftSchema, type ArgExpr, type Draft } from "./schema";
 import { migrateDraft } from "./migrate";
 import { validateDraft } from "./validate";

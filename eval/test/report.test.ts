@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { UsageEvent } from "@crasi/bisque-conductor";
+import type { UsageEvent } from "@bisquejs/conductor";
 import { runCorpus, scriptedProvider, seedCanaries } from "../src";
 import { runFailures, summarize, type SavedRun } from "../src/report";
 

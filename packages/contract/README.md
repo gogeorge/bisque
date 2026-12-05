@@ -1,15 +1,15 @@
-# @crasi/bisque-contract
+# @bisquejs/contract
 
 Host contract: defineBisque, ref(), derived(), manifest, hashing, diff, reference text.
 
 Part of [Bisque](https://github.com/gogeorge/bisque): contract-bounded, end-user generative customization for embedded web apps. A host declares a contract; its users ask for views and tools in plain language; a propose-only conductor returns a declarative spec that runs on the user's data in the browser. The model never sees a record.
 
 ```bash
-npm i @crasi/bisque-contract
+npm i @bisquejs/contract
 ```
 
 ```ts
-import { defineBisque, ref, derived, z } from "@crasi/bisque-contract";
+import { defineBisque, ref, derived, z } from "@bisquejs/contract";
 
 export default defineBisque({
   app: "acme",

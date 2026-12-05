@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { PRODUCT } from "@crasi/bisque-core";
+import { PRODUCT } from "@bisquejs/core";
 import { type AppSettings, DEFAULT_LIMITS, PROVIDERS, type Provider, updateSettings } from "../account";
 import { automatable, buildContract, CHANNELS, emptyModel, extrasCode, NAME, type RoleModel } from "../builder/model";
 import { Callout } from "../builder/steps";

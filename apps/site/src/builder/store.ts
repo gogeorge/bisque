@@ -1,4 +1,4 @@
-import type { ReviewRecord } from "@crasi/bisque-cli/review";
+import type { ReviewRecord } from "@bisquejs/cli/review";
 import { type ContractModel, sampleModel } from "./model";
 
 /**

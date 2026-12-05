@@ -4,20 +4,20 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 
 ## 0.3.0
 
-- **Published on npm.** The packages are public under the [`@crasi`](https://www.npmjs.com/org/crasi) scope: `@bisque/core` is now `@crasi/bisque-core`, `@bisque/react` is `@crasi/bisque-react`, and so on for all ten. Hosts install them as ordinary dependencies instead of vendoring `out/*.tgz`. Update every import and the `@bisque/*` entries in `package.json`; nothing else about the packages changed.
-- **`pkg()`** in `@crasi/bisque-core` spells a package name or subpath: `pkg("next/server")` is `@crasi/bisque-next/server`. Everything that generates an import — the CLI's templates, the dashboard's snippets, the docs — goes through it, so a future rename stays mechanical (D5). `PRODUCT.scope` is `@crasi` and `PRODUCT.pkgPrefix` is `bisque-`.
+- **Published on npm.** The packages are public under the [`@bisquejs`](https://www.npmjs.com/org/bisquejs) scope: `@bisque/core` is now `@bisquejs/core`, `@bisque/react` is `@bisquejs/react`, and so on for all ten. Hosts install them as ordinary dependencies instead of vendoring `out/*.tgz`. Update every import and the `@bisque/*` entries in `package.json`; nothing else about the packages changed. (0.3.0 went out briefly under a `@crasi/bisque-*` scope, now deprecated; the code is the same.)
+- **`pkg()`** in `@bisquejs/core` spells a package name or subpath: `pkg("next/server")` is `@bisquejs/next/server`. Everything that generates an import — the CLI's templates, the dashboard's snippets, the docs — goes through it, so a future rename stays mechanical (D5): `PRODUCT.scope` is the only line that names the scope.
 - **MIT licence**, and a README per package, both carried in every tarball.
-- **`@crasi/bisque-sql`.** Hosts whose data is in Postgres can answer the browser's queries with `serveSqlQuery` and `serveSqlDistinct` instead of `serveQuery`: one parameterised statement per query, a tenant filter on every touched resource (refused when empty, or `scope: "database"` for RLS), and a `tables` map for tables, views and host-written subqueries. Results match the in-memory executor, `match` resolution included; the tests check this on PGlite with a property test.
+- **`@bisquejs/sql`.** Hosts whose data is in Postgres can answer the browser's queries with `serveSqlQuery` and `serveSqlDistinct` instead of `serveQuery`: one parameterised statement per query, a tenant filter on every touched resource (refused when empty, or `scope: "database"` for RLS), and a `tables` map for tables, views and host-written subqueries. Results match the in-memory executor, `match` resolution included; the tests check this on PGlite with a property test.
 - **`runAutomation` takes `query`** in place of `load`, so a rule can run in the database too. `load` is now optional; a run with neither fails with an error state.
 - **CI checks formatting** (`pnpm format:check`).
 
 ## 0.2.0
 
-- **Automations.** Contracts can declare `automations` and mark intents `automate`. The conductor proposes rules with `propose_automation`, `@crasi/bisque-spec` validates, describes and runs them (`validateAutomation`, `describeAutomation`, `runAutomation`), and the composer shows them with a preview of today's matches.
+- **Automations.** Contracts can declare `automations` and mark intents `automate`. The conductor proposes rules with `propose_automation`, `@bisquejs/spec` validates, describes and runs them (`validateAutomation`, `describeAutomation`, `runAutomation`), and the composer shows them with a preview of today's matches.
 - **Workflows.** An automation's `then` can be up to four steps: intents in order per row, then one message. A row that fails a step resumes there on the next run.
 - **Owner alerts.** `runAutomation` returns an `alert` when a rule turns broken or fails three runs in a row.
 - **Hardening from main:** rate limits and token budgets (`Limiter`), 429 and 503 answers with `Retry-After`, and the review fixes.
-- **From the Canon integration:** theme proposals and `ThemeControls`, templates, Gemini and OpenAI providers with `fallbackProvider`, `serveQuery` and `remoteExecutor`, `staticRegistry`, `admit`, and `@crasi/bisque-next/conductor`.
+- **From the Canon integration:** theme proposals and `ThemeControls`, templates, Gemini and OpenAI providers with `fallbackProvider`, `serveQuery` and `remoteExecutor`, `staticRegistry`, `admit`, and `@bisquejs/next/conductor`.
 - **`ProposalStore`** is `get`, `put(id, proposal, now)` and `delete`. Stores written against the canon-integration branch's `set` and `gc` need `put` instead.
 
 ## 0.1.0

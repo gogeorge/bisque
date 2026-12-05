@@ -1,15 +1,15 @@
-# @crasi/bisque-cli
+# @bisquejs/cli
 
 bisque init, introspect, review, check, push.
 
 Part of [Bisque](https://github.com/gogeorge/bisque): contract-bounded, end-user generative customization for embedded web apps. A host declares a contract; its users ask for views and tools in plain language; a propose-only conductor returns a declarative spec that runs on the user's data in the browser. The model never sees a record.
 
 ```bash
-npm i @crasi/bisque-cli
+npm i @bisquejs/cli
 ```
 
 ```bash
-npm i -D @crasi/bisque-cli
+npm i -D @bisquejs/cli
 
 npx --no bisque init                     # wire a host up, --agent for a coding agent
 npx --no bisque introspect --from supabase

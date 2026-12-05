@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { contractHash, type ContractManifest } from "@crasi/bisque-contract";
+import { contractHash, type ContractManifest } from "@bisquejs/contract";
 import { CopyButton } from "../Copy";
 import { Link } from "../router";
 
