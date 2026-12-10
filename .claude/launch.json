@@ -3,14 +3,30 @@
   "configurations": [
     {
       "name": "demo",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["-y", "pnpm@10.34.9", "--filter", "@bisquejs/demo", "dev"],
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ANTHROPIC_API_KEY=",
+        "npx",
+        "-y",
+        "pnpm@10.34.9",
+        "--filter",
+        "@bisquejs/demo",
+        "dev"
+      ],
       "port": 5173
     },
     {
       "name": "site",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["-y", "pnpm@10.34.9", "--filter", "@bisquejs/site", "dev"],
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ANTHROPIC_API_KEY=",
+        "npx",
+        "-y",
+        "pnpm@10.34.9",
+        "--filter",
+        "@bisquejs/site",
+        "dev"
+      ],
       "port": 5180
     }
   ]
