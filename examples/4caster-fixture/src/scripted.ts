@@ -1,3 +1,6 @@
+import { toManifest } from "@bisquejs/contract";
+import { reportFromBoard } from "@bisquejs/spec";
+import { contract } from "./contract";
 import { breakEvenDraft, earlyWarningDraft, expiringDraft, salesTrendsDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
 
 /**
@@ -112,6 +115,15 @@ export function demoBrain(messages: Msg[]): BrainTurn {
         nearest: "Lots expiring within 30 days, as a table below the month table",
       },
     };
+  if (scheduled && /page|dashboard|early warning|trends|report/.test(prompt)) {
+    const page = /trend/.test(prompt) ? salesTrendsDraft : earlyWarningDraft;
+    const { automation, skipped } = reportFromBoard(clone(page), toManifest(contract), { role: "member", schedule: { every: "week", on: "mon" }, channel: "inbox" });
+    const left = skipped.map((x) => x.title).join(", ");
+    return {
+      tool: "propose_automation",
+      input: { automation, note: `The demo delivers to its inbox, on the Automations page, instead of email.${left ? ` Not in the message: ${left}.` : ""}` },
+    };
+  }
   if (scheduled && /expir|lots/.test(prompt))
     return {
       tool: "propose_automation",

@@ -74,17 +74,30 @@ describe("a tabbed analysis board", () => {
     await waitFor(() => expect(view.container.querySelector('[data-metric="runway"]')?.textContent).toMatch(/\d/));
     await waitFor(() => expect(block(7)?.querySelectorAll("rect").length).toBe(7));
     await waitFor(() => expect(block(9)?.querySelector(".bq-gauge-value")?.textContent).toMatch(/%/));
+    // The forecast: dashed beyond the last month, its likely range shaded, and a note on how it was made.
+    await waitFor(() => expect(block(8)?.querySelector("[data-bisque-forecast]")).not.toBeNull());
+    expect(block(8)?.querySelector("[data-bisque-range]")).not.toBeNull();
+    const note = block(8)?.querySelector("[data-bisque-forecast-note]")?.textContent ?? "";
+    expect(note).toMatch(/^revenue: forecast from (a straight line|the recent trend, fading out)/);
+    expect(note).toContain("Shaded: where it should land 80% of the time.");
   });
 });
 
 describe("exports", () => {
-  it("are off unless the contract allows them", async () => {
-    const { block } = show();
-    await waitFor(() => expect(block(1)?.querySelectorAll("tbody tr")).toHaveLength(6));
-    expect(block(1)?.querySelector("[data-bisque-export]")).toBeNull();
+  it("are on by default, and a contract can turn them off or keep them to some roles", async () => {
+    let shown = show();
+    await waitFor(() => expect(shown.block(1)?.querySelector("[data-bisque-export=csv]")).not.toBeNull());
+    cleanup();
+    shown = show({ ...financeContract, exports: { csv: false } });
+    await waitFor(() => expect(shown.block(1)?.querySelectorAll("tbody tr")).toHaveLength(6));
+    expect(shown.block(1)?.querySelector("[data-bisque-export]")).toBeNull();
+    cleanup();
+    shown = show({ ...financeContract, exports: { roles: ["admin"] } });
+    await waitFor(() => expect(shown.block(1)?.querySelectorAll("tbody tr")).toHaveLength(6));
+    expect(shown.block(1)?.querySelector("[data-bisque-export]")).toBeNull();
   });
 
-  it("download the rows on screen when the contract allows csv", async () => {
+  it("download the rows on screen", async () => {
     const urls: Blob[] = [];
     URL.createObjectURL = vi.fn((b: Blob) => {
       urls.push(b);
@@ -92,7 +105,7 @@ describe("exports", () => {
     }) as never;
     URL.revokeObjectURL = vi.fn();
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const { block } = show({ ...financeContract, exports: { csv: true } });
+    const { block } = show();
     await waitFor(() => expect(block(1)?.querySelector("[data-bisque-export=csv]")).not.toBeNull());
     fireEvent.click(block(1)!.querySelector("[data-bisque-export=csv]")!);
     expect(click).toHaveBeenCalledTimes(1);

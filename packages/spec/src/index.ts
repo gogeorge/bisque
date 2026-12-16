@@ -14,3 +14,4 @@ export * from "./automation";
 export * from "./expr";
 export * from "./compute";
 export * from "./pipeline";
+export * from "./forecast";

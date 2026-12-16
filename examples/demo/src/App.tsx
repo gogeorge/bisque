@@ -463,6 +463,30 @@ function Automations({ user }: { user: (typeof USERS)[string] }) {
                   ))}
                 </tbody>
               </table>
+              {m.message.sections?.map((sec, si) => (
+                <section key={si}>
+                  <h4>{sec.title}</h4>
+                  <table className="grid">
+                    <thead>
+                      <tr>
+                        {sec.columns.map((c) => (
+                          <th key={c.field}>{c.label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sec.rows.map((r, i) => (
+                        <tr key={i}>
+                          {sec.columns.map((c) => (
+                            <td key={c.field}>{String(r[c.field] ?? "")}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {sec.more > 0 && <p className="muted">and {sec.more} more</p>}
+                </section>
+              ))}
             </>
           )}
           {m.alert && (

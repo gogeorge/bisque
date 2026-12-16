@@ -154,9 +154,10 @@ export type ContractInput = {
   /** Scheduled rules users can create by asking. Absent: automations are off. */
   automations?: AutomationsInput;
   /**
-   * Whether users may take what a view shows out of the app: `csv` adds a
-   * download of the rows on screen, `print` a print button. Absent: neither.
-   * `roles` limits both to some roles.
+   * Whether users may take what a view shows out of the app: `csv` is a
+   * download of the rows on screen, `print` a print button. Both are on for
+   * every role by default; set either to `false` to turn it off, or list
+   * `roles` to limit both to some roles.
    */
   exports?: ExportsInput;
 };

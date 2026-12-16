@@ -60,6 +60,7 @@ export const financeContract = defineBisque({
       batch: 20,
     },
   },
+  automations: { cadence: "day", timeZone: "Europe/Bucharest", channels: { email: { label: "email" } } },
   navigation: { "open.invoice": { describe: "Open the invoice", args: z.object({ invoiceId: z.string() }) } },
   context: {},
   slots: {

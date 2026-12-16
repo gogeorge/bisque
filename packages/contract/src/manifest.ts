@@ -26,7 +26,7 @@ export type ContractManifest = {
   roles?: Record<Role, RoleInput>;
   /** Present only when the host declares automations, so older hashes hold. */
   automations?: AutomationsManifest;
-  /** Present only when the host allows exports, so older hashes hold. */
+  /** Present only when the host narrows exports (they are on for every role by default), so older hashes hold. */
   exports?: { csv: boolean; print: boolean; roles: "*" | Role[] };
 };
 
@@ -212,7 +212,10 @@ export function toManifest(c: Contract): ContractManifest {
           } satisfies AutomationsManifest,
         }
       : {}),
-    ...(c.exports && (c.exports.csv || c.exports.print) ? { exports: { csv: !!c.exports.csv, print: !!c.exports.print, roles: c.exports.roles ?? "*" } } : {}),
+    // Exports are on for everyone unless the contract says otherwise; only a contract that narrows them carries the block, so older hashes hold.
+    ...(c.exports && (c.exports.csv === false || c.exports.print === false || (c.exports.roles && c.exports.roles !== "*"))
+      ? { exports: { csv: c.exports.csv !== false, print: c.exports.print !== false, roles: c.exports.roles ?? "*" } }
+      : {}),
   });
 }
 
@@ -249,10 +252,11 @@ export function canAct(m: ContractManifest, role: Role, intent: string): boolean
   return true;
 }
 
-/** Whether a role may take a view's rows out of the app as a CSV file, or print it. Off unless the host declares it. */
+/** Whether a role may take a view's rows out of the app as a CSV file, or print it. On for every role unless the contract turns it off or names roles. */
 export function canExport(m: ContractManifest, role: Role, kind: "csv" | "print"): boolean {
   const e = m.exports;
-  if (!e?.[kind]) return false;
+  if (!e) return true;
+  if (!e[kind]) return false;
   return e.roles === "*" || e.roles.includes(role);
 }
 

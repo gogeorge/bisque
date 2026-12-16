@@ -106,3 +106,71 @@ describe("automation proposals in the composer", () => {
     expect(JSON.stringify(model.requests[0].messages)).toContain('\\"automations\\":\\"off\\"');
   });
 });
+
+describe("a page sent every Monday", () => {
+  it("is one click in the page's menu, saved through the host like any automation", async () => {
+    const onAutomationApply = vi.fn<Apply>(async () => ({ ok: true }));
+    const draft = {
+      kind: "spec",
+      body: {
+        component: "board",
+        title: { en: "Cards" },
+        blocks: [
+          {
+            spec: {
+              component: "kpi",
+              title: { en: "Critical" },
+              data: { scan: "cards", where: [["priority", "=", "high"]], measures: [{ count: "*", as: "n" }], limit: 1 },
+              encode: { value: "n" },
+            },
+          },
+          {
+            spec: {
+              component: "table",
+              title: { en: "All cards" },
+              data: { scan: "cards", select: ["title", "priority"], limit: 50 },
+              encode: { columns: [{ field: "title" }, { field: "priority" }] },
+            },
+          },
+        ],
+      },
+      manifest: { reads: ["cards"], acts: [] },
+      placement: { slot: "home" },
+    };
+    const at = "2026-11-09T08:00:00Z";
+    const saved = {
+      id: "a1",
+      rev: 1,
+      tenant: "t",
+      owner: "u",
+      visibility: "private",
+      status: "live",
+      draft,
+      contractVersion: manifest.version,
+      format: 1,
+      createdAt: at,
+      updatedAt: at,
+      updatedBy: "u",
+    };
+    render(
+      <BisqueProvider
+        config={contract}
+        executor={memoryExecutor(() => store)}
+        store={memoryArtifactStore({ load: () => ({ artifacts: [saved as never], revisions: [] }), save: () => {} })}
+        identity={{ tenant: "t", user: "u", role: "member", locale: "en" }}
+        today="2026-11-09"
+        onAutomationApply={onAutomationApply}
+      >
+        <BisqueSlot id="home" context={{}} />
+      </BisqueProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Artifact menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Send me this every Monday (email)" }));
+    await waitFor(() => expect(onAutomationApply).toHaveBeenCalledTimes(1));
+    const a = onAutomationApply.mock.calls[0][0];
+    expect(a.schedule).toEqual({ every: "week", on: "mon" });
+    expect(a.columns).toEqual([{ field: "n" }]);
+    expect(a.sections?.map((x) => x.title.en)).toEqual(["All cards"]);
+    expect(await screen.findByText(/Every Monday you will get: Cards/)).toBeTruthy();
+  });
+});

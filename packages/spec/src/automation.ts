@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { BisqueError, canonicalJson, nest, problem, type Problem, type Role } from "@bisquejs/core";
+import { BisqueError, canonicalJson, problem, type Problem, type Role } from "@bisquejs/core";
 import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisquejs/contract";
-import { IRSchema, runIR, validateIR, zodProblems, type Column, type IR, type QueryResult, type Row } from "@bisquejs/ir";
+import { IRSchema, isLeaf, runIR, zodProblems, type Column, type Executor, type IR, type IRCondition, type QueryResult, type Row } from "@bisquejs/ir";
 import { evalArgs } from "./args";
+import { runView } from "./compute";
 import { describeDraft, localize } from "./describe";
-import { Args, Format, Label, Title, type ArgExpr, type Draft } from "./schema";
-import { unsafeTextProblems } from "./validate";
+import { DeriveSchema, StepSchema, STEPS_MAX } from "./pipeline";
+import { Args, CombineSchema, Format, isBoard, Label, Title, type ArgExpr, type BoardSpec, type Draft, type Spec } from "./schema";
+import { checkQuery, unsafeTextProblems } from "./validate";
 
 /**
  * Automations: saved rules the host runs on its own server, on a schedule.
@@ -34,6 +36,29 @@ export const ScheduleSchema = z.discriminatedUnion("every", [
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
 const AutoColumn = z.object({ field: z.string(), label: Label.optional(), format: Format.optional() }).strict();
+
+/** Most extra parts one message carries: with the automation's own query, a page of 8 cards. */
+export const MAX_SECTIONS = 7;
+/** Most rows a section shows. */
+export const MAX_SECTION_ROWS = 50;
+
+/**
+ * More of a page, sent with the message: a query with its merges, computed
+ * columns and steps, shown as a short table (a KPI is a table of one row).
+ */
+export const ReportSectionSchema = z
+  .object({
+    title: Title,
+    data: IRSchema,
+    combine: z.array(CombineSchema).max(2).optional(),
+    derive: z.array(DeriveSchema).max(8).optional(),
+    steps: z.array(StepSchema).max(STEPS_MAX).optional(),
+    columns: z.array(AutoColumn).min(1).max(8),
+    /** Rows shown; the message says how many more there were. */
+    rows: z.number().int().min(1).max(MAX_SECTION_ROWS).optional(),
+  })
+  .strict();
+export type ReportSection = z.infer<typeof ReportSectionSchema>;
 
 export const AutomationActionSchema = z.union([
   /** Tell the owner, on a channel the host declares (`email`). */
@@ -70,6 +95,10 @@ export const AutomationSchema = z
     schedule: ScheduleSchema,
     /** What to look for: the rows this query returns are the rows the automation reports. */
     data: IRSchema,
+    /** As on a view: merged queries, computed columns and steps, so a rule can watch a computed number. */
+    combine: z.array(CombineSchema).max(2).optional(),
+    derive: z.array(DeriveSchema).max(8).optional(),
+    steps: z.array(StepSchema).max(STEPS_MAX).optional(),
     /**
      * `rows`: act only when the query returns rows to report.
      * `always`: deliver every time, even "nothing today" (a digest). Notify only.
@@ -85,9 +114,11 @@ export const AutomationSchema = z
     /** What a notification shows, in order. */
     columns: z.array(AutoColumn).min(1).max(8),
     then: AutomationThenSchema,
+    /** The rest of a page, sent in the same message (needs a notify step): a weekly email of a dashboard. */
+    sections: z.array(ReportSectionSchema).max(MAX_SECTIONS).optional(),
     manifest: z
       .object({
-        reads: z.array(z.string()).max(12),
+        reads: z.array(z.string()).max(24),
         acts: z.array(z.string()).max(MAX_STEPS),
         channels: z.array(z.string()).max(1),
       })
@@ -131,12 +162,31 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   }
 
   // Data: the same query rules as a view, with the owner's role.
-  const v = validateIR(a.data, m, { reads: a.manifest.reads, role: opts.role });
-  P.push(...nest("data", v.problems));
-  out.columns = v.columns;
-  for (const r of a.manifest.reads)
-    if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
-  if (v.params.length) P.push(problem("data", "unknown_param", "an automation runs on its own, with no page to follow: use fixed values or {today: n}, not params"));
+  const locale = m.defaultLocale;
+  const q = { reads: a.manifest.reads, role: opts.role, locale };
+  const noParams = (path: string, used: string[]) => {
+    if (used.length) P.push(problem(path, "unknown_param", "an automation runs on its own, with no page to follow: use fixed values or {today: n}, not params"));
+  };
+  const main = checkQuery(a, "", m, q);
+  P.push(...main.problems.map((x) => ({ ...x, path: x.path.replace(/^\./, "") })));
+  noParams("data", main.params);
+  const v = { columns: main.columns, ir: main.ok ? a.data : undefined };
+  out.columns = main.columns;
+  const touched = new Set(main.touched);
+  (a.sections ?? []).forEach((sec, i) => {
+    const at = `sections.${i}`;
+    const r = checkQuery(sec, at, m, q);
+    P.push(...r.problems);
+    noParams(`${at}.data`, r.params);
+    for (const t of r.touched) touched.add(t);
+    if (r.ok)
+      sec.columns.forEach((c, j) => {
+        if (!r.columns[c.field])
+          P.push(problem(`${at}.columns.${j}.field`, "encode", `"${c.field}" is not a column of this section (columns: ${Object.keys(r.columns).join(", ")})`));
+      });
+    if (!sec.title[m.defaultLocale]) P.push(problem(`${at}.title`, "locale", `title needs a ${m.defaultLocale} entry`));
+  });
+  for (const r of a.manifest.reads) if (!touched.has(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the queries touch`));
   if (v.ir) {
     a.columns.forEach((c, i) => {
       if (!v.columns[c.field]) P.push(problem(`columns.${i}.field`, "encode", `"${c.field}" is not a column of the query (columns: ${Object.keys(v.columns).join(", ")})`));
@@ -154,6 +204,7 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   if (notifies.length && !isNotify(steps[steps.length - 1]))
     P.push(problem("then", "schema", "notify must be the last step: it reports the rows that went through the steps before it"));
   if (a.when === "always" && !notifies.length) P.push(problem("when", "schema", 'when "always" is for notifications; an intent runs only for rows'));
+  if (a.sections?.length && !notifies.length) P.push(problem("sections", "schema", "sections are sent with a message: add a notify step"));
   steps.forEach((step, i) => {
     if (isNotify(step)) {
       if (!m.automations?.channels[step.notify])
@@ -191,6 +242,153 @@ function argProblems(e: ArgExpr, path: string, columns: Record<string, Column>, 
   if ("list" in e) e.list.forEach((x, i) => argProblems(x, `${path}.list.${i}`, columns, P));
 }
 
+// ── Pages as reports ──────────────────────────────────────────────────────
+
+/** The columns a card shows, for a report section. */
+function shownColumns(spec: Spec): { field: string; format?: string }[] {
+  const e = spec.encode as Record<string, unknown>;
+  const f = (spec.encode as { format?: string }).format;
+  const col = (field: unknown, format = f) => (typeof field === "string" ? [{ field, ...(format ? { format } : {}) }] : []);
+  switch (spec.component) {
+    case "table":
+    case "grid":
+    case "actionTable":
+      return spec.encode.columns.map((c) => ({ field: c.field, ...(c.format ? { format: c.format } : {}) }));
+    case "sankey":
+      return [...col(e.source, undefined), ...col(e.target, undefined), ...col(e.value)];
+    case "bar":
+    case "line":
+    case "area":
+      return [...col(e.x, undefined), ...col(e.series, undefined), ...(Array.isArray(e.y) ? e.y.flatMap((y) => col(y)) : col(e.y))];
+    case "pie":
+      return [...col(e.label, undefined), ...col(e.value)];
+    case "scatter":
+      return [...col(e.label, undefined), ...col(e.series, undefined), ...col(e.x, (e.xFormat as string) ?? undefined), ...col(e.y)];
+    case "heatmap":
+      return [...col(e.y, undefined), ...col(e.x, undefined), ...col(e.value)];
+    case "funnel":
+      return [...col(e.stage, undefined), ...col(e.value)];
+    case "waterfall":
+      return [...col(e.x, undefined), ...col(e.value)];
+    case "kpi":
+    case "gauge":
+      return col(e.value);
+  }
+}
+
+/** What each input holds when the page opens; undefined for inputs that follow the host page. */
+function openingValues(params: BoardSpec["params"]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [name, p] of Object.entries(params ?? {})) {
+    if ("bind" in p) continue;
+    if (p.control === "text") out[name] = p.default ?? "";
+    else if (p.control === "pick") out[name] = null;
+    else out[name] = p.default;
+  }
+  return out;
+}
+
+/**
+ * Conditions with each input replaced by its opening value: an empty
+ * optional comparison drops out, as it does on the page. A comparison on an
+ * input with no value stays, so the card is left out of the report.
+ */
+function atOpening(conds: readonly IRCondition[] | undefined, values: Record<string, unknown>): IRCondition[] | undefined {
+  if (!conds) return conds;
+  const ref = (v: unknown): { param: string; part?: "from" | "to"; optional?: boolean } | null =>
+    v && typeof v === "object" && !Array.isArray(v) && "param" in v ? (v as never) : null;
+  const value = (r: { param: string; part?: "from" | "to" }) => {
+    if (!(r.param in values)) return undefined;
+    const v = values[r.param];
+    return r.part ? (v as Record<string, unknown> | null)?.[r.part] : v;
+  };
+  const walk = (c: IRCondition): IRCondition | null => {
+    if (!isLeaf(c)) {
+      const kids = ("any" in c ? c.any : c.all).map(walk).filter((x): x is IRCondition => x !== null);
+      if (!kids.length) return null;
+      return "any" in c ? { any: kids } : { all: kids };
+    }
+    const r = ref(c[2]);
+    if (!r) {
+      if (!Array.isArray(c[2])) return c;
+      return [c[0], c[1], c[2].map((x) => (ref(x) && value(ref(x)!) != null ? value(ref(x)!) : x))] as never;
+    }
+    const v = value(r);
+    if (v === undefined) return c;
+    if (v === null || v === "") return r.optional ? null : c;
+    return [c[0], c[1], v] as never;
+  };
+  return conds.map(walk).filter((x): x is IRCondition => x !== null);
+}
+
+function openedSpec(s: Spec, values: Record<string, unknown>): Spec {
+  const ir = (q: IR): IR => {
+    const where = atOpening(q.where, values);
+    const having = atOpening(q.having, values);
+    const out: IR = { ...q };
+    if (where?.length) out.where = where;
+    else delete out.where;
+    if (having?.length) out.having = having;
+    else delete out.having;
+    return out;
+  };
+  return { ...s, data: ir(s.data), ...(s.combine ? { combine: s.combine.map((c) => ({ ...c, data: ir(c.data) })) } : {}) } as Spec;
+}
+
+export type PageReport = { automation: Automation; skipped: { title: string; why: string }[] };
+
+/**
+ * A saved page as a scheduled message: its first card is the automation's
+ * own query and the others ride along as sections, each shown as a short
+ * table. Cards that need someone on the page (inputs, calculators, a
+ * clicked filter) or that the owner's role cannot read are left out and
+ * listed in `skipped`. The result is validated like any automation.
+ */
+export function reportFromBoard(
+  draft: Draft,
+  m: ContractManifest,
+  opts: { role: Role; schedule: Schedule; channel: string; title?: Record<string, string>; when?: "rows" | "always" },
+): PageReport {
+  const locale = m.defaultLocale;
+  const body = draft.body;
+  const cards: { title: Record<string, string>; spec: Spec }[] = [];
+  const skipped: PageReport["skipped"] = [];
+  const blocks = isBoard(body) ? (body as BoardSpec).blocks : [{ spec: body }];
+  const values = openingValues(isBoard(body) ? (body as BoardSpec).params : (body as Spec).params);
+  for (const b of blocks) {
+    const spec = b.spec as Spec | { component: "metrics" | "series"; title?: Record<string, string> };
+    const title = spec.title ?? {};
+    if (spec.component === "metrics" || spec.component === "series") {
+      skipped.push({ title: localize(title, locale, locale), why: "calculator cards are worked out on the page" });
+      continue;
+    }
+    const s = openedSpec(spec as Spec, values);
+    const q = checkQuery(s, "", m, { reads: draft.manifest.reads, role: opts.role, locale });
+    if (q.params.length) skipped.push({ title: localize(title, locale, locale), why: "it follows inputs on the page" });
+    else if (!q.ok) skipped.push({ title: localize(title, locale, locale), why: "it cannot run for you as it is" });
+    else cards.push({ title: s.title, spec: s });
+  }
+  const extra = cards.slice(1 + MAX_SECTIONS);
+  for (const c of extra) skipped.push({ title: localize(c.title, locale, locale), why: `a message carries at most ${1 + MAX_SECTIONS} parts` });
+  const [lead, ...rest] = cards.slice(0, 1 + MAX_SECTIONS);
+  const pipe = (s: Spec) => ({ data: s.data, ...(s.combine ? { combine: s.combine } : {}), ...(s.derive ? { derive: s.derive } : {}), ...(s.steps ? { steps: s.steps } : {}) });
+  const reads = new Set<string>();
+  for (const c of cards.slice(0, 1 + MAX_SECTIONS)) for (const t of checkQuery(c.spec, "", m, { reads: draft.manifest.reads, role: opts.role, locale }).touched) reads.add(t);
+  const automation = {
+    kind: "automation",
+    title: opts.title ?? body.title,
+    schedule: opts.schedule,
+    ...(lead ? pipe(lead.spec) : { data: { scan: "", limit: 1 } }),
+    when: opts.when ?? "always",
+    repeat: "all",
+    columns: lead ? shownColumns(lead.spec).slice(0, 8) : [],
+    then: { notify: opts.channel },
+    ...(rest.length ? { sections: rest.map((c) => ({ title: c.title, ...pipe(c.spec), columns: shownColumns(c.spec).slice(0, 8), rows: 20 })) } : {}),
+    manifest: { reads: [...reads], acts: [], channels: [opts.channel] },
+  } as Automation;
+  return { automation, skipped };
+}
+
 // ── Words ─────────────────────────────────────────────────────────────────
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
@@ -218,7 +416,15 @@ export function describeSchedule(s: Schedule, m: ContractManifest): string {
 export function automationAsDraft(a: Automation): Draft {
   return {
     kind: "spec",
-    body: { component: "table", title: a.title, data: a.data, encode: { columns: a.columns } },
+    body: {
+      component: "table",
+      title: a.title,
+      data: a.data,
+      ...(a.combine ? { combine: a.combine } : {}),
+      ...(a.derive ? { derive: a.derive } : {}),
+      ...(a.steps ? { steps: a.steps } : {}),
+      encode: { columns: a.columns },
+    },
     manifest: { reads: a.manifest.reads, acts: [] },
     placement: { slot: "automation" },
   };
@@ -260,10 +466,23 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
     else lines.push(`If ${a.repeat === "new" ? "any row is new since last time" : "any rows match"}, sends ${a.repeat === "new" ? "them" : "them all"} to you by ${ch}.`);
     changes.push(`Sends ${ch} to you only`);
   }
+  if (a.sections?.length) {
+    const titles = a.sections.map((x) => `“${localize(x.title, locale, m.defaultLocale)}”`);
+    lines.push(
+      `The message also shows ${titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(", ")} and ${titles[titles.length - 1]}`}, as they are on the day it is sent.`,
+    );
+    for (const x of a.sections) {
+      const sd = describeDraft({ ...automationAsDraft({ ...a, ...x, columns: x.columns, sections: undefined } as Automation) }, m, { locale });
+      lines.push(`${localize(x.title, locale, m.defaultLocale)}: ${sd.lines[0].charAt(0).toLowerCase()}${sd.lines[0].slice(1)}`);
+    }
+  }
   if (a.repeat === "new") lines.push("A row is reported once, the first time it matches.");
   const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => m.intents[x.intent]?.batch ?? 1));
   lines.push(`At most ${cap} ${cap === 1 ? "row" : "rows"} per run.`);
-  return { title: localize(a.title, locale, m.defaultLocale), lines, reads: d.reads, changes };
+  const reads = [
+    ...new Set([...d.reads, ...(a.sections ?? []).flatMap((x) => describeDraft(automationAsDraft({ ...a, ...x, sections: undefined } as Automation), m, { locale }).reads)]),
+  ];
+  return { title: localize(a.title, locale, m.defaultLocale), lines, reads, changes };
 }
 
 // ── Schedule ──────────────────────────────────────────────────────────────
@@ -355,6 +574,8 @@ export type AutomationMessage = {
   matched: number;
   /** Rows not shown because of the per-run cap. */
   more: number;
+  /** The rest of the page, when the automation has sections: each a short table, in order. */
+  sections?: { title: string; columns: { field: string; label: string; format?: string }[]; rows: Row[]; more: number }[];
 };
 
 export type RunnableAutomation = {
@@ -416,6 +637,15 @@ function titleOf(a: unknown, opts: RunAutomationOptions): string {
   return "Automation";
 }
 
+/** The host's rows as an executor, so merges, computed columns and steps run as they do on a page. */
+function hostExecutor(opts: RunAutomationOptions): Executor {
+  return {
+    run: (ir, ro) => queryRows(ir, ro.today ?? new Date().toISOString().slice(0, 10), opts),
+    distinct: async () => [],
+    version: () => 0,
+  };
+}
+
 async function queryRows(ir: IR, today: string, opts: RunAutomationOptions): Promise<QueryResult> {
   if (opts.query) return opts.query(ir, { today });
   const load = opts.load;
@@ -460,7 +690,11 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
   const done = (s: Partial<AutomationState>): RunOutcome => ({ ran: true, state: { ...state, ...s, lastRunAt: now.toISOString() } });
   try {
     const today = localParts(now, tz).date;
-    const result = await queryRows(a.data, today, opts);
+    const exec = hostExecutor(opts);
+    const locale = opts.locale ?? m.defaultLocale;
+    const ran = await runView(a, exec, { manifest: m, today, locale, params: {} });
+    // Steps can drop or add rows after the query: count what the rule sees.
+    const result = a.steps?.length ? { ...ran, total: ran.rows.length } : ran;
 
     const keyOf = (row: Row) => (a.key ? String(row[a.key] ?? "") : canonicalJson(row));
     const seen = new Set(state.seen ?? []);
@@ -482,7 +716,34 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
         label: c.label ? localize(c.label, opts.locale ?? m.defaultLocale, m.defaultLocale) : columnLabel(v.columns[c.field], c.field),
         format: c.format,
       }));
-      await opts.notify({ channel: notify.notify, automationId: r.id, title: d.title, lines: d.lines, columns, rows, matched: result.total, more: fresh.length - rows.length });
+      const sections = await Promise.all(
+        (a.sections ?? []).map(async (sec) => {
+          const res = await runView(sec, exec, { manifest: m, today, locale, params: {} });
+          const cols = checkQuery(sec, "", m, { reads: a.manifest.reads, role: r.role, locale }).columns;
+          const shown = res.rows.slice(0, sec.rows ?? 20);
+          return {
+            title: localize(sec.title, locale, m.defaultLocale),
+            columns: sec.columns.map((c) => ({
+              field: c.field,
+              label: c.label ? localize(c.label, locale, m.defaultLocale) : columnLabel(cols[c.field], c.field),
+              format: c.format,
+            })),
+            rows: shown,
+            more: res.rows.length - shown.length,
+          };
+        }),
+      );
+      await opts.notify({
+        channel: notify.notify,
+        automationId: r.id,
+        title: d.title,
+        lines: d.lines,
+        columns,
+        rows,
+        matched: result.total,
+        more: fresh.length - rows.length,
+        ...(sections.length ? { sections } : {}),
+      });
     };
 
     if (!intents.length) {
@@ -548,14 +809,17 @@ export const AUTOMATION_GUIDE = `## Automation format (propose_automation.automa
   "schedule": { "every": "day" } | { "every": "weekday" } | { "every": "week", "on": "mon"|"tue"|"wed"|"thu"|"fri"|"sat"|"sun" } | { "every": "month", "day": 1-28 } | { "every": "hour" },
       // add "at": 0-23 (hour) only when the reference says automations are checked every hour
   "data": <query>,                 // same query format as a spec; no params: use { "today": n } for relative dates
+  "combine"?, "derive"?, "steps"?, // as on a view, so a rule can watch a computed number (net income below zero, a forecast)
   "when": "rows" | "always",       // rows: only when there is something to report; always: a digest every time (notify only)
   "repeat": "new" | "all",         // new: report each row once, the first time it matches; all: every matching row every time
   "key": "<output column that identifies a row, e.g. id>",   // required for repeat "new"
   "columns": [{ "field": col, "label"?: {..}, "format"?: "number"|"money"|"percent"|"date"|"month"|"text" }],   // what the message shows, 1-8
   "then": <step> | [<step>, ...],  // one step, or a workflow of up to 4: intents run in order per row, then at most one notify, last
       // <step>: { "notify": "<channel>" } | { "intent": "<automatable intent>", "args": { "<arg>": <argExpr without input/param> } }
-  "manifest": { "reads": [resources the query touches], "acts": [the intents the steps call, in order, no repeats], "channels": [the notify step's channel, if any] }
+  "sections"?: [{ "title": {..}, "data": <query>, "combine"?, "derive"?, "steps"?, "columns": [...], "rows"?: 1-50 }],   // up to 7 more parts of a page in the same message; needs a notify step
+  "manifest": { "reads": [resources every query touches], "acts": [the intents the steps call, in order, no repeats], "channels": [the notify step's channel, if any] }
 }
+"Email me this page every Monday": when "always", repeat "all", the page's first card as data and columns, the other cards as sections (as the page opens: leave out comparisons on empty optional inputs, use input defaults elsewhere).
 Notifications always go to the user who owns the automation; never ask for or write an address.
 "for more than N days" on a date field is ["<field>", "<", { "today": -N }]. Prefer repeat "new" with key "id" for alerts, so the user is told once per row.
 "Do X, then email me" is a workflow: [{ "intent": "x", ... }, { "notify": "email" }]; the message lists the rows every intent step succeeded for.`;

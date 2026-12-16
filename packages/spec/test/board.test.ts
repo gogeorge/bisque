@@ -15,6 +15,7 @@ import {
   runView,
   seriesRows,
   templateDisclosure,
+  validateAutomation,
   validateDraft,
   type BoardSpec,
   type Draft,
@@ -219,6 +220,16 @@ describe("the scripted stand-in answers both requests with a board", () => {
     const v = validateDraft((turn as { input: { draft: unknown } }).input.draft, m, { role: "member" });
     expect(v.problems).toEqual([]);
     expect(describeDraft(v.draft!, m).gaps).toHaveLength(5);
+  });
+
+  it("email me this page every Monday", () => {
+    const turn = ask("Email me the early warning page every Monday");
+    expect("tool" in turn && turn.tool).toBe("propose_automation");
+    const a = (turn as { input: { automation: unknown } }).input.automation;
+    const v = validateAutomation(a, m, { role: "member" });
+    expect(v.problems).toEqual([]);
+    expect(v.automation!.sections!.length).toBeGreaterThan(0);
+    expect(v.automation!.schedule).toEqual({ every: "week", on: "mon" });
   });
 
   it("sales trends, from general parts and the host's rows only", async () => {

@@ -1,6 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { Column, Row } from "@bisquejs/ir";
-import type { MetricsSpec, MetricValue, SeriesSpec, Spec, Tone } from "@bisquejs/spec";
+import type { Bucket } from "@bisquejs/ir";
+import type { ForecastFit, MetricsSpec, MetricValue, SeriesSpec, Spec, Tone } from "@bisquejs/spec";
+import { forecastAlong, forecastBands } from "@bisquejs/spec";
 import { compact, formatCell, type Fmt } from "./format";
 import { localize } from "@bisquejs/spec";
 import { clickProps, colLabel, fmtOf, label, niceMax, num, OTHER, TONE_FILL, toneClass, truncate } from "./chart-kit";
@@ -190,12 +192,26 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   }, [p.rows, x, series, ys.join("|"), kind, p.spec]);
 
   const { cats, seriesKeys, val } = model;
+  // A forecast step: its rows are drawn dashed, with the likely range shaded and a note on how the method was chosen.
+  const fc = kind !== "bar" && !series && !stacked ? [...(p.spec.steps ?? [])].reverse().find((x) => "forecast" in x) : undefined;
+  const forecast = fc && "forecast" in fc ? fc.forecast : undefined;
+  const projected = new Set(forecast ? cats.filter((c) => model.firstRow.get(c)?.[forecast.flag] === 1) : []);
+  const bands = forecast ? forecastBands(forecast).filter((b) => seriesKeys.includes(b.col)) : [];
+  const bandOf = (c: string, col: string) => {
+    const b = bands.find((x) => x.col === col);
+    const r = model.firstRow.get(c);
+    if (!b || !r || !projected.has(c)) return null;
+    const lo = r[b.low];
+    const hi = r[b.high];
+    return typeof lo === "number" && typeof hi === "number" ? { lo, hi } : null;
+  };
+  const bandValues = [...projected].flatMap((c) => seriesKeys.flatMap((s) => (bandOf(c, s) ? [bandOf(c, s)!.lo, bandOf(c, s)!.hi] : [])));
   if (!cats.length) return null;
   const horizontal = kind === "bar" && (p.spec.encode.horizontal ?? cats.length > 10);
   const get = (c: string, s: string) => val.get(`${c}\u0000${s}`) ?? 0;
-  const maxV = niceMax(Math.max(...cats.map((c) => (stacked ? seriesKeys.reduce((a, s) => a + get(c, s), 0) : Math.max(...seriesKeys.map((s) => get(c, s)))))));
+  const maxV = niceMax(Math.max(...bandValues, ...cats.map((c) => (stacked ? seriesKeys.reduce((a, s) => a + get(c, s), 0) : Math.max(...seriesKeys.map((s) => get(c, s)))))));
   // Below zero (a loss, a negative margin): unstacked charts extend the axis down; stacks stay from zero.
-  const lowest = stacked ? 0 : Math.min(0, ...cats.flatMap((c) => seriesKeys.map((s) => get(c, s))));
+  const lowest = stacked ? 0 : Math.min(0, ...bandValues, ...cats.flatMap((c) => seriesKeys.map((s) => get(c, s))));
   const minV = lowest < 0 ? -niceMax(-lowest) : 0;
   const span = maxV - minV;
   const color = (i: number) => p.palette[i % p.palette.length];
@@ -337,18 +353,38 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
                 return { x: m.l + band * (i + 0.5), y: sy(v), y0: sy(stacked ? base[i] : 0), c, raw: get(c, s) };
               });
               if (stacked) cats.forEach((c, i) => (base[i] += get(c, s)));
-              const line = pts.map((q, i) => `${i ? "L" : "M"}${q.x},${q.y}`).join(" ");
-              const area = `${line} ${[...pts]
+              const path = (qs: typeof pts) => qs.map((q, i) => `${i ? "L" : "M"}${q.x},${q.y}`).join(" ");
+              // Actual periods solid; forecast periods dashed, joined to the last actual one.
+              const seen = pts.filter((q) => !projected.has(q.c));
+              const ahead = pts.filter((q) => projected.has(q.c));
+              const joined = seen.length && ahead.length ? [seen[seen.length - 1], ...ahead] : ahead;
+              const line = path(seen.length ? seen : pts);
+              const area = `${path(pts)} ${[...pts]
                 .reverse()
                 .map((q) => `L${q.x},${q.y0}`)
                 .join(" ")} Z`;
+              const ranged = ahead.filter((q) => bandOf(q.c, s));
+              const anchor = seen.length ? [{ x: seen[seen.length - 1].x, hi: seen[seen.length - 1].y, lo: seen[seen.length - 1].y }] : [];
+              const edge = [...anchor, ...ranged.map((q) => ({ x: q.x, hi: sy(bandOf(q.c, s)!.hi), lo: sy(bandOf(q.c, s)!.lo) }))];
+              const shade =
+                edge.length > 1
+                  ? `${edge.map((q, i) => `${i ? "L" : "M"}${q.x},${q.hi}`).join(" ")} ${[...edge]
+                      .reverse()
+                      .map((q) => `L${q.x},${q.lo}`)
+                      .join(" ")} Z`
+                  : null;
               return (
                 <g key={s}>
                   {kind === "area" && <path d={area} fill={color(j)} fillOpacity={0.25} />}
+                  {shade && <path d={shade} fill={color(j)} fillOpacity={0.15} data-bisque-range={s} />}
                   <path d={line} fill="none" stroke={color(j)} strokeWidth={2} />
+                  {ahead.length > 0 && <path d={path(joined)} fill="none" stroke={color(j)} strokeWidth={2} strokeDasharray="5 4" data-bisque-forecast={s} />}
                   {pts.map((q) => (
-                    <circle key={q.c} cx={q.x} cy={q.y} r={3} fill={color(j)} {...clickProps(click(q.c))}>
-                      <title>{tip(q.c, s)}</title>
+                    <circle key={q.c} cx={q.x} cy={q.y} r={3} fill={projected.has(q.c) ? "var(--bq-surface, #fff)" : color(j)} stroke={color(j)} {...clickProps(click(q.c))}>
+                      <title>
+                        {tip(q.c, s)}
+                        {bandOf(q.c, s) ? ` (${formatCell(bandOf(q.c, s)!.lo, fmt, p.locale)} – ${formatCell(bandOf(q.c, s)!.hi, fmt, p.locale)})` : ""}
+                      </title>
                     </circle>
                   ))}
                 </g>
@@ -357,7 +393,55 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
           })()}
       </svg>
       {legend}
+      {forecast && projected.size > 0 && <ForecastNote p={p} forecast={forecast} cols={seriesKeys} projected={projected} />}
     </>
+  );
+}
+
+type ForecastDef = { along: string; cols: string[]; periods: number; flag: string; method?: "auto" | "linear" | "trend" | "seasonal"; season?: number; range?: number };
+
+const METHOD_WORDS: Record<ForecastFit["method"], (season: number | null, unit: string) => string> = {
+  linear: () => "a straight line",
+  trend: () => "the recent trend, fading out",
+  seasonal: (m, unit) => `the trend plus a pattern that repeats every ${m} ${unit}s`,
+};
+
+/**
+ * How the forecast was made, worked out again in the browser from the same
+ * rows: which method, and how far off it was on the latest periods when they
+ * were held back. Nothing here leaves the page.
+ */
+function ForecastNote(props: { p: RendererProps; forecast: ForecastDef; cols: string[]; projected: Set<string> }) {
+  const { p, forecast } = props;
+  const note = useMemo(() => {
+    const bucket = p.columns[forecast.along]?.bucket as Bucket | undefined;
+    const actual = p.rows
+      .filter((r) => r[forecast.flag] !== 1 && typeof r[forecast.along] === "string")
+      .sort((a, b) => String(a[forecast.along]).localeCompare(String(b[forecast.along])));
+    if (!actual.length) return null;
+    const additive = new Set(Object.entries(p.columns).flatMap(([k, c]) => (c.measure && (c.measure.agg === "sum" || c.measure.agg === "count") ? [k] : [])));
+    const fits = forecastAlong(actual, { ...forecast, cols: forecast.cols.filter((c) => props.cols.includes(c)) }, bucket ?? "month", additive);
+    const unit = bucket ?? "period";
+    return Object.entries(fits).flatMap(([col, f]) => {
+      if (!f) return [];
+      const what = METHOD_WORDS[f.method](f.season, unit);
+      const check =
+        f.error !== null && f.heldOut
+          ? `; on the last ${f.heldOut} ${unit}${f.heldOut === 1 ? "" : "s"}, held back and predicted, it was off by ${f.error < 1 ? "under 1" : Math.round(f.error)}% on average`
+          : "";
+      return [`${colLabel(p, col)}: forecast from ${what}${check}.`];
+    });
+  }, [p, forecast, props.cols]);
+  if (!note?.length) return null;
+  return (
+    <div className="bq-muted bq-small" data-bisque-forecast-note>
+      {note.map((n) => (
+        <p key={n} style={{ margin: "2px 0" }}>
+          {n}
+        </p>
+      ))}
+      {forecast.range !== 0 && <p style={{ margin: "2px 0" }}>Dashed: forecast. Shaded: where it should land {forecast.range ?? 80}% of the time.</p>}
+    </div>
   );
 }
 

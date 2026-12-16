@@ -21,6 +21,7 @@ import {
   type Row,
 } from "@bisquejs/ir";
 import { checkExpr, describeExpr, evalExpr, ExprSchema } from "./expr";
+import { FORECAST_MAX_POINTS, FORECAST_METHODS, forecastSeries, seasonOf, type ForecastFit, type ForecastMethod } from "./forecast";
 import { Format, Label, localize } from "./labels";
 
 /**
@@ -127,7 +128,12 @@ export const StepSchema = z.union([
         .strict(),
     })
     .strict(),
-  /** Add `periods` rows after the last period of `along`, with `cols` extended by their straight-line trend; `flag` is 1 on those rows. */
+  /**
+   * Add `periods` rows after the last period of `along`, with `cols`
+   * forecast (see forecast.ts); `flag` is 1 on those rows. With `range`,
+   * each col gets `<col>_low` and `<col>_high`: where the value should fall
+   * with that probability.
+   */
   z
     .object({
       forecast: z
@@ -136,6 +142,12 @@ export const StepSchema = z.union([
           periods: z.number().int().min(1).max(24),
           cols: z.array(Col).min(1).max(4),
           flag: Ident,
+          /** auto (default) picks the model that best predicts recent periods held back. */
+          method: z.enum(FORECAST_METHODS).optional(),
+          /** Periods in a repeating pattern; defaults from the period (12 months, 4 quarters, 52 weeks, 7 days). */
+          season: z.number().int().min(2).max(52).optional(),
+          /** Probability in % for the low–high range; 0 for none. Default 80. */
+          range: z.number().int().min(0).max(99).optional(),
         })
         .strict(),
     })
@@ -152,9 +164,14 @@ export function pipelineNames(p: Pipeline): string[] {
   for (const s of p.steps ?? []) {
     if ("derive" in s) out.push(...s.derive.map((d) => d.as));
     if ("group" in s) out.push(...s.group.measures.map((x) => x.as));
-    if ("forecast" in s) out.push(s.forecast.flag);
+    if ("forecast" in s) out.push(s.forecast.flag, ...forecastBands(s.forecast).flatMap((b) => [b.low, b.high]));
   }
   return out;
+}
+
+/** The range columns a forecast step adds, per forecast column. */
+export function forecastBands(f: { cols: string[]; range?: number }): { col: string; low: string; high: string }[] {
+  return f.range === 0 ? [] : f.cols.map((col) => ({ col, low: `${col}_low`, high: `${col}_high` }));
 }
 
 const stepKind = (s: Step) => Object.keys(s)[0] as "derive" | "filter" | "group" | "sort" | "top" | "forecast";
@@ -291,8 +308,33 @@ export function checkSteps(
       const along = has(f.along, `${at}.forecast.along`, ["date"]);
       if (along && !along.bucket) P.push(problem(`${at}.forecast.along`, "type", `forecast steps along a column grouped by period; bucket ${f.along} by month, quarter…`));
       f.cols.forEach((c, j) => has(c, `${at}.forecast.cols.${j}`, ["number"]));
+      if (f.method === "seasonal" && !f.season && !seasonOf(along?.bucket))
+        P.push(
+          problem(
+            `${at}.forecast.season`,
+            "schema",
+            `${f.along} is grouped by ${along?.bucket ?? "a period"}, which has no repeating pattern: give season, or use method auto, linear or trend`,
+          ),
+        );
       if (columns[f.flag]) P.push(problem(`${at}.forecast.flag`, "schema", `"${f.flag}" is already a column`));
       else columns[f.flag] = { type: "number", nullable: false, derived: true, label: "forecast" };
+      for (const b of forecastBands(f)) {
+        const base = columns[b.col];
+        for (const [name, word] of [
+          [b.low, "low"],
+          [b.high, "high"],
+        ] as const) {
+          if (columns[name]) P.push(problem(`${at}.forecast.range`, "schema", `"${name}" is already a column; rename ${b.col} or set range to 0`));
+          else
+            columns[name] = {
+              type: "number",
+              nullable: true,
+              derived: true,
+              label: `${base?.label ?? b.col.replace(/_/g, " ")}, ${word}`,
+              ...(base?.unit ? { unit: base.unit } : {}),
+            };
+        }
+      }
     } else {
       const g = s.group;
       const out: Record<string, Column> = {};
@@ -503,6 +545,33 @@ function addPeriods(iso: string, period: Bucket, k: number): string {
   return months ? shiftDate(iso, { months: months * k })! : shiftDate(iso, { days: (period === "week" ? 7 : 1) * k })!;
 }
 
+/**
+ * The fitted forecast of each column over rows sorted by `along`: one value
+ * per period from the first to the last, empty periods read as 0 for totals
+ * (no rows means nothing was sold) and as gaps for anything else.
+ */
+export function forecastAlong(
+  dated: Row[],
+  f: { along: string; cols: string[]; periods: number; method?: ForecastMethod; season?: number; range?: number },
+  period: Bucket,
+  additive: ReadonlySet<string> = new Set(),
+): Record<string, ForecastFit | null> {
+  const first = Math.round(periodIndex(String(dated[0][f.along]), period));
+  const last = Math.round(periodIndex(String(dated[dated.length - 1][f.along]), period));
+  const size = Math.min(last - first + 1, 5000);
+  const out: Record<string, ForecastFit | null> = {};
+  for (const c of f.cols) {
+    const series: (number | null)[] = new Array(size).fill(additive.has(c) ? 0 : null);
+    for (const r of dated) {
+      const i = Math.round(periodIndex(String(r[f.along]), period)) - first;
+      const v = num(r[c]);
+      if (i >= 0 && i < size && v !== null) series[i] = additive.has(c) ? ((series[i] as number) ?? 0) + v : v;
+    }
+    out[c] = forecastSeries(series.slice(-FORECAST_MAX_POINTS), { periods: f.periods, method: f.method, season: f.season ?? seasonOf(period), range: f.range ?? 80 });
+  }
+  return out;
+}
+
 /** Runs the steps in order. */
 export function runSteps(input: Row[], steps: readonly Step[] | undefined, env: PipelineEnv): Row[] {
   if (!steps?.length) return input;
@@ -546,19 +615,28 @@ export function runSteps(input: Row[], steps: readonly Step[] | undefined, env: 
     } else if ("forecast" in s) {
       const f = s.forecast;
       const period = periods[f.along] ?? "month";
-      const actual = rows.map((r) => ({ ...r, [f.flag]: 0 }));
+      const bands = forecastBands(f);
+      const blank = Object.fromEntries(
+        bands.flatMap((b) => [
+          [b.low, null],
+          [b.high, null],
+        ]),
+      );
+      const actual = rows.map((r) => ({ ...r, [f.flag]: 0, ...blank }));
       const dated = actual.filter((r) => typeof r[f.along] === "string").sort((a, b) => compareValues(a[f.along], b[f.along]));
       if (dated.length) {
+        const fits = forecastAlong(dated, f, period, additive);
         const last = String(dated[dated.length - 1][f.along]).slice(0, 10);
-        const lines = Object.fromEntries(
-          f.cols.map((c) => [c, fit(dated.flatMap((r) => (num(r[c]) === null ? [] : [[periodIndex(String(r[f.along]), period), num(r[c])!] as [number, number]])))]),
-        );
         for (let k = 1; k <= f.periods; k++) {
-          const at = addPeriods(last, period, k);
-          const row: Row = { [f.along]: at, [f.flag]: 1 };
+          const row: Row = { [f.along]: addPeriods(last, period, k), [f.flag]: 1 };
           for (const c of f.cols) {
-            const l = lines[c];
-            row[c] = l ? clean(l.a + l.b * periodIndex(at, period)) : null;
+            const pt = fits[c]?.points[k - 1];
+            row[c] = pt?.value ?? null;
+            const b = bands.find((x) => x.col === c);
+            if (b) {
+              row[b.low] = pt?.low ?? null;
+              row[b.high] = pt?.high ?? null;
+            }
           }
           actual.push(row);
         }
@@ -691,11 +769,19 @@ export function describeSteps(steps: readonly Step[], t: DescribeTools): string[
     else if ("filter" in s) out.push(`Then keeps rows where ${describeConds(s.filter, t)}.`);
     else if ("sort" in s) out.push(`Sorted by ${s.sort.map(([c, d]) => `${t.label(c)}${d === "desc" ? ", highest first" : ""}`).join(", then ")}.`);
     else if ("top" in s) out.push(`Shows the first ${s.top.n}${s.top.rest ? `; the rest are added up as “${t.text(s.top.rest.label)}”` : ""}.`);
-    else if ("forecast" in s)
+    else if ("forecast" in s) {
+      const f = s.forecast;
+      const how: Record<ForecastMethod, string> = {
+        auto: `with whichever of a straight line, a damped trend or a trend with a repeating ${f.season ? `${f.season}-period ` : ""}pattern best predicted the latest periods when they were held back`,
+        linear: "extending the straight-line trend",
+        trend: "following the recent trend, which fades out over time",
+        seasonal: `following the recent trend and the pattern that repeats every ${f.season ? `${f.season} periods` : "year"}`,
+      };
+      const range = f.range === 0 ? "" : `, with the range it should fall in ${f.range ?? 80}% of the time`;
       out.push(
-        `Adds ${s.forecast.periods} forecast period${s.forecast.periods === 1 ? "" : "s"} of ${s.forecast.cols.map(t.label).join(" and ")}, extending the straight-line trend (a projection, not data).`,
+        `Adds ${f.periods} forecast period${f.periods === 1 ? "" : "s"} of ${f.cols.map(t.label).join(" and ")}, ${how[f.method ?? "auto"]}${range} (a projection, not data).`,
       );
-    else {
+    } else {
       const g = s.group;
       const ms = g.measures.map((raw) => {
         const { agg, field, as } = measureOf(raw);

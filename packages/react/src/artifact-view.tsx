@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { canExport, canWorkspace } from "@bisquejs/contract";
+import { canExport, canWorkspace, channelLabel } from "@bisquejs/contract";
 import type { Column, QueryResult, Row } from "@bisquejs/ir";
 import {
   describeDraft,
@@ -8,6 +8,7 @@ import {
   GAP_TEXT,
   isBoard,
   localize,
+  reportFromBoard,
   seriesRows,
   toneOf,
   validateDraft,
@@ -498,6 +499,19 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
   if (!broken && canExport(manifest, me.role, "print")) items.push([t(locale, "print"), () => window.print()]);
+  // A weekly message of this page, on the host's first channel; it can be changed on the host's automations page.
+  const channel = Object.keys(manifest.automations?.channels ?? {})[0];
+  if (!broken && b.canAutomate && channel)
+    items.push([
+      `${t(locale, "sendWeekly")} (${channelLabel(manifest, channel)})`,
+      async () => {
+        const { automation, skipped } = reportFromBoard(artifact.draft, manifest, { role: me.role, schedule: { every: "week", on: "mon" }, channel });
+        const res = await b.applyAutomation(automation, {});
+        if (res && !res.ok) return b.toast(res.message);
+        const left = skipped.map((x) => x.title).join(", ");
+        b.toast(`${t(locale, "sendWeeklyDone")}: ${d.title}${left ? `. ${t(locale, "notIncluded")}: ${left}` : ""}`);
+      },
+    ]);
   if (mine && canWorkspace(manifest, me.role))
     items.push(
       artifact.visibility === "private"

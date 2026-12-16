@@ -11,8 +11,9 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@bisquejs/core": "workspace:*",
     "@bisquejs/contract": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/spec": "workspace:*",
     "zod": "^4.6.7"
   }
 }

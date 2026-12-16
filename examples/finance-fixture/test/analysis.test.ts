@@ -3,6 +3,7 @@ import { toManifest } from "@bisquejs/contract";
 import { memoryExecutor, type Row } from "@bisquejs/ir";
 import {
   describeDraft,
+  forecastSeries,
   migrateDraft,
   evalMetrics,
   isBoard,
@@ -55,7 +56,9 @@ describe("a finance analysis built from general parts", () => {
     expect(d.lines).toContain("Computed: 3-month average = average of revenue over the last 3 rows by month of issue date.");
     expect(d.lines).toContain("Shows the first 3; the rest are added up as “Other customers”.");
     expect(d.lines).toContain("Only customers whose sum of amount is above 10000.");
-    expect(d.lines).toContain("Adds 3 forecast periods of revenue, extending the straight-line trend (a projection, not data).");
+    expect(d.lines).toContain(
+      "Adds 3 forecast periods of revenue, with whichever of a straight line, a damped trend or a trend with a repeating pattern best predicted the latest periods when they were held back, with the range it should fall in 80% of the time (a projection, not data).",
+    );
     expect(d.lines).toContain("Click an item to filter by its customer; click it again to clear.");
     expect(d.lines.some((l) => l.startsWith("Labelled: age is “over 60 days” when days overdue is above 60;"))).toBe(true);
   });
@@ -175,10 +178,17 @@ describe("a finance analysis built from general parts", () => {
     const ahead = rows.filter((r) => r.forecast === 1);
     expect(actual).toHaveLength(6);
     expect(ahead.map((r) => r.issued_on)).toEqual(["2026-12-01", "2027-01-01", "2027-02-01"]);
-    // Straight line: equal steps between forecast periods.
-    const d1 = (ahead[1].revenue as number) - (ahead[0].revenue as number);
-    const d2 = (ahead[2].revenue as number) - (ahead[1].revenue as number);
-    expect(d1).toBeCloseTo(d2, 6);
+    // Six months are too few for a yearly pattern: the forecast is a line or a trend, each with a range that widens.
+    const fit = forecastSeries(
+      actual.map((r) => r.revenue as number),
+      { periods: 3, season: 12, range: 80 },
+    )!;
+    expect(fit.method).not.toBe("seasonal");
+    expect(ahead.map((r) => r.revenue)).toEqual(fit.points.map((p) => p.value));
+    for (const r of ahead) expect((r.revenue_low as number) <= (r.revenue as number) && (r.revenue as number) <= (r.revenue_high as number)).toBe(true);
+    const width = ahead.map((r) => (r.revenue_high as number) - (r.revenue_low as number));
+    expect(width[2]).toBeGreaterThan(width[0]);
+    expect(actual.every((r) => r.revenue_low === null)).toBe(true);
   });
 
   it("shows the share collected on a gauge", async () => {

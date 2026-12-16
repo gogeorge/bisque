@@ -2,7 +2,7 @@ import { nest, problem, type Problem, type Role } from "@bisquejs/core";
 import { canAct, type ContractManifest, type FieldType } from "@bisquejs/contract";
 import { validateIR, zodProblems, type Column } from "@bisquejs/ir";
 import { checkExpr } from "./expr";
-import { checkPipeline, checkRowConds } from "./pipeline";
+import { checkPipeline, checkRowConds, type Derive, type Step } from "./pipeline";
 import { localize } from "./describe";
 import {
   BOARD_MAX_BLOCKS,
@@ -372,6 +372,43 @@ function checkParamQueries(params: Record<string, Param> | undefined, path: stri
 }
 
 /** Metric cards and what-if series: formulas over the board's inputs and the metrics before them; metrics may read the data. */
+export type QueryPipeline = { data: unknown; combine?: { data: unknown; on: string[] }[]; derive?: Derive[]; steps?: Step[] };
+
+/**
+ * A query with its merges, computed columns and steps, outside a view (a
+ * metric's `from`, an automation's report section): every query checked
+ * with the role and the declared reads, then the pipeline over the columns.
+ */
+export function checkQuery(
+  f: QueryPipeline,
+  path: string,
+  m: ContractManifest,
+  opts: { reads: string[]; role: Role; params?: Record<string, FieldType | "any" | "range">; locale: string },
+): { ok: boolean; columns: Record<string, Column>; touched: string[]; queries: number; params: string[]; problems: Problem[] } {
+  const P: Problem[] = [];
+  const touched = new Set<string>();
+  const used = new Set<string>();
+  const v = validateIR(f.data, m, { reads: opts.reads, role: opts.role, params: opts.params });
+  P.push(...nest(`${path}.data`, v.problems));
+  for (const t of v.touched) touched.add(t);
+  for (const p of v.params) used.add(p);
+  const cols: Record<string, Column> = { ...v.columns };
+  (f.combine ?? []).forEach((cb, j) => {
+    const w = validateIR(cb.data, m, { reads: opts.reads, role: opts.role, params: opts.params });
+    P.push(...nest(`${path}.combine.${j}.data`, w.problems));
+    for (const t of w.touched) touched.add(t);
+    for (const p of w.params) used.add(p);
+    for (const [name, col] of Object.entries(w.columns)) if (!cb.on.includes(name)) cols[name] ??= { ...col, nullable: true };
+  });
+  let columns = cols;
+  if (v.ir) {
+    const piped = checkPipeline(f, cols, opts.params ?? {}, path, opts.locale);
+    P.push(...piped.problems);
+    columns = piped.columns;
+  }
+  return { ok: !!v.ir && !P.length, columns, touched: [...touched], queries: 1 + (f.combine?.length ?? 0), params: [...used], problems: P };
+}
+
 function checkCalc(
   spec: MetricsSpec | SeriesSpec,
   path: string,
@@ -392,22 +429,13 @@ function checkCalc(
       if (it.value) P.push(...checkExpr(it.value, { columns: { ...metrics, ...own }, params }, `${at}.value`));
       if (it.from) {
         const f = it.from;
-        const v = validateIR(f.data, c.m, { reads: c.reads, role: c.opts.role, params });
-        P.push(...nest(`${at}.from.data`, v.problems));
-        for (const t of v.touched) touched.add(t);
-        queries += 1 + (f.combine?.length ?? 0);
-        const cols: Record<string, Column> = { ...v.columns };
-        (f.combine ?? []).forEach((cb, j) => {
-          const w = validateIR(cb.data, c.m, { reads: c.reads, role: c.opts.role, params });
-          P.push(...nest(`${at}.from.combine.${j}.data`, w.problems));
-          for (const t of w.touched) touched.add(t);
-          for (const [name, col] of Object.entries(w.columns)) if (!cb.on.includes(name)) cols[name] ??= { ...col, nullable: true };
-        });
-        if (v.ir) {
-          const piped = checkPipeline(f, cols, params, `${at}.from`, c.locale);
-          P.push(...piped.problems);
-          const col = piped.columns[f.col];
-          if (!col) P.push(problem(`${at}.from.col`, "encode", `"${f.col}" is not a column here (columns: ${Object.keys(piped.columns).join(", ")})`));
+        const q = checkQuery(f, `${at}.from`, c.m, { reads: c.reads, role: c.opts.role, params, locale: c.locale });
+        P.push(...q.problems);
+        for (const t of q.touched) touched.add(t);
+        queries += q.queries;
+        if (q.ok) {
+          const col = q.columns[f.col];
+          if (!col) P.push(problem(`${at}.from.col`, "encode", `"${f.col}" is not a column here (columns: ${Object.keys(q.columns).join(", ")})`));
           else if (col.type !== "number" && f.reduce !== "count") P.push(problem(`${at}.from.col`, "type", `"${f.col}" must be a number (or reduce it with count)`));
         }
       }
