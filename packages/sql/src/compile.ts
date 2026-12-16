@@ -1,6 +1,6 @@
 import { BisqueError, MAX_ROWS } from "@bisquejs/core";
 import type { ContractManifest, FieldType } from "@bisquejs/contract";
-import { addDaysIso, BUCKETS, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "@bisquejs/ir";
+import { addDaysIso, BUCKETS, isLeaf, measureOf, type IR, type IRCond, type IRCondition, type IRScalar, type IRValue, type Row } from "@bisquejs/ir";
 
 /**
  * Where a resource's rows live. A string names a table or view (`"orders"`,
@@ -116,11 +116,17 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
     inScope.add(j.to);
   }
 
+  const SKIP = Symbol("skip");
+  const empty = (v: unknown) => v === undefined || v === null || v === "";
   const scalar = (v: IRScalar): unknown => {
     let out: unknown = v;
     if (v && typeof v === "object" && "param" in v) {
-      if (!opts.params || !(v.param in opts.params)) throw new BisqueError(`param "${v.param}" has no value`);
-      out = opts.params[v.param];
+      const has = !!opts.params && v.param in opts.params;
+      if (!has && !v.optional) throw new BisqueError(`param "${v.param}" has no value`);
+      out = has ? opts.params![v.param] : undefined;
+      if (v.part) out = out && typeof out === "object" && !Array.isArray(out) ? (out as Record<string, unknown>)[v.part] : undefined;
+      if (v.optional && empty(out)) return SKIP;
+      if (out === undefined) out = null;
     } else if (v && typeof v === "object" && "today" in v) {
       out = addDaysIso(opts.today ?? new Date().toISOString().slice(0, 10), v.today);
     }
@@ -128,15 +134,16 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
     return out;
   };
 
-  const condSql = (c: IRCond) => {
-    const { expr } = fieldType(c[0]);
+  /** One comparison as SQL, or null when it reads an empty optional param (dropped, as runIR drops it). */
+  const leafSql = (c: IRCond, field: (name: string) => { expr: string }): string | null => {
+    const { expr } = field(c[0]);
     const op = c[1];
     if (op === "isNull") return `${expr} IS NULL`;
     if (op === "notNull") return `${expr} IS NOT NULL`;
     if (op === "match") throw new BisqueError("resolve match filters before compiling (runSql does)");
     const raw = c[2] as IRValue;
     if (op === "in" || op === "notIn") {
-      const list = (Array.isArray(raw) ? raw : [raw]).map(scalar);
+      const list = (Array.isArray(raw) ? raw : [raw]).map(scalar).filter((x) => x !== SKIP);
       const present = list.filter((x) => x !== null);
       const parts = [present.length ? `${expr} IN (${present.map(bind).join(", ")})` : "FALSE", ...(list.length > present.length ? [`${expr} IS NULL`] : [])];
       // COALESCE turns the unknown of a null field into false, so notIn keeps nulls as runIR does.
@@ -145,13 +152,30 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
     }
     if (Array.isArray(raw)) throw new BisqueError(`${op} takes one value; use in for a list`);
     const v = scalar(raw);
+    if (v === SKIP) return null;
+    if (op === "contains" || op === "notContains") {
+      // position() rather than LIKE, so % and _ in the user's text are plain characters.
+      const has = v === null ? "FALSE" : `COALESCE(position(lower(${bind(String(v))}) in lower((${expr})::text)) > 0, FALSE)`;
+      return op === "contains" ? has : `NOT ${has}`;
+    }
     if (op === "=") return `${expr} IS NOT DISTINCT FROM ${bind(v)}`;
     if (op === "!=") return `${expr} IS DISTINCT FROM ${bind(v)}`;
     if (op === "<" || op === "<=" || op === ">" || op === ">=") return `${expr} ${op} ${bind(v)}`;
     throw new BisqueError(`unknown operator ${op}`);
   };
-  const conds = (ir.where ?? []).map(condSql);
-  if (conds.length) sql += ` WHERE ${conds.join(" AND ")}`;
+  /** A condition tree as SQL; groups whose every comparison is dropped are dropped too. */
+  const treeSql = (c: IRCondition, field: (name: string) => { expr: string }): string | null => {
+    if (isLeaf(c)) return leafSql(c, field);
+    const parts = ("any" in c ? c.any : c.all).map((x) => treeSql(x, field)).filter((x): x is string => x !== null);
+    if (!parts.length) return null;
+    return `(${parts.join("any" in c ? " OR " : " AND ")})`;
+  };
+  const listSql = (conds: readonly IRCondition[] | undefined, field: (name: string) => { expr: string }): string | null => {
+    const parts = (conds ?? []).map((c) => treeSql(c, field)).filter((x): x is string => x !== null);
+    return parts.length ? parts.join(" AND ") : null;
+  };
+  const whereSql = listSql(ir.where, fieldType);
+  if (whereSql) sql += ` WHERE ${whereSql}`;
 
   // Dates leave the database as YYYY-MM-DD text, the form the in-memory executor holds them in.
   const out = (expr: string, type: FieldType) => (type === "date" ? `to_char((${expr})::date, 'YYYY-MM-DD')` : expr);
@@ -176,10 +200,10 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
       columns.push({ name: g, type: f.type });
     }
     for (const raw of ir.measures ?? []) {
-      const { agg, field, as, where } = measureOf(raw);
-      if (where?.some((c) => c[1] === "match")) throw new BisqueError("match is not allowed in a measure's filter");
+      const { agg, field, as, where, p } = measureOf(raw);
       // Postgres aggregate FILTER: the same rows runIR keeps for the measure.
-      const fl = where?.length ? ` FILTER (WHERE ${where.map(condSql).join(" AND ")})` : "";
+      const ws = listSql(where, fieldType);
+      const fl = ws ? ` FILTER (WHERE ${ws})` : "";
       if (agg === "count" && field === "*") {
         projections.push(`count(*)${fl} AS ${quoteIdent(as)}`);
         columns.push({ name: as, type: "number", agg });
@@ -199,7 +223,11 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
                   ? out(`min(${f.expr})${fl}`, f.type)
                   : agg === "max"
                     ? out(`max(${f.expr})${fl}`, f.type)
-                    : null;
+                    : agg === "percentile"
+                      ? `percentile_cont(${bind(Number(p ?? 0.5))}::float8) WITHIN GROUP (ORDER BY ${f.expr})${fl}`
+                      : agg === "stddev"
+                        ? `stddev_samp(${f.expr})${fl}`
+                        : null;
       if (!expr) throw new BisqueError(`unknown aggregate ${agg}`);
       projections.push(`${expr} AS ${quoteIdent(as)}`);
       columns.push({ name: as, type: agg === "min" || agg === "max" ? f.type : "number", agg });
@@ -223,8 +251,20 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
 
   const limit = Math.min(ir.limit, scanRes.cap ?? MAX_ROWS, MAX_ROWS);
   if (!Number.isInteger(limit) || limit < 1) throw new BisqueError("limit must be a positive integer");
-  // The window runs after GROUP BY and before LIMIT, so it counts output rows as runIR's `total` does.
-  const text = `SELECT ${projections.join(", ")}, count(*) OVER () AS ${quoteIdent(TOTAL_COLUMN)} ${sql}${order.length ? ` ORDER BY ${order.join(", ")}` : ""} LIMIT ${bind(limit)}`;
+  let text: string;
+  if (ir.having?.length) {
+    if (!grouping) throw new BisqueError("having filters grouped results");
+    // Having compares output columns by name, so the grouped query becomes a subquery and the filter, count and limit run over its rows.
+    const outer = (name: string) => {
+      if (!known.has(name)) throw new BisqueError(`having names an output column, not ${name}`);
+      return { expr: `"q".${quoteIdent(name)}` };
+    };
+    const hs = listSql(ir.having, outer);
+    text = `SELECT *, count(*) OVER () AS ${quoteIdent(TOTAL_COLUMN)} FROM (SELECT ${projections.join(", ")} ${sql}) AS "q"${hs ? ` WHERE ${hs}` : ""}${order.length ? ` ORDER BY ${order.join(", ")}` : ""} LIMIT ${bind(limit)}`;
+  } else {
+    // The window runs after GROUP BY and before LIMIT, so it counts output rows as runIR's `total` does.
+    text = `SELECT ${projections.join(", ")}, count(*) OVER () AS ${quoteIdent(TOTAL_COLUMN)} ${sql}${order.length ? ` ORDER BY ${order.join(", ")}` : ""} LIMIT ${bind(limit)}`;
+  }
   return { text, values, columns, limit };
 }
 
@@ -242,7 +282,7 @@ export function normalizeRow(row: Row, columns: SqlColumn[]): Row {
     if (v === undefined) v = null;
     if (v !== null && c.type === "number") {
       const n = typeof v === "number" ? v : Number(v);
-      v = c.agg === "sum" || c.agg === "avg" ? clean(n) : n;
+      v = c.agg === "sum" || c.agg === "avg" || c.agg === "percentile" || c.agg === "stddev" ? clean(n) : n;
     } else if (v instanceof Date) {
       v = c.type === "date" ? v.toISOString().slice(0, 10) : v.toISOString();
     }

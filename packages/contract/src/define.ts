@@ -153,7 +153,15 @@ export type ContractInput = {
   roles?: Record<Role, RoleInput>;
   /** Scheduled rules users can create by asking. Absent: automations are off. */
   automations?: AutomationsInput;
+  /**
+   * Whether users may take what a view shows out of the app: `csv` adds a
+   * download of the rows on screen, `print` a print button. Absent: neither.
+   * `roles` limits both to some roles.
+   */
+  exports?: ExportsInput;
 };
+
+export type ExportsInput = { csv?: boolean; print?: boolean; roles?: "*" | Role[] };
 
 /** The whole contract H as the host's bundle holds it: schemas included, no functions. */
 export type Contract = Required<Pick<ContractInput, "app" | "version" | "locales" | "defaultLocale" | "glossary">> &

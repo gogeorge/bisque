@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { problem, type Problem, type Role } from "@bisquejs/core";
 import type { ContractDiff, ContractManifest } from "@bisquejs/contract";
-import { DraftSchema, type ArgExpr, type Draft } from "./schema";
+import { COMPARE_OPS, MATCH_OP, SET_OPS, TEXT_OPS } from "@bisquejs/ir";
+import { DraftSchema, type Draft } from "./schema";
 import { migrateDraft } from "./migrate";
-import { validateDraft, viewsOf } from "./validate";
+import { validateDraft } from "./validate";
 
 /**
  * Templates: a saved spec shared beyond its tenant, e.g. in a host's gallery
@@ -40,44 +41,44 @@ export type TemplateDisclosure = {
   values: string[];
 };
 
-/** Keys whose text a template publishes: titles, labels and the names of parts a board leaves out. */
-const DISPLAY_KEYS = new Set(["title", "label", "what"]);
+/** Keys whose text a template publishes: titles, labels, label cases and the names of parts a board leaves out. */
+const DISPLAY_KEYS = new Set(["title", "label", "what", "then", "else"]);
+const OPS = new Set([...COMPARE_OPS, ...SET_OPS, ...TEXT_OPS, MATCH_OP]);
 
-/** Every piece of text a template would publish, for the author's consent. */
+/**
+ * Every piece of text a template would publish, for the author's consent:
+ * display text, and the literal values written into it anywhere (filters at
+ * any depth, having, steps, label cases, highlights, select options, click
+ * and action arguments).
+ */
 export function templateDisclosure(draft: Draft): TemplateDisclosure {
   const text = new Set<string>();
   const values = new Set<string>();
-  const walkDisplay = (v: unknown, display: boolean) => {
+  const literal = (raw: unknown) => {
+    for (const x of Array.isArray(raw) ? raw : [raw]) if (typeof x === "string") values.add(x);
+  };
+  const walk = (v: unknown, display: boolean, key = "") => {
     if (typeof v === "string") {
       if (display) text.add(v);
       return;
     }
-    if (Array.isArray(v)) return v.forEach((x) => walkDisplay(x, display));
-    if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walkDisplay(x, display || DISPLAY_KEYS.has(k));
+    if (Array.isArray(v)) {
+      // A comparison: [field, op, value].
+      if (v.length === 3 && typeof v[0] === "string" && OPS.has(v[1])) return literal(v[2]);
+      return v.forEach((x) => walk(x, display, key));
+    }
+    if (!v || typeof v !== "object") return;
+    const o = v as Record<string, unknown>;
+    if ("literal" in o) return literal(o.literal);
+    if (typeof o.template === "string") text.add(o.template);
+    // A highlight rule; a select's option; a select's default.
+    if ("op" in o && "field" in o && "value" in o) literal(o.value);
+    if (key === "options" && "value" in o) literal(o.value);
+    if (o.control === "select" || o.control === "text") literal(o.default);
+    for (const [k, x] of Object.entries(o)) walk(x, display || DISPLAY_KEYS.has(k), k);
   };
-  walkDisplay(draft.body, false);
-  walkDisplay(draft.placement, false);
-  // Literals in filters (the query's, merged queries' and measures'), and in highlight rules.
-  const views = viewsOf(draft.body).map((v) => v.spec);
-  const conds = views.flatMap((v) => [v.data, ...(v.combine ?? []).map((c) => c.data)].flatMap((q) => [...(q.where ?? []), ...(q.measures ?? []).flatMap((x) => x.where ?? [])]));
-  for (const c of [...conds, ...views.flatMap((v) => (v.highlight ?? []).map((h) => [h.field, h.op, h.value] as const))]) {
-    if (c.length < 3) continue;
-    const raw = c[2];
-    for (const x of Array.isArray(raw) ? raw : [raw]) if (typeof x === "string") values.add(x);
-  }
-  const walkArgs = (e: ArgExpr) => {
-    if ("literal" in e)
-      for (const x of Array.isArray(e.literal) ? e.literal : [e.literal]) {
-        if (typeof x === "string") values.add(x);
-      }
-    else if ("template" in e) text.add(e.template);
-    else if ("list" in e) e.list.forEach(walkArgs);
-  };
-  for (const b of views) {
-    if (b.onClick) Object.values(b.onClick.args).forEach(walkArgs);
-    if (b.component === "actionTable") Object.values(b.encode.action.args).forEach(walkArgs);
-    if (b.component === "grid") for (const col of b.encode.columns) if (col.edit) Object.values(col.edit.args).forEach(walkArgs);
-  }
+  walk(draft.body, false);
+  walk(draft.placement, false);
   return { text: [...text], values: [...values] };
 }
 

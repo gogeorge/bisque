@@ -145,7 +145,7 @@ describe("describeAutomation", () => {
   it("writes the card text from code", () => {
     const d = describeAutomation(stale, m);
     expect(d.title).toBe("Critical cards open over a week");
-    expect(d.lines[0]).toBe("Every morning, checks: cards where priority is high where status is not completed where created is more than 7 days ago, listing card, created.");
+    expect(d.lines[0]).toBe("Every morning, checks: cards where priority is high and status is not completed and created is more than 7 days ago, listing card, created.");
     expect(d.lines[1]).toBe("If any row is new since last time, sends them to you by email.");
     expect(d.changes).toEqual(["Sends email to you only"]);
   });
@@ -174,6 +174,46 @@ describe("schedule", () => {
 describe("runAutomation", () => {
   const now = new Date("2026-11-09T06:00:00Z");
   const load = async (r: string) => (r === "cards" ? rows : []);
+
+  it("alerts when a total crosses a threshold, and only then", async () => {
+    const threshold = (n: number): Automation => ({
+      kind: "automation",
+      title: { en: "Too many open critical cards" },
+      schedule: { every: "day" },
+      data: {
+        scan: "cards",
+        where: [
+          {
+            any: [
+              ["priority", "=", "high"],
+              ["title", "contains", "urgent"],
+            ],
+          },
+          ["status", "=", "open"],
+        ],
+        measures: [{ count: "*", as: "open" }],
+        having: [["open", ">=", n]],
+        limit: 1,
+      },
+      when: "rows",
+      repeat: "all",
+      columns: [{ field: "open", label: { en: "open critical cards" } }],
+      then: { notify: "email" },
+      manifest: { reads: ["cards"], acts: [], channels: ["email"] },
+    });
+    expect(validateAutomation(threshold(2), m, { role: "member" }).problems).toEqual([]);
+    const words = describeAutomation(threshold(2), m).lines;
+    expect(words[0]).toBe("Every morning, checks: number of cards where (priority is high or card contains “urgent”) and status is open.");
+    expect(words[1]).toBe("Only results whose number of cards is at least 2.");
+    const sent: AutomationMessage[] = [];
+    const notify = async (msg: AutomationMessage) => void sent.push(msg);
+    const quiet = await runAutomation({ id: "t1", role: "member", automation: threshold(3), createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify });
+    expect(quiet.state.lastStatus).toBe("quiet");
+    expect(sent).toHaveLength(0);
+    const loud = await runAutomation({ id: "t2", role: "member", automation: threshold(2), createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify });
+    expect(loud.state.lastStatus).toBe("sent");
+    expect(sent[0].rows).toEqual([{ open: 2 }]);
+  });
 
   it("emails new matching rows once, then stays quiet", async () => {
     const sent: AutomationMessage[] = [];

@@ -1,13 +1,11 @@
 import { z } from "zod";
-import { COMPARE_OPS, IRSchema, Literal, Scalar } from "@bisquejs/ir";
+import { COMPARE_OPS, Condition, IRSchema, Literal, Scalar, TodayRef } from "@bisquejs/ir";
 import { ExprSchema } from "./expr";
+import { DeriveSchema, StepSchema, STEPS_MAX } from "./pipeline";
 
-/** Display strings, per locale. Length caps are part of P6 (chrome integrity). */
-export const Title = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(80));
-export const Label = z.record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().min(1).max(40));
+import { Format, Label, Title } from "./labels";
 
-export const FORMATS = ["number", "money", "percent", "date", "month", "text"] as const;
-export const Format = z.enum(FORMATS);
+export { Format, FORMATS, Label, Title } from "./labels";
 
 /**
  * How an action or navigation argument is computed from the row the user
@@ -37,10 +35,19 @@ export const ArgExprSchema: z.ZodType<ArgExpr> = z.lazy(() =>
 
 export const Args = z.record(z.string(), ArgExprSchema);
 
+const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** A date input's value: a fixed date or one relative to today. */
+export const DateValue = z.union([IsoDate, TodayRef]);
+
 export const ParamSchema = z.union([
   /** Follow the page: `host.context.month`. */
   z.object({ bind: z.string().regex(/^host\.context\.[A-Za-z_]\w*$/) }).strict(),
   z.object({ control: z.literal("slider"), label: Label, min: z.number(), max: z.number(), step: z.number().positive().optional(), default: z.number() }).strict(),
+  /**
+   * A choice: fixed `options`, or options read from a query (`from`: the
+   * distinct values of one column, e.g. every customer's name). `optional`
+   * adds "All", which leaves conditions that read the param out.
+   */
   z
     .object({
       control: z.literal("select"),
@@ -48,10 +55,27 @@ export const ParamSchema = z.union([
       options: z
         .array(z.object({ value: Literal, label: Label }).strict())
         .min(1)
-        .max(30),
+        .max(30)
+        .optional(),
+      from: z.object({ data: IRSchema, value: z.string(), label: z.string().optional() }).strict().optional(),
+      optional: z.boolean().optional(),
       default: Literal,
     })
     .strict(),
+  /** One date; conditions compare date fields with it. */
+  z.object({ control: z.literal("date"), label: Label, default: DateValue.nullable(), min: DateValue.optional(), max: DateValue.optional() }).strict(),
+  /** A from–to range; conditions read either end with `{ "param": …, "part": "from" | "to" }`. Either end may be left open. */
+  z
+    .object({
+      control: z.literal("dateRange"),
+      label: Label,
+      default: z.object({ from: DateValue.nullable(), to: DateValue.nullable() }).strict(),
+    })
+    .strict(),
+  /** Free text, for search: `["customers.name", "contains", { "param": "q", "optional": true }]`. */
+  z.object({ control: z.literal("text"), label: Label, default: z.string().max(100).optional() }).strict(),
+  /** Set by clicking a row, bar or slice (`onClick.set`); shown as a removable chip. Empty until then. */
+  z.object({ control: z.literal("pick"), label: Label }).strict(),
   z.object({ control: z.literal("toggle"), label: Label, default: z.boolean() }).strict(),
   /** A typed number, for what-if inputs such as fixed costs or a price. Stays in the browser. */
   z
@@ -70,7 +94,8 @@ export type Param = z.infer<typeof ParamSchema>;
 
 const Column = z.object({ field: z.string(), label: Label.optional(), format: Format.optional() }).strict();
 
-const OnClick = z.object({ navigate: z.string(), args: Args }).strict();
+/** A click opens a host page (`navigate`), or sets a param to a value from the clicked row (`set`), filtering every card that reads it. Clicking the same value again clears it. */
+const OnClick = z.union([z.object({ navigate: z.string(), args: Args }).strict(), z.object({ set: z.string(), value: ArgExprSchema }).strict()]);
 
 const Ident = z
   .string()
@@ -85,13 +110,18 @@ export const Params = z.record(z.string().regex(/^[A-Za-z_]\w*$/), ParamSchema);
 export const TONES = ["bad", "warn", "good"] as const;
 export type Tone = (typeof TONES)[number];
 
-/** `{ field: "days_overdue", op: ">", value: 0, tone: "bad" }`: rows (or a KPI value, or bars) that match get the tone. */
-export const HighlightRule = z.object({ field: z.string(), op: z.enum(COMPARE_OPS), value: Scalar, tone: z.enum(TONES) }).strict();
+/**
+ * `{ field: "days_overdue", op: ">", value: 0, tone: "bad" }`, or conditions
+ * (`{ when: [...], tone }`, with any/all groups): rows, a KPI's value, bars or
+ * slices that match get the tone.
+ */
+export const HighlightRule = z.union([
+  z.object({ field: z.string(), op: z.enum(COMPARE_OPS), value: Scalar, tone: z.enum(TONES) }).strict(),
+  z.object({ when: z.array(Condition).min(1).max(6), tone: z.enum(TONES) }).strict(),
+]);
 export type HighlightRule = z.infer<typeof HighlightRule>;
 
-/** A column computed in the browser from the query's own output columns. */
-export const DeriveSchema = z.object({ as: Ident, value: ExprSchema, label: Label.optional(), format: Format.optional() }).strict();
-export type Derive = z.infer<typeof DeriveSchema>;
+export { DeriveSchema, StepSchema, type Derive, type Step } from "./pipeline";
 
 /**
  * Another query whose rows are merged into the main one by key columns
@@ -108,6 +138,8 @@ const common = {
   onClick: OnClick.optional(),
   combine: z.array(CombineSchema).max(2).optional(),
   derive: z.array(DeriveSchema).max(8).optional(),
+  /** Row steps after derive: filter, group, sort, top, forecast, derive again. */
+  steps: z.array(StepSchema).max(STEPS_MAX).optional(),
   highlight: z.array(HighlightRule).max(6).optional(),
 };
 
@@ -196,16 +228,117 @@ export const ActionTableSpec = z
   })
   .strict();
 
+/** Parts of a whole: one slice per row (a ring with `donut`). Long tails belong in a `top` step with `rest`. */
+export const PieSpec = z
+  .object({
+    component: z.literal("pie"),
+    ...common,
+    encode: z.object({ label: z.string(), value: z.string(), donut: z.boolean().optional(), format: Format.optional() }).strict(),
+  })
+  .strict();
+/** Two numbers per row as a point; optional size, label and colour group. */
+export const ScatterSpec = z
+  .object({
+    component: z.literal("scatter"),
+    ...common,
+    encode: z
+      .object({
+        x: z.string(),
+        y: z.string(),
+        size: z.string().optional(),
+        label: z.string().optional(),
+        series: z.string().optional(),
+        format: Format.optional(),
+        xFormat: Format.optional(),
+      })
+      .strict(),
+  })
+  .strict();
+/** A grid of two categories (or periods) shaded by a number. */
+export const HeatmapSpec = z
+  .object({
+    component: z.literal("heatmap"),
+    ...common,
+    encode: z.object({ x: z.string(), y: z.string(), value: z.string(), format: Format.optional() }).strict(),
+  })
+  .strict();
+/** Stages in order with what is left at each, and the share kept from the first. */
+export const FunnelSpec = z
+  .object({
+    component: z.literal("funnel"),
+    ...common,
+    encode: z.object({ stage: z.string(), value: z.string(), format: Format.optional() }).strict(),
+  })
+  .strict();
+/** Changes that add up, bar by bar, from zero to a total (cash in and out, profit bridges). */
+export const WaterfallSpec = z
+  .object({
+    component: z.literal("waterfall"),
+    ...common,
+    encode: z.object({ x: z.string(), value: z.string(), total: Label.optional(), format: Format.optional() }).strict(),
+  })
+  .strict();
+/** One number against a scale, with an optional target. Bounds are formulas over the row and params. */
+export const GaugeSpec = z
+  .object({
+    component: z.literal("gauge"),
+    ...common,
+    encode: z
+      .object({ value: z.string(), min: ExprSchema.optional(), max: ExprSchema, target: ExprSchema.optional(), format: Format.optional(), label: Label.optional() })
+      .strict(),
+  })
+  .strict();
+
+const VIEWS = [
+  SankeySpec,
+  BarSpec,
+  LineSpec,
+  AreaSpec,
+  TableSpec,
+  KpiSpec,
+  GridSpec,
+  ActionTableSpec,
+  PieSpec,
+  ScatterSpec,
+  HeatmapSpec,
+  FunnelSpec,
+  WaterfallSpec,
+  GaugeSpec,
+] as const;
+
 /** One view: a component over a query. */
-export const SpecBody = z.discriminatedUnion("component", [SankeySpec, BarSpec, LineSpec, AreaSpec, TableSpec, KpiSpec, GridSpec, ActionTableSpec]);
+export const SpecBody = z.discriminatedUnion("component", [...VIEWS]);
 export type Spec = z.infer<typeof SpecBody>;
 export type ComponentName = Spec["component"];
+
+/** Reductions of a column to one number: the first or last row, totals, or `slope`, the straight-line change per row. */
+export const REDUCERS = ["first", "last", "sum", "avg", "min", "max", "count", "slope"] as const;
+
+/**
+ * A number read from the host's data for a calculator: a query (with the
+ * same merges, computed columns and steps as a view) reduced to one value,
+ * e.g. today's cash, or the average monthly net over the last six months.
+ */
+export const MetricFrom = z
+  .object({
+    data: IRSchema,
+    combine: z.array(CombineSchema).max(2).optional(),
+    derive: z.array(DeriveSchema).max(8).optional(),
+    steps: z.array(StepSchema).max(STEPS_MAX).optional(),
+    col: z.string(),
+    reduce: z.enum(REDUCERS).optional(),
+  })
+  .strict();
+export type MetricFrom = z.infer<typeof MetricFrom>;
 
 const MetricItem = z
   .object({
     id: Ident,
     label: Label,
-    value: ExprSchema,
+    /** A formula over the board's inputs and earlier metrics… */
+    value: ExprSchema.optional(),
+    /** …or a number from the data. */
+    from: MetricFrom.optional(),
     format: Format.optional(),
     highlight: z
       .array(z.object({ op: z.enum(COMPARE_OPS), value: z.number(), tone: z.enum(TONES) }).strict())
@@ -215,8 +348,9 @@ const MetricItem = z
   .strict();
 
 /**
- * KPI cards computed from the board's inputs (a calculator), never from
- * records. Each item can use the inputs and the items before it.
+ * KPI cards computed in the browser: from the board's inputs (a calculator),
+ * from the data (`from`), or both. Each item can use the inputs and the
+ * items before it.
  */
 export const MetricsSpec = z
   .object({
@@ -247,11 +381,18 @@ export const SeriesSpec = z
   .strict();
 export type SeriesSpec = z.infer<typeof SeriesSpec>;
 
-export const BlockSpec = z.discriminatedUnion("component", [SankeySpec, BarSpec, LineSpec, AreaSpec, TableSpec, KpiSpec, GridSpec, ActionTableSpec, MetricsSpec, SeriesSpec]);
+export const BlockSpec = z.discriminatedUnion("component", [...VIEWS, MetricsSpec, SeriesSpec]);
 export type BlockSpec = z.infer<typeof BlockSpec>;
 
 export const BLOCK_WIDTHS = ["full", "half", "third"] as const;
-export const BoardBlock = z.object({ width: z.enum(BLOCK_WIDTHS).optional(), spec: BlockSpec }).strict();
+export const BoardBlock = z
+  .object({
+    width: z.enum(BLOCK_WIDTHS).optional(),
+    /** Which of the board's tabs the card is on (0 when absent). */
+    tab: z.number().int().min(0).max(5).optional(),
+    spec: BlockSpec,
+  })
+  .strict();
 export type BoardBlock = z.infer<typeof BoardBlock>;
 
 /**
@@ -263,9 +404,11 @@ export type GapReason = (typeof GAP_REASONS)[number];
 export const GapSchema = z.object({ what: Title, reason: z.enum(GAP_REASONS) }).strict();
 export type Gap = z.infer<typeof GapSchema>;
 
+/** Cards on one page (one tab). */
 export const BOARD_MAX_BLOCKS = 8;
-/** Queries one board may run at once, merges included. */
+/** Queries one page (one tab) may run at once, merges, metrics and select options included. */
 export const BOARD_MAX_QUERIES = 12;
+export const BOARD_MAX_TABS = 6;
 
 /**
  * Several cards on one page with shared inputs: views over the host's data,
@@ -277,14 +420,19 @@ export const BoardSpec = z
     component: z.literal("board"),
     title: Title,
     params: Params.optional(),
-    blocks: z.array(BoardBlock).min(1).max(BOARD_MAX_BLOCKS),
+    /** Tabs, each a page of up to BOARD_MAX_BLOCKS cards; only the open tab's queries run. */
+    tabs: z.array(Label).min(2).max(BOARD_MAX_TABS).optional(),
+    blocks: z
+      .array(BoardBlock)
+      .min(1)
+      .max(BOARD_MAX_BLOCKS * BOARD_MAX_TABS),
     gaps: z.array(GapSchema).max(6).optional(),
   })
   .strict();
 export type BoardSpec = z.infer<typeof BoardSpec>;
 
 /** What a draft holds: one view, or a board of several. */
-export const BodySchema = z.discriminatedUnion("component", [SankeySpec, BarSpec, LineSpec, AreaSpec, TableSpec, KpiSpec, GridSpec, ActionTableSpec, BoardSpec]);
+export const BodySchema = z.discriminatedUnion("component", [...VIEWS, BoardSpec]);
 export type Body = z.infer<typeof BodySchema>;
 
 export const isBoard = (b: Body | BlockSpec): b is BoardSpec => b.component === "board";

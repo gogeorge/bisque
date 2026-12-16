@@ -30,6 +30,8 @@ Rules for drafts:
 10. manifest.reads lists exactly the resources the queries touch (every card and combine); manifest.acts lists exactly the intents the spec invokes.
 11. Views only read. A what-if calculation (break-even, margins, scenarios) is computed in the browser from the user's inputs and never changes the host's records or calculations; build it, do not refuse it.
 12. Name what you could not build: never drop part of a request silently. In a board, list it in gaps; for a single view, say it in the note.
+13. Build comparisons, rankings, bands and projections from the general parts: window columns (month over month, same month last year, running and year-to-date totals, moving averages, rank, share), cases (labels from numbers), steps (filter or sort on computed columns, regroup, top N with the rest as "Other", forecast), having (thresholds on totals), any/all groups and contains (OR and text search), and filter controls (date, dateRange, text, select from the data, pick with onClick set). Do not ask the host for a field that these can compute.
+14. A forecast is a straight-line projection from the host's own numbers: say so in the title. Maps, commentary written about the data, and data from outside the app are not available; list them in gaps.
 
 This is latency-sensitive: keep reasoning brief and go straight to the tool call.`;
 

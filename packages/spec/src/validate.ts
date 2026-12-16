@@ -2,8 +2,22 @@ import { nest, problem, type Problem, type Role } from "@bisquejs/core";
 import { canAct, type ContractManifest, type FieldType } from "@bisquejs/contract";
 import { validateIR, zodProblems, type Column } from "@bisquejs/ir";
 import { checkExpr } from "./expr";
+import { checkPipeline, checkRowConds } from "./pipeline";
 import { localize } from "./describe";
-import { BOARD_MAX_QUERIES, DraftSchema, isBoard, isView, type ArgExpr, type Body, type Draft, type MetricsSpec, type Param, type SeriesSpec, type Spec } from "./schema";
+import {
+  BOARD_MAX_BLOCKS,
+  BOARD_MAX_QUERIES,
+  DraftSchema,
+  isBoard,
+  isView,
+  type ArgExpr,
+  type Body,
+  type Draft,
+  type MetricsSpec,
+  type Param,
+  type SeriesSpec,
+  type Spec,
+} from "./schema";
 
 export type DraftValidation = {
   ok: boolean;
@@ -56,11 +70,12 @@ export function unsafeTextProblems(input: unknown): Problem[] {
   return out;
 }
 
-function paramTypes(params: Record<string, Param> | undefined, m: ContractManifest): Record<string, FieldType | "any"> {
-  const out: Record<string, FieldType | "any"> = {};
+export function paramTypes(params: Record<string, Param> | undefined, m: ContractManifest): Record<string, FieldType | "any" | "range"> {
+  const out: Record<string, FieldType | "any" | "range"> = {};
+  const types: Record<string, FieldType | "any" | "range"> = { slider: "number", number: "number", toggle: "boolean", date: "date", dateRange: "range", text: "string" };
   for (const [name, p] of Object.entries(params ?? {})) {
     if ("bind" in p) out[name] = m.context[p.bind.slice("host.context.".length)]?.type.type ?? "any";
-    else out[name] = p.control === "slider" || p.control === "number" ? "number" : p.control === "toggle" ? "boolean" : "any";
+    else out[name] = types[p.control] ?? "any";
   }
   return out;
 }
@@ -92,6 +107,37 @@ export function encodeColumns(spec: Spec): { path: string; col: string; numeric?
     case "grid":
     case "actionTable":
       return [{ path: "encode.rowKey", col: e.rowKey as string }, ...(e.columns as { field: string }[]).map((c, i) => ({ path: `encode.columns.${i}.field`, col: c.field }))];
+    case "pie":
+      return [
+        { path: "encode.label", col: spec.encode.label },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "scatter":
+      return [
+        { path: "encode.x", col: spec.encode.x, numeric: true },
+        { path: "encode.y", col: spec.encode.y, numeric: true },
+        ...(spec.encode.size ? [{ path: "encode.size", col: spec.encode.size, numeric: true }] : []),
+        ...(spec.encode.label ? [{ path: "encode.label", col: spec.encode.label }] : []),
+        ...(spec.encode.series ? [{ path: "encode.series", col: spec.encode.series }] : []),
+      ];
+    case "heatmap":
+      return [
+        { path: "encode.x", col: spec.encode.x },
+        { path: "encode.y", col: spec.encode.y },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "funnel":
+      return [
+        { path: "encode.stage", col: spec.encode.stage },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "waterfall":
+      return [
+        { path: "encode.x", col: spec.encode.x },
+        { path: "encode.value", col: spec.encode.value, numeric: true },
+      ];
+    case "gauge":
+      return [{ path: "encode.value", col: spec.encode.value, numeric: true }];
   }
 }
 
@@ -108,7 +154,7 @@ export function invoked(spec: Spec): { intents: string[]; navigations: string[] 
   const intents = new Set<string>();
   if (spec.component === "actionTable") intents.add(spec.encode.action.intent);
   if (spec.component === "grid") for (const c of spec.encode.columns) if (c.edit) intents.add(c.edit.intent);
-  return { intents: [...intents], navigations: spec.onClick ? [spec.onClick.navigate] : [] };
+  return { intents: [...intents], navigations: spec.onClick && "navigate" in spec.onClick ? [spec.onClick.navigate] : [] };
 }
 
 /**
@@ -137,8 +183,9 @@ export function invokedBody(body: Body): { intents: string[]; navigations: strin
   return { intents: [...intents], navigations: [...navigations] };
 }
 
-/** Components highlight rules apply to: rows of tables, a KPI's number, bars. */
-const HIGHLIGHTABLE = ["table", "grid", "actionTable", "kpi", "bar"];
+/** Components highlight rules apply to: rows of tables, a single number, bars, slices, points and stages. */
+const HIGHLIGHTABLE = ["table", "grid", "actionTable", "kpi", "bar", "pie", "scatter", "funnel", "waterfall", "gauge"];
+const SINGLE = ["kpi", "gauge"];
 const ORDERED = ["number", "date", "datetime", "string", "enum"];
 
 type ViewCtx = {
@@ -183,19 +230,11 @@ function checkView(spec: Spec, path: string, c: ViewCtx): { columns: Record<stri
     }
   });
 
-  // Computed columns: arithmetic over the columns before them, in the browser.
-  (spec.derive ?? []).forEach((d, i) => {
-    const at = `${path}.derive.${i}`;
-    if (columns[d.as]) return void P.push(problem(`${at}.as`, "schema", `"${d.as}" is already a column`));
-    P.push(...checkExpr(d.value, { columns, params }, `${at}.value`));
-    columns[d.as] = {
-      type: "number",
-      nullable: true,
-      derived: true,
-      ...(d.label ? { label: localize(d.label, c.locale, c.locale) } : {}),
-      ...(d.format ? { format: d.format } : {}),
-    };
-  });
+  // Computed columns and row steps, in the browser, over the columns before them.
+  const piped = checkPipeline(spec, columns, params, path, c.locale);
+  P.push(...piped.problems);
+  for (const k of Object.keys(columns)) delete columns[k];
+  Object.assign(columns, piped.columns);
 
   if (v.ir) {
     for (const { path: p, col, numeric } of encodeColumns(spec)) {
@@ -203,20 +242,28 @@ function checkView(spec: Spec, path: string, c: ViewCtx): { columns: Record<stri
       if (!x) P.push(problem(`${path}.${p}`, "encode", `"${col}" is not a column of the query (columns: ${Object.keys(columns).join(", ")})`));
       else if (numeric && x.type !== "number") P.push(problem(`${path}.${p}`, "encode", `"${col}" must be a number column`));
     }
-    if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem(`${path}.data.groupBy`, "encode", "a KPI shows one number; remove groupBy"));
-    if (spec.component === "kpi" && spec.combine?.length)
+    if (SINGLE.includes(spec.component) && v.ir.groupBy?.length && !spec.steps?.length)
+      P.push(problem(`${path}.data.groupBy`, "encode", `a ${spec.component === "kpi" ? "KPI" : "gauge"} shows one number; remove groupBy (or reduce the rows with a group step)`));
+    if (SINGLE.includes(spec.component) && spec.combine?.length)
       P.push(problem(`${path}.combine`, "encode", "a KPI shows one number; combine queries in a table or chart, or compute the number with derive"));
+    if (spec.component === "gauge")
+      for (const k of ["min", "max", "target"] as const) {
+        const e = spec.encode[k];
+        if (e !== undefined) P.push(...checkExpr(e, { columns, params }, `${path}.encode.${k}`));
+      }
     if (spec.component === "sankey" && spec.encode.source === spec.encode.target) P.push(problem(`${path}.encode.target`, "encode", "source and target must differ"));
   }
 
   // Highlight rules: a fixed tone on rows, a KPI's value or bars that match.
   if (spec.highlight?.length && !HIGHLIGHTABLE.includes(spec.component))
-    P.push(problem(`${path}.highlight`, "encode", `highlight works on table, grid, actionTable, kpi and bar, not ${spec.component}`));
+    P.push(problem(`${path}.highlight`, "encode", `highlight works on ${HIGHLIGHTABLE.join(", ")}, not ${spec.component}`));
   (spec.highlight ?? []).forEach((h, i) => {
     const at = `${path}.highlight.${i}`;
+    if ("when" in h) return void P.push(...checkRowConds(h.when, columns, params, `${at}.when`));
     const col = columns[h.field];
     if (!col) return void P.push(problem(`${at}.field`, "encode", `"${h.field}" is not a column (columns: ${Object.keys(columns).join(", ")})`));
-    if (spec.component === "kpi" && h.field !== spec.encode.value) P.push(problem(`${at}.field`, "encode", `a KPI highlights its own value, "${spec.encode.value}"`));
+    if ((spec.component === "kpi" || spec.component === "gauge") && h.field !== spec.encode.value)
+      P.push(problem(`${at}.field`, "encode", `a ${spec.component === "kpi" ? "KPI" : "gauge"} highlights its own value, "${spec.encode.value}"`));
     if (!["=", "!="].includes(h.op) && !ORDERED.includes(col.type)) P.push(problem(`${at}.op`, "type", `${h.field} is ${col.type} and cannot be compared with ${h.op}`));
     const val = h.value;
     if (val && typeof val === "object" && "param" in val) {
@@ -254,7 +301,20 @@ function checkView(spec: Spec, path: string, c: ViewCtx): { columns: Record<stri
   if (spec.component === "actionTable") checkArgs(spec.encode.action.args, m.intents[spec.encode.action.intent]?.args, `${path}.encode.action.args`);
   if (spec.component === "grid")
     spec.encode.columns.forEach((col, i) => col.edit && checkArgs(col.edit.args, m.intents[col.edit.intent]?.args, `${path}.encode.columns.${i}.edit.args`, [col.edit.value]));
-  if (spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, `${path}.onClick.args`);
+  if (spec.onClick && "navigate" in spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, `${path}.onClick.args`);
+  if (spec.onClick && "set" in spec.onClick) {
+    // A click sets a param the user can also see and clear: a select, a pick chip, a text or a date input.
+    const target = spec.params?.[spec.onClick.set];
+    if (!target) P.push(problem(`${path}.onClick.set`, "unknown_param", `param "${spec.onClick.set}" is not declared`));
+    else if ("bind" in target || !["select", "pick", "text", "date"].includes(target.control))
+      P.push(problem(`${path}.onClick.set`, "schema", "a click can set a select, pick, text or date param"));
+    const refs: Parameters<typeof argRefs>[2] = [];
+    argRefs(spec.onClick.value, `${path}.onClick.value`, refs);
+    for (const r of refs) {
+      if (r.kind === "field" && !columns[r.name]) P.push(problem(r.path, "encode", `"${r.name}" is not a column of the query`));
+      if (r.kind !== "field") P.push(problem(r.path, "schema", "a click sets a param from the clicked row's columns"));
+    }
+  }
 
   return { columns, touched: [...touched], intents, queries };
 }
@@ -276,6 +336,12 @@ function checkParams(
         P.push(problem(`${path}.${name}.bind`, "context", `slot ${slotName} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`));
     } else if (p.control === "slider" && (p.min >= p.max || p.default < p.min || p.default > p.max)) {
       P.push(problem(`${path}.${name}`, "schema", "slider needs min < max and a default between them"));
+    } else if (p.control === "select") {
+      if (!!p.options === !!p.from) P.push(problem(`${path}.${name}`, "schema", 'a select takes either "options" or "from", not both'));
+      if (p.options && !p.options.some((o) => o.value === p.default) && !(p.optional && p.default === null))
+        P.push(problem(`${path}.${name}.default`, "schema", "the default must be one of the options (or null with optional)"));
+    } else if (p.control === "date" && p.min && p.max && typeof p.min === "string" && typeof p.max === "string" && p.min > p.max) {
+      P.push(problem(`${path}.${name}`, "schema", "a date input needs min before max"));
     } else if (
       p.control === "number" &&
       ((p.min !== undefined && p.max !== undefined && p.min >= p.max) || (p.min !== undefined && p.default < p.min) || (p.max !== undefined && p.default > p.max))
@@ -285,18 +351,69 @@ function checkParams(
   }
 }
 
-/** Metric cards and what-if series: formulas over the board's inputs and the metrics before them. */
-function checkCalc(spec: MetricsSpec | SeriesSpec, path: string, metrics: Record<string, Column>, params: Record<string, FieldType | "any">, P: Problem[]): Record<string, Column> {
+/** Selects whose options come from a query: each query is checked like a view's (reads, role, columns). */
+function checkParamQueries(params: Record<string, Param> | undefined, path: string, c: ViewCtx): { touched: string[]; queries: number } {
+  const touched = new Set<string>();
+  let queries = 0;
+  for (const [name, p] of Object.entries(params ?? {})) {
+    if ("bind" in p || p.control !== "select" || !p.from) continue;
+    queries++;
+    const at = `${path}.${name}.from`;
+    const v = validateIR(p.from.data, c.m, { reads: c.reads, role: c.opts.role });
+    c.P.push(...nest(`${at}.data`, v.problems));
+    for (const t of v.touched) touched.add(t);
+    if (!v.ir) continue;
+    for (const k of ["value", "label"] as const) {
+      const col = p.from[k];
+      if (col !== undefined && !v.columns[col]) c.P.push(problem(`${at}.${k}`, "encode", `"${col}" is not a column of this query (columns: ${Object.keys(v.columns).join(", ")})`));
+    }
+  }
+  return { touched: [...touched], queries };
+}
+
+/** Metric cards and what-if series: formulas over the board's inputs and the metrics before them; metrics may read the data. */
+function checkCalc(
+  spec: MetricsSpec | SeriesSpec,
+  path: string,
+  metrics: Record<string, Column>,
+  params: Record<string, FieldType | "any" | "range">,
+  c: ViewCtx,
+): { columns: Record<string, Column>; touched: string[]; queries: number } {
+  const P = c.P;
   const num = (label?: string): Column => ({ type: "number", nullable: true, derived: true, ...(label ? { label } : {}) });
+  const touched = new Set<string>();
+  let queries = 0;
   if (spec.component === "metrics") {
     const own: Record<string, Column> = {};
     spec.items.forEach((it, i) => {
       const at = `${path}.items.${i}`;
       if (metrics[it.id] || own[it.id]) return void P.push(problem(`${at}.id`, "schema", `"${it.id}" is already a metric`));
-      P.push(...checkExpr(it.value, { columns: { ...metrics, ...own }, params }, `${at}.value`));
+      if (!it.value === !it.from) P.push(problem(at, "schema", 'a metric takes either "value" (a formula) or "from" (a number from the data)'));
+      if (it.value) P.push(...checkExpr(it.value, { columns: { ...metrics, ...own }, params }, `${at}.value`));
+      if (it.from) {
+        const f = it.from;
+        const v = validateIR(f.data, c.m, { reads: c.reads, role: c.opts.role, params });
+        P.push(...nest(`${at}.from.data`, v.problems));
+        for (const t of v.touched) touched.add(t);
+        queries += 1 + (f.combine?.length ?? 0);
+        const cols: Record<string, Column> = { ...v.columns };
+        (f.combine ?? []).forEach((cb, j) => {
+          const w = validateIR(cb.data, c.m, { reads: c.reads, role: c.opts.role, params });
+          P.push(...nest(`${at}.from.combine.${j}.data`, w.problems));
+          for (const t of w.touched) touched.add(t);
+          for (const [name, col] of Object.entries(w.columns)) if (!cb.on.includes(name)) cols[name] ??= { ...col, nullable: true };
+        });
+        if (v.ir) {
+          const piped = checkPipeline(f, cols, params, `${at}.from`, c.locale);
+          P.push(...piped.problems);
+          const col = piped.columns[f.col];
+          if (!col) P.push(problem(`${at}.from.col`, "encode", `"${f.col}" is not a column here (columns: ${Object.keys(piped.columns).join(", ")})`));
+          else if (col.type !== "number" && f.reduce !== "count") P.push(problem(`${at}.from.col`, "type", `"${f.col}" must be a number (or reduce it with count)`));
+        }
+      }
       own[it.id] = { ...num(Object.values(it.label)[0]), ...(it.format ? { format: it.format } : {}) };
     });
-    return own;
+    return { columns: own, touched: [...touched], queries };
   }
   P.push(...checkExpr(spec.x.from, { columns: metrics, params }, `${path}.x.from`));
   P.push(...checkExpr(spec.x.to, { columns: metrics, params }, `${path}.x.to`));
@@ -308,7 +425,7 @@ function checkCalc(spec: MetricsSpec | SeriesSpec, path: string, metrics: Record
     P.push(...checkExpr(l.value, { columns: { ...metrics, ...cols }, params }, `${at}.value`));
     cols[l.id] = num(Object.values(l.label)[0]);
   });
-  return cols;
+  return { columns: cols, touched: [], queries: 0 };
 }
 
 /**
@@ -342,29 +459,54 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   const ctx: ViewCtx = { m, opts, P, reads: draft.manifest.reads, locale: m.defaultLocale };
   const touched = new Set<string>();
   const intents = new Set<string>();
+  const pq = checkParamQueries(body.params, "body.params", ctx);
+  for (const t of pq.touched) touched.add(t);
 
   if (isBoard(body)) {
     out.blocks = [];
-    let queries = 0;
     const metrics: Record<string, Column> = {};
     const params = paramTypes(body.params, m);
+    const tabs = body.tabs?.length ?? 1;
+    // Queries per tab: the tab's own views, plus what every tab runs (metrics read from data, select options).
+    const perTab = new Array(tabs).fill(0);
+    let shared = pq.queries;
+    const cards = new Array(tabs).fill(0);
     body.blocks.forEach((b, i) => {
       const path = `body.blocks.${i}.spec`;
+      const tab = b.tab ?? 0;
+      if (tab >= tabs) P.push(problem(`body.blocks.${i}.tab`, "schema", body.tabs ? `there are ${tabs} tabs (0–${tabs - 1})` : "this board has no tabs; leave tab out"));
+      else cards[tab]++;
       if (!localize(b.spec.title, m.defaultLocale, "") && b.spec.component !== "metrics") P.push(problem(`${path}.title`, "locale", `title needs a ${m.defaultLocale} entry`));
       if (isView(b.spec)) {
         if (b.spec.params) P.push(problem(`${path}.params`, "schema", "in a board, declare params once on the board (body.params); every card can use them"));
         const r = checkView({ ...b.spec, params: body.params } as Spec, path, ctx);
         for (const t of r.touched) touched.add(t);
         for (const x of r.intents) intents.add(x);
-        queries += r.queries;
+        if (tab < tabs) perTab[tab] += r.queries;
         out.blocks!.push({ columns: r.columns });
       } else {
-        const cols = checkCalc(b.spec, path, metrics, params, P);
-        if (b.spec.component === "metrics") Object.assign(metrics, cols);
-        out.blocks!.push({ columns: cols });
+        const r = checkCalc(b.spec, path, metrics, params, ctx);
+        for (const t of r.touched) touched.add(t);
+        shared += r.queries;
+        if (b.spec.component === "metrics") Object.assign(metrics, r.columns);
+        out.blocks!.push({ columns: r.columns });
       }
     });
-    if (queries > BOARD_MAX_QUERIES) P.push(problem("body.blocks", "limit", `a board may run at most ${BOARD_MAX_QUERIES} queries; it runs ${queries}`));
+    cards.forEach((n, t) => {
+      if (n > BOARD_MAX_BLOCKS)
+        P.push(
+          problem(
+            "body.blocks",
+            "limit",
+            `${body.tabs ? `tab ${t + 1} has` : "a board may have"} at most ${BOARD_MAX_BLOCKS} cards${body.tabs ? `; it has ${n}` : `; it has ${n} (add tabs for more)`}`,
+          ),
+        );
+      if (!n && body.tabs) P.push(problem("body.tabs", "schema", `tab ${t + 1} has no cards`));
+    });
+    perTab.forEach((n, t) => {
+      if (n + shared > BOARD_MAX_QUERIES)
+        P.push(problem("body.blocks", "limit", `${body.tabs ? `tab ${t + 1}` : "a board"} may run at most ${BOARD_MAX_QUERIES} queries; it runs ${n + shared}`));
+    });
   } else {
     const r = checkView(body, "body", ctx);
     for (const t of r.touched) touched.add(t);

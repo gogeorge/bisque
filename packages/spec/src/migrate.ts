@@ -23,11 +23,12 @@ export function migrateDraft(d: Draft, renames: ContractDiff["renames"]): Draft 
     return data && typeof data.scan === "string" ? data.scan : undefined;
   };
   const walk = (v: unknown, scan: string, key?: string, parent?: string): unknown => {
-    if (typeof v === "string" && key && (FIELD_KEYS.has(key) || (key === "value" && parent === "encode"))) return rename(v, scan);
+    if (typeof v === "string" && key && (FIELD_KEYS.has(key) || ((key === "value" || key === "label") && (parent === "encode" || parent === "from") && !ENCODE_WORDS.has(v))))
+      return rename(v, scan);
     if (Array.isArray(v)) {
-      // where conditions and orderBy keys: the first element is a field.
+      // Conditions and order keys: the first element is a field.
       if ((key === "cond" || key === "order") && typeof v[0] === "string") return [rename(v[0], scan), ...v.slice(1).map((x) => walk(x, scan))];
-      const childKey = key === "where" ? "cond" : key === "orderBy" ? "order" : key === "groupBy" || key === "select" || key === "y" || key === "on" ? "field" : undefined;
+      const childKey = COND_LISTS.has(key ?? "") ? "cond" : key === "orderBy" || key === "sort" ? "order" : FIELD_LISTS.has(key ?? "") ? "field" : undefined;
       return v.map((x) => walk(x, scan, childKey));
     }
     if (v && typeof v === "object") {
@@ -43,5 +44,37 @@ export function migrateDraft(d: Draft, renames: ContractDiff["renames"]): Draft 
   return changed ? { ...d, body } : null;
 }
 
-/** Keys whose string value names a field or an output column. `value` counts only inside `encode`. */
-const FIELD_KEYS = new Set(["field", "on", "sum", "avg", "min", "max", "count", "countDistinct", "source", "target", "x", "series", "rowKey", "col", "daysSince", "daysUntil"]);
+/** Keys whose string value names a field or an output column. `value` and `label` count only inside `encode` (and a select's `from`). */
+const FIELD_KEYS = new Set([
+  "field",
+  "on",
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "count",
+  "countDistinct",
+  "percentile",
+  "stddev",
+  "source",
+  "target",
+  "x",
+  "y",
+  "series",
+  "size",
+  "stage",
+  "rowKey",
+  "col",
+  "of",
+  "order",
+  "along",
+  "into",
+  "daysSince",
+  "daysUntil",
+]);
+/** Lists of conditions, at any depth: each item is a comparison or an any/all group. */
+const COND_LISTS = new Set(["where", "having", "filter", "when", "any", "all", "cond"]);
+/** Lists of field names. */
+const FIELD_LISTS = new Set(["groupBy", "select", "y", "on", "by", "partition", "cols"]);
+/** Encode values that are options, not columns. */
+const ENCODE_WORDS = new Set(["share-of-source", "share-of-total"]);

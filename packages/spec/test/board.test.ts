@@ -220,4 +220,34 @@ describe("the scripted stand-in answers both requests with a board", () => {
     expect(v.problems).toEqual([]);
     expect(describeDraft(v.draft!, m).gaps).toHaveLength(5);
   });
+
+  it("sales trends, from general parts and the host's rows only", async () => {
+    const turn = ask("Show sales trends month over month with a running total, the top products, and a forecast");
+    expect("tool" in turn && turn.tool).toBe("propose_spec");
+    const v = validateDraft((turn as { input: { draft: unknown } }).input.draft, m, { role: "member" });
+    expect(v.problems).toEqual([]);
+    const body = board(v.draft!);
+    const store = seedStore();
+    const exec = memoryExecutor(() => store, derivedResources);
+    const run = async (i: number, params: Record<string, unknown> = { product: null }) =>
+      (await runView({ ...(body.blocks[i].spec as Spec), params: body.params } as Spec, exec, { manifest: m, params, today: DEMO_TODAY, columns: v.blocks![i].columns })).rows;
+    const months = await run(0);
+    let total = 0;
+    months.forEach((r, i) => {
+      total += r.value as number;
+      expect(r.running).toBeCloseTo(total, 6);
+      expect(r.prev).toBe(i ? months[i - 1].value : null);
+    });
+    const pie = await run(1);
+    expect(pie).toHaveLength(6);
+    expect(pie[5]["products.name"]).toBe("Other products");
+    const all = await run(2);
+    const one = await run(2, { product: pie[0]["products.name"] });
+    const sum = (rows: Record<string, unknown>[]) => rows.reduce((a, r) => a + (r.value as number), 0);
+    expect(sum(one)).toBeCloseTo(pie[0].value as number, 6);
+    expect(sum(one)).toBeLessThan(sum(all));
+    expect(all.reduce((a, r) => a + (r.share as number), 0)).toBeCloseTo(100, 6);
+    const line = await run(3);
+    expect(line.filter((r) => r.projected === 1)).toHaveLength(3);
+  });
 });

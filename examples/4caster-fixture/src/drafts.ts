@@ -249,3 +249,94 @@ export const earlyWarningDraft = {
   manifest: { reads: ["sales", "key_accounts", "stock_lots", "products"], acts: [] },
   placement: { slot: "nav.primary", label: label("Early warning", "Avertizare") },
 } as const;
+
+/**
+ * "Sales trends": month over month, a running total, a moving average, the
+ * top products with the rest as Other, a click on a product filtering the
+ * key-account card, and a straight-line forecast of pieces delivered. Built
+ * only from general parts (window columns, steps, a pick param).
+ */
+export const salesTrendsDraft = {
+  kind: "spec",
+  body: {
+    component: "board",
+    title: label("Sales trends", "Tendințe vânzări"),
+    params: { product: { control: "pick", label: label("Product", "Produs") } },
+    blocks: [
+      {
+        width: "full",
+        spec: {
+          component: "table",
+          title: label("Month over month", "Lună de lună"),
+          data: { scan: "sales", groupBy: ["month"], measures: [{ sum: "value_ron", as: "value" }], orderBy: [["month", "asc"]], limit: 24 },
+          derive: [
+            { as: "prev", window: { fn: "prev", of: "value", order: "month" }, label: label("month before", "luna anterioară"), format: "money" },
+            { as: "change", value: { pct: [{ sub: [{ col: "value" }, { col: "prev" }] }, { col: "prev" }] }, label: label("change", "variație"), format: "percent" },
+            { as: "running", window: { fn: "running", of: "value", order: "month" }, label: label("running total", "total cumulat"), format: "money" },
+            { as: "avg3", window: { fn: "moving", of: "value", order: "month", n: 3 }, label: label("3-month average", "medie 3 luni"), format: "money" },
+          ],
+          encode: { columns: [{ field: "month", format: "month" }, { field: "value", format: "money" }, { field: "change" }, { field: "running" }, { field: "avg3" }] },
+          highlight: [{ when: [["change", "<", 0]], tone: "warn" }],
+        },
+      },
+      {
+        width: "half",
+        spec: {
+          component: "pie",
+          title: label("Top products", "Produse de top"),
+          data: {
+            scan: "sales",
+            join: [{ on: "product_id", to: "products" }],
+            groupBy: ["products.name"],
+            measures: [{ sum: "value_ron", as: "value" }],
+            orderBy: [["value", "desc"]],
+            limit: 200,
+          },
+          steps: [{ top: { n: 5, rest: { into: "products.name", label: label("Other products", "Alte produse") } } }],
+          encode: { label: "products.name", value: "value", donut: true, format: "money" },
+          onClick: { set: "product", value: { field: "products.name" } },
+        },
+      },
+      {
+        width: "half",
+        spec: {
+          component: "bar",
+          title: label("By key account", "Pe client cheie"),
+          data: {
+            scan: "sales",
+            join: [
+              { on: "key_account_id", to: "key_accounts" },
+              { on: "product_id", to: "products" },
+            ],
+            where: [["products.name", "=", { param: "product", optional: true }]],
+            groupBy: ["key_accounts.name"],
+            measures: [{ sum: "value_ron", as: "value" }],
+            orderBy: [["value", "desc"]],
+            limit: 20,
+          },
+          derive: [{ as: "share", window: { fn: "share", of: "value" }, label: label("share", "pondere"), format: "percent" }],
+          encode: { x: "key_accounts.name", y: "value", format: "money" },
+        },
+      },
+      {
+        width: "full",
+        spec: {
+          component: "line",
+          title: label("Pieces delivered, with a 3-month projection", "Bucăți livrate, cu proiecție pe 3 luni"),
+          data: {
+            scan: "order_lines",
+            groupBy: ["delivery_date"],
+            bucket: { delivery_date: "month" },
+            measures: [{ sum: "qty_pieces", as: "pieces" }],
+            orderBy: [["delivery_date", "asc"]],
+            limit: 24,
+          },
+          steps: [{ forecast: { along: "delivery_date", periods: 3, cols: ["pieces"], flag: "projected" } }],
+          encode: { x: "delivery_date", y: "pieces", format: "number" },
+        },
+      },
+    ],
+  },
+  manifest: { reads: ["sales", "products", "key_accounts", "order_lines"], acts: [] },
+  placement: { slot: "nav.primary", label: label("Trends", "Tendințe") },
+} as const;

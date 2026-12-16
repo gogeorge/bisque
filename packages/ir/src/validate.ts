@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { MAX_ROWS, problem, type Problem, type Role } from "@bisquejs/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisquejs/contract";
-import { IRSchema, measureOf, type Bucket, type IR, type IRCond, type IRValue } from "./schema";
+import { COND_MAX_DEPTH, COND_MAX_LEAVES, IRSchema, isLeaf, measureOf, type Bucket, type IR, type IRCond, type IRCondition, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {
   /** The resource and field the column comes from; absent for measures. */
@@ -31,8 +31,8 @@ export type IRValidateOptions = {
   /** The artifact manifest's declared reads. Every touched resource must be in it. */
   reads?: string[];
   role?: Role;
-  /** Declared params and their types. When given, every `{param}` must be in it. */
-  params?: Record<string, FieldType | "any">;
+  /** Declared params and their types ("range" for a date range, read with `part`). When given, every `{param}` must be in it. */
+  params?: Record<string, FieldType | "any" | "range">;
   maxLimit?: number;
 };
 
@@ -90,38 +90,67 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   out.touched = [...scope.resources];
 
   const params = new Set<string>();
-  const checkValue = (path: string, v: IRValue, desc: FieldDescriptor) => {
+  const checkValue = (path: string, v: IRValue, desc: FieldDescriptor, op: string) => {
     const scalars = Array.isArray(v) ? v : [v];
     for (const s of scalars) {
       if (s && typeof s === "object" && "param" in s) {
         params.add(s.param);
-        if (opts.params && !(s.param in opts.params)) P.push(problem(path, "unknown_param", `param "${s.param}" is not declared in the spec's params`));
+        const t = opts.params?.[s.param];
+        if (opts.params && !t) P.push(problem(path, "unknown_param", `param "${s.param}" is not declared in the spec's params`));
+        else if (t === "range" && !s.part) P.push(problem(path, "type", `param "${s.param}" is a date range; read one end with "part": "from" or "to"`));
+        else if (t && t !== "range" && t !== "any" && s.part) P.push(problem(path, "type", `param "${s.param}" is not a date range, so it has no "part"`));
+        if (s.part && desc.type !== "date" && desc.type !== "datetime") P.push(problem(path, "type", "a date range compares only with date fields"));
+        if (s.optional && Array.isArray(v)) P.push(problem(path, "type", "optional applies to a whole value, not to one item of a list"));
       } else if (s && typeof s === "object" && "today" in s) {
         if (desc.type !== "date" && desc.type !== "datetime") P.push(problem(path, "type", "{today: n} compares only with date fields"));
+      } else if (op === "contains" || op === "notContains") {
+        if (typeof s !== "string" || !s) P.push(problem(path, "type", `${op} takes some text`));
       } else if (s !== null && desc.type === "number" && typeof s !== "number") P.push(problem(path, "type", "this field is a number"));
       else if (s !== null && desc.type === "enum" && !desc.enum!.includes(String(s))) P.push(problem(path, "type", `must be one of ${desc.enum!.join(", ")}`));
     }
   };
 
-  const checkCond = (c: IRCond, path: string, allowMatch: boolean) => {
-    const f = resolveField(m, scope, c[0]);
-    if (typeof f === "string") return P.push(problem(`${path}.0`, "unknown_field", f));
+  /** One comparison against a field described by `lookup` (a contract field, or an output column for having). */
+  const checkLeaf = (c: IRCond, path: string, allowMatch: boolean, lookup: (name: string) => FieldDescriptor | string) => {
+    const desc = lookup(c[0]);
+    if (typeof desc === "string") return P.push(problem(`${path}.0`, "unknown_field", desc));
     const op = c[1];
     if (op === "isNull" || op === "notNull") return;
     const v = c[2] as IRValue;
     if ((op === "in" || op === "notIn") && !Array.isArray(v)) P.push(problem(`${path}.2`, "type", `${op} takes a list`));
-    if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(f.desc.type))
-      P.push(problem(`${path}.1`, "type", `${c[0]} is ${f.desc.type} and cannot be compared with ${op}`));
+    if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(desc.type)) P.push(problem(`${path}.1`, "type", `${c[0]} is ${desc.type} and cannot be compared with ${op}`));
+    if ((op === "contains" || op === "notContains") && desc.type !== "string" && desc.type !== "enum")
+      P.push(problem(`${path}.1`, "type", `${op} works on text fields; ${c[0]} is ${desc.type}`));
+    if ((op === "contains" || op === "notContains") && Array.isArray(v)) P.push(problem(`${path}.2`, "type", `${op} takes one text`));
     if (op === "match") {
-      if (!allowMatch) return P.push(problem(`${path}.1`, "type", "match is for the query's own where; filter a measure with =, in or a comparison"));
-      if (f.desc.type !== "string") P.push(problem(`${path}.1`, "type", "match works on text fields such as names"));
+      if (!allowMatch) return P.push(problem(`${path}.1`, "type", "match is for the query's own where, outside any or all; use =, in or contains here"));
+      if (desc.type !== "string") P.push(problem(`${path}.1`, "type", "match works on text fields such as names"));
       const lits = Array.isArray(v) ? v : [v];
       if (!lits.length || lits.some((x) => typeof x !== "string")) P.push(problem(`${path}.2`, "type", "match takes one name or a list of names"));
       return;
     }
-    checkValue(`${path}.2`, v, f.desc);
+    checkValue(`${path}.2`, v, desc, op);
   };
-  (ir.where ?? []).forEach((c, i) => checkCond(c, `where.${i}`, true));
+  const fieldLookup = (name: string): FieldDescriptor | string => {
+    const f = resolveField(m, scope, name);
+    return typeof f === "string" ? f : f.desc;
+  };
+  /** A list of conditions, with groups no deeper than COND_MAX_DEPTH. `match` only at the top of the query's own where. */
+  const checkConds = (conds: readonly IRCondition[], path: string, top: boolean, lookup: (name: string) => FieldDescriptor | string) => {
+    let leaves = 0;
+    const walk = (c: IRCondition, p: string, depth: number) => {
+      if (isLeaf(c)) {
+        leaves++;
+        return void checkLeaf(c, p, top && depth === 0, lookup);
+      }
+      if (depth >= COND_MAX_DEPTH) return void P.push(problem(p, "schema", `any/all groups nest at most ${COND_MAX_DEPTH} deep`));
+      const key = "any" in c ? "any" : "all";
+      (c as Record<string, IRCondition[]>)[key].forEach((x, i) => walk(x, `${p}.${key}.${i}`, depth + 1));
+    };
+    conds.forEach((c, i) => walk(c, `${path}.${i}`, 0));
+    if (leaves > COND_MAX_LEAVES) P.push(problem(path, "schema", `at most ${COND_MAX_LEAVES} comparisons in one condition list`));
+  };
+  checkConds(ir.where ?? [], "where", true, fieldLookup);
 
   const columns: Record<string, Column> = {};
   const addColumn = (name: string, path: string) => {
@@ -149,7 +178,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   (ir.measures ?? []).forEach((raw, i) => {
     const { agg, field, as, where } = measureOf(raw);
     const path = `measures.${i}`;
-    (where ?? []).forEach((c, j) => checkCond(c, `${path}.where.${j}`, false));
+    checkConds(where ?? [], `${path}.where`, false, fieldLookup);
     if (!/^[a-z_][a-z0-9_]*$/i.test(as)) P.push(problem(`${path}.as`, "schema", "measure names are simple identifiers like value"));
     if (columns[as]) P.push(problem(`${path}.as`, "schema", `"${as}" is already a column`));
     if (agg === "count" && field === "*") {
@@ -158,18 +187,25 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     }
     const f = resolveField(m, scope, field);
     if (typeof f === "string") return P.push(problem(`${path}.${agg}`, "unknown_field", f));
-    if ((agg === "sum" || agg === "avg") && f.desc.type !== "number") P.push(problem(`${path}.${agg}`, "type", `${agg} needs a number field; ${field} is ${f.desc.type}`));
+    const numeric = agg === "sum" || agg === "avg" || agg === "percentile" || agg === "stddev";
+    if (numeric && f.desc.type !== "number") P.push(problem(`${path}.${agg}`, "type", `${agg} needs a number field; ${field} is ${f.desc.type}`));
     if ((agg === "min" || agg === "max") && !ORDERABLE.includes(f.desc.type)) P.push(problem(`${path}.${agg}`, "type", `${agg} needs a number or date field`));
-    const type: FieldType = agg === "count" || agg === "countDistinct" || agg === "sum" || agg === "avg" ? "number" : f.desc.type;
+    const type: FieldType = agg === "min" || agg === "max" ? f.desc.type : "number";
     columns[as] = {
       type,
-      nullable: agg === "min" || agg === "max" || agg === "avg",
+      nullable: agg !== "sum" && agg !== "count" && agg !== "countDistinct",
       label: agg === "min" || agg === "max" ? f.desc.label : undefined,
-      unit: agg === "sum" || agg === "avg" || agg === "min" || agg === "max" ? f.desc.unit : undefined,
+      unit: numeric || agg === "min" || agg === "max" ? f.desc.unit : undefined,
       measure: { agg, of: field, ...(where ? { filtered: true } : {}) },
     };
   });
   out.columns = columns;
+
+  // Having: conditions on output columns, after grouping.
+  if (ir.having?.length) {
+    if (!grouping) P.push(problem("having", "schema", "having filters grouped results; use where for rows"));
+    checkConds(ir.having, "having", false, (name) => columns[name] ?? `having names an output column (${Object.keys(columns).join(", ") || "none"})`);
+  }
 
   (ir.orderBy ?? []).forEach(([col], i) => {
     if (!columns[col]) P.push(problem(`orderBy.${i}.0`, "unknown_field", `order by an output column (${Object.keys(columns).join(", ") || "none"})`));

@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { canWorkspace } from "@bisquejs/contract";
+import { canExport, canWorkspace } from "@bisquejs/contract";
 import type { Column, QueryResult, Row } from "@bisquejs/ir";
 import {
   describeDraft,
@@ -18,7 +18,9 @@ import {
   type Spec,
 } from "@bisquejs/spec";
 import { DEFAULT_RENDERERS, MetricCards, SeriesChart, type RendererMap, type RendererProps } from "./renderers";
-import { missingContext, useDraftQuery, useViewRun, type QueryState } from "./run";
+import { missingContext, useDraftQuery, useMetricData, useSelectOptions, useViewRun, type Option, type QueryState } from "./run";
+import { colLabel } from "./chart-kit";
+import { download, fileName, toCsv } from "./export";
 import { useBisque } from "./provider";
 import { t } from "./i18n";
 
@@ -39,19 +41,23 @@ export function ParamControls({
   spec,
   values,
   onChange,
+  options = {},
 }: {
   spec: { params?: Record<string, Param> };
   values: Record<string, unknown>;
   onChange: (name: string, v: unknown) => void;
+  /** Options of selects that read them from data, by param name. */
+  options?: Record<string, Option[]>;
 }) {
   const { locale, manifest } = useBisque();
   const controls = Object.entries(spec.params ?? {}).filter(([, p]) => !("bind" in p));
   if (!controls.length) return null;
+  const tr = (x: Record<string, string>) => localize(x, locale, manifest.defaultLocale);
   return (
     <div className="bq-params">
       {controls.map(([name, p]) => {
         if ("bind" in p) return null;
-        const label = localize(p.label, locale, manifest.defaultLocale);
+        const label = tr(p.label);
         if (p.control === "slider")
           return (
             <label key={name}>
@@ -60,18 +66,57 @@ export function ParamControls({
             </label>
           );
         if (p.control === "number") return <NumberInput key={name} label={label} min={p.min} max={p.max} step={p.step} value={values[name]} onChange={(v) => onChange(name, v)} />;
-        if (p.control === "select")
+        if (p.control === "select") {
+          const opts: Option[] = p.options ? p.options.map((o) => ({ value: o.value, label: tr(o.label) })) : (options[name] ?? []);
+          const cur = values[name];
           return (
             <label key={name}>
               {label}{" "}
-              <select value={String(values[name])} onChange={(e) => onChange(name, p.options.find((o) => String(o.value) === e.target.value)?.value)}>
-                {p.options.map((o) => (
-                  <option key={String(o.value)} value={String(o.value)}>
-                    {localize(o.label, locale, manifest.defaultLocale)}
+              <select
+                value={cur === null || cur === undefined ? "" : `v:${String(cur)}`}
+                onChange={(e) => onChange(name, e.target.value === "" ? null : opts.find((o) => `v:${String(o.value)}` === e.target.value)?.value)}
+              >
+                {(p.optional || cur === null) && <option value="">{t(locale, "all")}</option>}
+                {cur !== null && cur !== undefined && !opts.some((o) => String(o.value) === String(cur)) && <option value={`v:${String(cur)}`}>{String(cur)}</option>}
+                {opts.map((o) => (
+                  <option key={`v:${String(o.value)}`} value={`v:${String(o.value)}`}>
+                    {o.label}
                   </option>
                 ))}
               </select>
             </label>
+          );
+        }
+        if (p.control === "date")
+          return (
+            <label key={name}>
+              {label} <input type="date" value={typeof values[name] === "string" ? (values[name] as string) : ""} onChange={(e) => onChange(name, e.target.value || null)} />
+            </label>
+          );
+        if (p.control === "dateRange") {
+          const v = (values[name] ?? {}) as { from?: string | null; to?: string | null };
+          return (
+            <fieldset key={name} className="bq-range">
+              <legend>{label}</legend>
+              <input type="date" aria-label={`${label}: ${t(locale, "from")}`} value={v.from ?? ""} onChange={(e) => onChange(name, { ...v, from: e.target.value || null })} />
+              <span aria-hidden="true">–</span>
+              <input type="date" aria-label={`${label}: ${t(locale, "to")}`} value={v.to ?? ""} onChange={(e) => onChange(name, { ...v, to: e.target.value || null })} />
+            </fieldset>
+          );
+        }
+        if (p.control === "text") return <TextInput key={name} label={label} value={String(values[name] ?? "")} onChange={(v) => onChange(name, v)} />;
+        if (p.control === "pick")
+          return values[name] === null || values[name] === undefined ? (
+            <span key={name} className="bq-muted bq-small">
+              {label}: {t(locale, "clickToFilter")}
+            </span>
+          ) : (
+            <span key={name} className="bq-chip" data-bisque-pick={name}>
+              {label}: {String(values[name])}{" "}
+              <button type="button" className="bq-link" aria-label={`${t(locale, "clear")} ${label}`} onClick={() => onChange(name, null)}>
+                ×
+              </button>
+            </span>
           );
         return (
           <label key={name}>
@@ -80,6 +125,30 @@ export function ParamControls({
         );
       })}
     </div>
+  );
+}
+
+/** Search text: applied a moment after typing stops, so each keystroke does not run the queries. */
+function TextInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  return (
+    <label>
+      {label}{" "}
+      <input
+        type="search"
+        maxLength={100}
+        value={text}
+        aria-label={label}
+        onChange={(e) => {
+          const v = e.target.value;
+          setText(v);
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(() => onChange(v), 250);
+        }}
+      />
+    </label>
   );
 }
 
@@ -128,6 +197,8 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
   const { manifest, locale } = useBisque();
   const [overrides, setOverrides] = useState<Record<string, unknown>>({});
   const q = useDraftQuery(draft, context, overrides);
+  const options = useSelectOptions(draft.body, q.validation.ok);
+  const setParam = (n: string, v: unknown) => setOverrides((o) => ({ ...o, [n]: v }));
   const onQueryRef = useRef(onQuery);
   onQueryRef.current = onQuery;
   // biome-ignore lint/correctness/useExhaustiveDependencies: q is a new object each render; these are the parts that mean it changed.
@@ -144,13 +215,22 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
       </p>
     );
   if (!q.validation.ok || !q.validation.draft) return null;
-  const controls = <ParamControls spec={body} values={q.params} onChange={(n, v) => setOverrides((o) => ({ ...o, [n]: v }))} />;
+  const controls = <ParamControls spec={body} values={q.params} options={options} onChange={setParam} />;
   const checked = q.validation.draft.body;
   if (isBoard(checked))
     return (
       <>
         {controls}
-        <BoardBody board={checked} blocks={q.validation.blocks ?? []} params={q.params} draft={draft} artifactId={artifactId} renderers={renderers} onRenderError={onRenderError} />
+        <BoardBody
+          board={checked}
+          blocks={q.validation.blocks ?? []}
+          params={q.params}
+          draft={draft}
+          artifactId={artifactId}
+          renderers={renderers}
+          onRenderError={onRenderError}
+          onSetParam={setParam}
+        />
       </>
     );
   if (q.error) return <p className="bq-error">{q.error}</p>;
@@ -158,7 +238,17 @@ export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, o
   return (
     <>
       {controls}
-      <ViewBlock spec={checked} result={q.result} columns={q.columns} params={q.params} draft={draft} artifactId={artifactId} renderers={renderers} onRenderError={onRenderError} />
+      <ViewBlock
+        spec={checked}
+        result={q.result}
+        columns={q.columns}
+        params={q.params}
+        draft={draft}
+        artifactId={artifactId}
+        renderers={renderers}
+        onRenderError={onRenderError}
+        onSetParam={setParam}
+      />
     </>
   );
 }
@@ -172,11 +262,13 @@ type ViewBlockProps = {
   artifactId: string | null;
   renderers?: RendererMap;
   onRenderError?: () => void;
+  /** Sets a param (a click with `onClick.set`). */
+  onSetParam?: (name: string, value: unknown) => void;
 };
 
-/** One view's rows, drawn with its renderer; clicks, edits and actions only once applied. */
-function ViewBlock({ spec, result, columns, params, draft, artifactId, renderers, onRenderError }: ViewBlockProps) {
-  const { manifest, locale, palette, today: pinned, navigate, runIntent } = useBisque();
+/** One view's rows, drawn with its renderer; clicks, edits and actions only once applied. Clicks that filter work in previews too: they change nothing. */
+function ViewBlock({ spec, result, columns, params, draft, artifactId, renderers, onRenderError, onSetParam }: ViewBlockProps) {
+  const { manifest, locale, palette, today: pinned, navigate, runIntent, identity } = useBisque();
   const today = pinned ?? new Date().toISOString().slice(0, 10);
   const live = artifactId !== null;
   const title = localize(spec.title, locale, manifest.defaultLocale);
@@ -189,7 +281,23 @@ function ViewBlock({ spec, result, columns, params, draft, artifactId, renderers
     defaultLocale: manifest.defaultLocale,
     palette,
     toneOf: spec.highlight?.length ? (row) => toneOf(row, spec.highlight, params, today) : undefined,
-    onItemClick: live && spec.onClick ? (row) => void navigate(spec.onClick!.navigate, evalArgs(spec.onClick!.args, scope(row))) : undefined,
+    params,
+    today,
+    onItemClick: !spec.onClick
+      ? undefined
+      : "set" in spec.onClick
+        ? (row) => {
+            const click = spec.onClick as { set: string; value: Parameters<typeof evalArgs>[0][string] };
+            const v = evalArgs({ v: click.value }, scope(row)).v;
+            // Clicking the value already picked clears it.
+            onSetParam?.(click.set, params[click.set] !== null && String(params[click.set]) === String(v) ? null : v);
+          }
+        : live
+          ? (row) => {
+              const click = spec.onClick as { navigate: string; args: Parameters<typeof evalArgs>[0] };
+              void navigate(click.navigate, evalArgs(click.args, scope(row)));
+            }
+          : undefined,
     onEdit:
       live && spec.component === "grid"
         ? async (row, column, value) => {
@@ -229,6 +337,23 @@ function ViewBlock({ spec, result, columns, params, draft, artifactId, renderers
           Showing the first {result.rows.length} of {result.total} rows.
         </p>
       )}
+      {result.rows.length > 0 && canExport(manifest, identity().role, "csv") && (
+        <button
+          type="button"
+          className="bq-link bq-small"
+          data-bisque-export="csv"
+          onClick={() => {
+            const fields = spec.component === "table" ? spec.encode.columns.map((c) => c.field) : Object.keys(columns).filter((f) => result.rows.some((r) => f in r));
+            const labelled = fields.map((f) => {
+              const explicit = spec.component === "table" ? spec.encode.columns.find((c) => c.field === f)?.label : undefined;
+              return { field: f, label: colLabel({ columns, locale, defaultLocale: manifest.defaultLocale }, f, explicit) };
+            });
+            download(toCsv(result.rows, labelled), fileName(title, "csv"));
+          }}
+        >
+          {t(locale, "downloadCsv")}
+        </button>
+      )}
     </>
   );
 }
@@ -242,9 +367,10 @@ function BoardView(props: Omit<ViewBlockProps, "result">) {
 }
 
 /**
- * A board: cards laid out on the host's grid, calculator metrics computed
- * from the inputs (in order, so later cards can use earlier ones), and the
- * parts of the request it could not include, worded by the host.
+ * A board: cards laid out on the host's grid (by tab, when it has tabs),
+ * calculator metrics computed from the inputs and the data (in order, so
+ * later cards can use earlier ones), and the parts of the request it could
+ * not include, worded by the host. Only the open tab's views run queries.
  */
 function BoardBody({
   board,
@@ -254,6 +380,7 @@ function BoardBody({
   artifactId,
   renderers,
   onRenderError,
+  onSetParam,
 }: {
   board: BoardSpec;
   blocks: { columns: Record<string, Column> }[];
@@ -262,19 +389,33 @@ function BoardBody({
   artifactId: string | null;
   renderers?: RendererMap;
   onRenderError?: () => void;
+  onSetParam?: (name: string, value: unknown) => void;
 }) {
   const { manifest, locale, palette, today: pinned } = useBisque();
   const today = pinned ?? new Date().toISOString().slice(0, 10);
+  const [tab, setTab] = useState(0);
+  const data = useMetricData(board, params, true);
   const loc = (x: Record<string, string> | undefined) => localize(x, locale, manifest.defaultLocale);
   const scope: Record<string, number | null> = {};
-  const cards = board.blocks.map((b, i) => {
+  const cards: ReactNode[] = [];
+  board.blocks.forEach((b, i) => {
     const spec = b.spec;
-    let content: ReactNode;
+    const visible = (b.tab ?? 0) === tab;
+    let content: ReactNode = null;
+    // Metrics are computed on every tab, so later cards anywhere can use them.
     if (spec.component === "metrics") {
-      const values = evalMetrics(spec, scope, params, today);
+      const values = evalMetrics(spec, scope, params, today, data.values);
       for (const v of values) scope[v.id] = v.value;
-      content = <MetricCards spec={spec} values={values} locale={locale} defaultLocale={manifest.defaultLocale} />;
-    } else if (spec.component === "series") {
+      if (!visible) return;
+      content = data.error ? (
+        <p className="bq-error">{data.error}</p>
+      ) : data.loading ? (
+        <p className="bq-muted bq-small">…</p>
+      ) : (
+        <MetricCards spec={spec} values={values} locale={locale} defaultLocale={manifest.defaultLocale} />
+      );
+    } else if (!visible) return;
+    else if (spec.component === "series") {
       const { rows, mark } = seriesRows(spec, { ...scope }, params, today);
       content = rows.length ? (
         <SeriesChart spec={spec} rows={rows} mark={mark} locale={locale} defaultLocale={manifest.defaultLocale} palette={palette} />
@@ -291,34 +432,46 @@ function BoardBody({
           artifactId={artifactId}
           renderers={renderers}
           onRenderError={onRenderError}
+          onSetParam={onSetParam}
         />
       );
     }
     const title = loc(spec.title);
-    return (
+    cards.push(
       <section key={i} className={`bq-block bq-w-${b.width ?? "full"}`} data-bisque-block={i} data-component={spec.component}>
         {title && <h4 className="bq-block-title">{title}</h4>}
         <RenderBoundary onError={onRenderError}>{content}</RenderBoundary>
-      </section>
+      </section>,
     );
   });
   const gaps = board.gaps ?? [];
   return (
-    <div className="bq-board">
-      {cards}
-      {gaps.length > 0 && (
-        <aside className="bq-gaps" data-bisque-gaps={gaps.length}>
-          <b>{t(locale, "notIncluded")}</b>
-          <ul>
-            {gaps.map((g, i) => (
-              <li key={i}>
-                {loc(g.what)}: {GAP_TEXT[g.reason]}.
-              </li>
-            ))}
-          </ul>
-        </aside>
+    <>
+      {board.tabs && (
+        <div className="bq-tabs" role="tablist">
+          {board.tabs.map((name, i) => (
+            <button key={i} type="button" role="tab" aria-selected={tab === i} className={`bq-tab${tab === i ? " bq-tab-on" : ""}`} onClick={() => setTab(i)}>
+              {loc(name)}
+            </button>
+          ))}
+        </div>
       )}
-    </div>
+      <div className="bq-board" role={board.tabs ? "tabpanel" : undefined}>
+        {cards}
+        {gaps.length > 0 && (
+          <aside className="bq-gaps" data-bisque-gaps={gaps.length}>
+            <b>{t(locale, "notIncluded")}</b>
+            <ul>
+              {gaps.map((g, i) => (
+                <li key={i}>
+                  {loc(g.what)}: {GAP_TEXT[g.reason]}.
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -344,6 +497,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   const items: [string, () => void][] = [];
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
   items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
+  if (!broken && canExport(manifest, me.role, "print")) items.push([t(locale, "print"), () => window.print()]);
   if (mine && canWorkspace(manifest, me.role))
     items.push(
       artifact.visibility === "private"

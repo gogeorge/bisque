@@ -1,4 +1,4 @@
-import { breakEvenDraft, earlyWarningDraft, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
+import { breakEvenDraft, earlyWarningDraft, expiringDraft, salesTrendsDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
 
 /**
  * A rule-based stand-in for the model, so the demo and the tests can run
@@ -134,6 +134,11 @@ export function demoBrain(messages: Msg[]): BrainTurn {
     return {
       tool: "propose_spec",
       input: { draft: clone(earlyWarningDraft), note: "4caster shares no invoices, supplier payments, costs or cash with Bisque, so those parts are listed as not included." },
+    };
+  if (/trend|month over month|year to date|running total|moving average|forecast|top products/.test(prompt))
+    return {
+      tool: "propose_spec",
+      input: { draft: clone(salesTrendsDraft), note: "The projection extends the straight-line trend of past months; it is not a prediction from outside data." },
     };
   if (/delete|remove all|wipe/.test(prompt))
     return { tool: "explain_limit", input: { message: "Added features cannot delete orders. Use Imports → Undo in 4caster for that.", capability: "delete orders" } };

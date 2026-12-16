@@ -235,6 +235,8 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
   const d = describeDraft(automationAsDraft(a), m, { locale });
   const looks = d.lines[0].replace(/\.$/, "");
   const lines = [`${describeSchedule(a.schedule, m)}, checks: ${looks.charAt(0).toLowerCase()}${looks.slice(1)}.`];
+  // A threshold on totals ("only when overdue is above 10,000") is part of what it looks for.
+  if (a.data.having?.length) lines.push(...d.lines.filter((l) => l.startsWith("Only ")));
   const changes: string[] = [];
   const steps = automationSteps(a);
   const notify = steps.find(isNotify);

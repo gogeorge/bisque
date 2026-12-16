@@ -39,6 +39,18 @@ function categorical(spec: Spec): string[] {
     case "line":
     case "area":
       return [spec.encode.x, ...(spec.encode.series ? [spec.encode.series] : [])];
+    case "pie":
+      return [spec.encode.label];
+    case "heatmap":
+      return [spec.encode.x, spec.encode.y];
+    case "funnel":
+      return [spec.encode.stage];
+    case "waterfall":
+      return [spec.encode.x];
+    case "scatter":
+      return spec.encode.series ? [spec.encode.series] : [];
+    case "gauge":
+      return [];
     default:
       return spec.data.groupBy ?? [];
   }
@@ -53,7 +65,14 @@ function numeric(spec: Spec): string[] {
     case "area":
       return Array.isArray(spec.encode.y) ? spec.encode.y : [spec.encode.y];
     case "kpi":
+    case "gauge":
+    case "pie":
+    case "heatmap":
+    case "funnel":
+    case "waterfall":
       return [spec.encode.value];
+    case "scatter":
+      return [spec.encode.x, spec.encode.y];
     default:
       return (spec.data.measures ?? []).map((m) => m.as);
   }

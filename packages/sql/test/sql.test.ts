@@ -180,9 +180,123 @@ const cases: [string, IR][] = [
       limit: 50,
     },
   ],
+  [
+    "any and all groups",
+    {
+      scan: "products",
+      where: [
+        {
+          any: [
+            ["brand", "=", "Nordic"],
+            {
+              all: [
+                ["active", "=", true],
+                ["brand", "isNull"],
+              ],
+            },
+          ],
+        },
+      ],
+      select: ["id", "brand", "active"],
+      orderBy: [["id", "asc"]],
+      limit: 500,
+    },
+  ],
+  [
+    "contains and notContains, any case",
+    {
+      scan: "products",
+      where: [
+        ["name", "contains", "A"],
+        ["brand", "notContains", "nord"],
+      ],
+      select: ["id", "name", "brand"],
+      limit: 500,
+    },
+  ],
+  ["contains treats % and _ as text", { scan: "products", where: [["name", "contains", "%_"]], select: ["id"], limit: 50 }],
+  [
+    "having on a measure, with a group",
+    {
+      scan: "sales",
+      groupBy: ["product_id"],
+      measures: [
+        { sum: "value_ron", as: "v" },
+        { count: "*", as: "n" },
+      ],
+      having: [
+        {
+          any: [
+            ["v", ">", 20000],
+            ["n", "<", 3],
+          ],
+        },
+      ],
+      orderBy: [["v", "desc"]],
+      limit: 100,
+    },
+  ],
+  ["having without groupBy (a threshold)", { scan: "sales", measures: [{ sum: "value_ron", as: "total" }], having: [["total", ">", 1]], limit: 1 }],
+  ["having that removes everything", { scan: "sales", measures: [{ sum: "value_ron", as: "total" }], having: [["total", "<", 0]], limit: 1 }],
+  [
+    "median, 90th percentile and standard deviation",
+    {
+      scan: "order_lines",
+      groupBy: ["month"],
+      measures: [
+        { percentile: "qty_pieces", p: 0.5, as: "median" },
+        { percentile: "qty_pieces", p: 0.9, as: "p90" },
+        { stddev: "qty_pieces", as: "sd" },
+        { percentile: "qty_pieces", p: 0.5, as: "big_median", where: [["qty_pieces", ">", 50]] },
+      ],
+      orderBy: [["month", "asc"]],
+      limit: 50,
+    },
+  ],
+];
+
+const withParams: [string, IR, Record<string, unknown>][] = [
+  ["an empty optional param drops its condition", { scan: "products", where: [["name", "contains", { param: "q", optional: true }]], select: ["id"], limit: 500 }, { q: "" }],
+  ["a set optional param filters", { scan: "products", where: [["name", "contains", { param: "q", optional: true }]], select: ["id"], limit: 500 }, { q: "a" }],
+  [
+    "an optional param inside any leaves the rest of the group",
+    {
+      scan: "products",
+      where: [
+        {
+          any: [
+            ["brand", "=", "Nordic"],
+            ["name", "contains", { param: "q", optional: true }],
+          ],
+        },
+      ],
+      select: ["id"],
+      limit: 500,
+    },
+    { q: null },
+  ],
+  [
+    "a date range read by part, one end open",
+    {
+      scan: "order_lines",
+      where: [
+        ["delivery_date", ">=", { param: "period", part: "from", optional: true }],
+        ["delivery_date", "<=", { param: "period", part: "to", optional: true }],
+      ],
+      select: ["id"],
+      limit: 5000,
+    },
+    { period: { from: "2026-10-01", to: null } },
+  ],
 ];
 
 describe("runSql matches the in-memory executor", () => {
+  for (const [name, ir, params] of withParams) {
+    it(name, async () => {
+      expect(validateIR(ir, m, { params: { q: "string", period: "range" } }).problems).toEqual([]);
+      expectSame(await sql("t1", ir, params), await memory("t1", ir, params), ir);
+    });
+  }
   for (const [name, ir, params] of reference) {
     it(name, async () => {
       expect(validateIR(ir, m).problems).toEqual([]);

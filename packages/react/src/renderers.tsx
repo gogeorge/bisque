@@ -1,8 +1,12 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Column, Row } from "@bisquejs/ir";
 import type { MetricsSpec, MetricValue, SeriesSpec, Spec, Tone } from "@bisquejs/spec";
-import { compact, formatCell, inferFormat, type Fmt } from "./format";
+import { compact, formatCell, type Fmt } from "./format";
 import { localize } from "@bisquejs/spec";
+import { clickProps, colLabel, fmtOf, label, niceMax, num, OTHER, TONE_FILL, toneClass, truncate } from "./chart-kit";
+import { Funnel, Gauge, Heatmap, Pie, Scatter, Waterfall } from "./charts";
+
+export { TONE_FILL } from "./chart-kit";
 
 /**
  * The vetted L1 catalog (§4.3). Plain SVG and tables rendered by React, so
@@ -22,29 +26,10 @@ export type RendererProps<S extends Spec = Spec> = {
   onAction?: (rows: { row: Row; inputs: Record<string, unknown> }[]) => Promise<void>;
   /** The highlight tone for a row (a KPI's single row, a bar's row), from the spec's `highlight` rules. */
   toneOf?: (row: Row) => Tone | undefined;
+  /** The view's param values and today's date, for formulas a renderer evaluates (a gauge's scale). */
+  params?: Record<string, unknown>;
+  today?: string;
 };
-
-/** Tone colours as CSS variables a host can set; the spec only ever names the tone. */
-export const TONE_FILL: Record<Tone, string> = { bad: "var(--bq-bad, #c0392b)", warn: "var(--bq-warn, #b7791f)", good: "var(--bq-good, #2f855a)" };
-const toneClass = (t: Tone | undefined) => (t ? ` bq-tone-${t}` : "");
-
-const OTHER = "Other";
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
-const label = (v: unknown) => (v == null || v === "" ? "—" : String(v));
-
-function colLabel(p: RendererProps, field: string, explicit?: Record<string, string>): string {
-  if (explicit) return localize(explicit, p.locale, p.defaultLocale);
-  const c = p.columns[field];
-  return c?.label ?? (c?.measure ? field : field.split(".").pop()!.replace(/_/g, " "));
-}
-
-function fmtOf(p: RendererProps, field: string, explicit?: Fmt): Fmt {
-  return explicit ?? inferFormat(p.columns[field]);
-}
-
-function truncate(s: string, n: number) {
-  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
-}
 
 // ── Sankey ─────────────────────────────────────────────────────────────────
 
@@ -170,28 +155,6 @@ export function SankeyChart(p: RendererProps<Extract<Spec, { component: "sankey"
 }
 
 // ── Bar, line, area ────────────────────────────────────────────────────────
-
-/** Makes a chart mark a keyboard-reachable control when it has a click action, and leaves it inert otherwise. */
-function clickProps(onClick: (() => void) | undefined) {
-  if (!onClick) return {};
-  return {
-    className: "bq-clickable",
-    role: "button",
-    tabIndex: 0,
-    onClick,
-    onKeyDown: (e: KeyboardEvent) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      e.preventDefault();
-      onClick();
-    },
-  };
-}
-
-function niceMax(v: number): number {
-  if (v <= 0) return 1;
-  const e = 10 ** Math.floor(Math.log10(v));
-  return [1, 2, 2.5, 5, 10].map((m) => m * e).find((x) => x >= v)!;
-}
 
 export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "line" | "area" }>>) {
   const { x, series } = p.spec.encode;
@@ -713,4 +676,10 @@ export const DEFAULT_RENDERERS: Required<RendererMap> = {
   kpi: Kpi,
   grid: Grid,
   actionTable: ActionTable,
+  pie: Pie,
+  scatter: Scatter,
+  heatmap: Heatmap,
+  funnel: Funnel,
+  waterfall: Waterfall,
+  gauge: Gauge,
 };

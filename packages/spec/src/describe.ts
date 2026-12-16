@@ -1,7 +1,10 @@
 import type { ContractManifest } from "@bisquejs/contract";
 import { fieldLabel, resourceLabel } from "@bisquejs/contract";
-import { measureOf, type IR, type IRCond, type IRScalar } from "@bisquejs/ir";
+import { isLeaf, measureOf, type IR, type IRCond, type IRCondition, type IRScalar } from "@bisquejs/ir";
 import { describeExpr } from "./expr";
+import { localize } from "./labels";
+import { describeConds, describeDerive, describeSteps, type DescribeTools } from "./pipeline";
+import { ruleConds } from "./compute";
 import { isBoard, isView, type BlockSpec, type BoardSpec, type Draft, type GapReason, type HighlightRule, type MetricsSpec, type SeriesSpec, type Spec } from "./schema";
 import { invoked, invokedBody, viewsOf } from "./validate";
 
@@ -44,10 +47,7 @@ export type DescribeOptions = {
   params?: Record<string, unknown>;
 };
 
-export function localize(text: Record<string, string> | undefined, locale: string, fallback: string): string {
-  if (!text) return "";
-  return text[locale] ?? text[fallback] ?? Object.values(text)[0] ?? "";
-}
+export { localize } from "./labels";
 
 type Ctx = { m: ContractManifest; spec: Spec; opts: DescribeOptions; locale: string };
 
@@ -55,18 +55,21 @@ type Ctx = { m: ContractManifest; spec: Spec; opts: DescribeOptions; locale: str
  * In a view that merges queries or computes columns, measures are referred
  * to by their names ("revenue", "expenses"): "amount − amount" says nothing.
  */
-const named = (c: Ctx) => !!(c.spec.combine?.length || c.spec.derive?.length);
+const named = (c: Ctx) => !!(c.spec.combine?.length || c.spec.derive?.length || c.spec.steps?.length);
 const humanize = (s: string) => s.replace(/_/g, " ");
 
 function columnLabel(c: Ctx, col: string): string {
-  for (const d of c.spec.derive ?? []) if (d.as === col) return d.label ? localize(d.label, c.locale, c.m.defaultLocale) : humanize(col);
+  const derived = [...(c.spec.derive ?? []), ...(c.spec.steps ?? []).flatMap((st) => ("derive" in st ? st.derive : []))];
+  for (const d of derived) if (d.as === col) return d.label ? localize(d.label, c.locale, c.m.defaultLocale) : humanize(col);
+  for (const st of c.spec.steps ?? []) if ("group" in st && st.group.measures.some((x) => x.as === col)) return humanize(col);
+  for (const st of c.spec.steps ?? []) if ("forecast" in st && st.forecast.flag === col) return "forecast";
   for (const q of [c.spec.data, ...(c.spec.combine ?? []).map((x) => x.data)]) {
     const qc: Ctx = q === c.spec.data ? c : { ...c, spec: { ...c.spec, data: q } as Spec };
     for (const raw of q.measures ?? []) {
       const { agg, field, as, where } = measureOf(raw);
       if (as !== col) continue;
       if (named(c) && as !== "value") return humanize(as);
-      return `${measurePhrase(qc, agg, field, true)}${where ? ` ${where.map((w) => filterPhrase(qc, w, new Set())).join(" and ")}` : ""}`;
+      return `${measurePhrase(qc, agg, field, true, (raw as { p?: number }).p)}${where ? ` ${where.map((w) => condPhrase(qc, w, new Set())).join(" and ")}` : ""}`;
     }
   }
   const ir = c.spec.data;
@@ -79,7 +82,9 @@ function fieldOf(c: Ctx, name: string): { res: string; f: string } {
   return name.includes(".") ? { res: name.slice(0, name.indexOf(".")), f: name.slice(name.indexOf(".") + 1) } : { res: c.spec.data.scan, f: name };
 }
 
-function measurePhrase(c: Ctx, agg: string, field: string, short = false): string {
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+
+function measurePhrase(c: Ctx, agg: string, field: string, short = false, p?: number): string {
   if (agg === "count" && field === "*") return short ? `number of ${resourceLabel(c.m, c.spec.data.scan)}` : `Number of ${resourceLabel(c.m, c.spec.data.scan)}`;
   const { res, f } = fieldOf(c, field);
   const label = fieldLabel(c.m, res, f);
@@ -91,6 +96,8 @@ function measurePhrase(c: Ctx, agg: string, field: string, short = false): strin
     countDistinct: `${short ? "number" : "Number"} of distinct ${label}`,
     min: `${short ? (isDate ? "earliest" : "lowest") : isDate ? "Earliest" : "Lowest"} ${label}`,
     max: `${short ? (isDate ? "latest" : "highest") : isDate ? "Latest" : "Highest"} ${label}`,
+    percentile: p === 0.5 || p === undefined ? `${short ? "median" : "Median"} ${label}` : `${short ? "" : "The "}${ordinal(Math.round(p * 100))} percentile of ${label}`,
+    stddev: `${short ? "spread (standard deviation)" : "Spread (standard deviation)"} of ${label}`,
   };
   return words[agg];
 }
@@ -116,13 +123,26 @@ function scalarText(c: Ctx, v: IRScalar): { text: string; follows?: string } {
       const follows = c.m.context[key]?.label ?? `the ${key} you are viewing`;
       return { text: cur !== undefined ? formatValue(cur, c.locale) : `the ${key} being viewed`, follows };
     }
-    const cur = c.opts.params?.[v.param] ?? (p && "default" in p ? p.default : undefined);
-    return { text: cur !== undefined ? `${formatValue(cur, c.locale)} (adjustable)` : `the chosen ${v.param}` };
+    const name = p && !("bind" in p) ? midSentence(localize(p.label, c.locale, c.m.defaultLocale)) : v.param;
+    if (p && !("bind" in p) && p.control === "pick") return { text: `the ${name} you click` };
+    if (p && !("bind" in p) && p.control === "text") return { text: `the text you type in “${name}”` };
+    if (v.part) return { text: `the ${v.part === "from" ? "start" : "end"} of “${name}”` };
+    let cur = c.opts.params?.[v.param] ?? (p && "default" in p ? p.default : undefined);
+    if (cur && typeof cur === "object" && "today" in cur) cur = (cur as { today: number }).today;
+    if (p && !("bind" in p) && p.control === "date") return { text: `the date in “${name}”` };
+    return { text: cur !== undefined && cur !== null && cur !== "" ? `${formatValue(cur, c.locale)} (adjustable)` : `the chosen ${name}` };
   }
   if (v && typeof v === "object" && "today" in v) {
     return { text: v.today === 0 ? "today" : v.today > 0 ? `${v.today} days from today` : `${-v.today} days ago` };
   }
   return { text: formatValue(v, c.locale) };
+}
+
+/** A condition tree as a phrase: groups read "(where A or where B)". */
+function condPhrase(c: Ctx, cond: IRCondition, follows: Set<string>): string {
+  if (isLeaf(cond)) return filterPhrase(c, cond, follows);
+  const parts = ("any" in cond ? cond.any : cond.all).map((x) => condPhrase(c, x, follows).replace(/^(where|with) /, ""));
+  return `where ${parts.length > 1 ? `(${parts.join("any" in cond ? " or " : " and ")})` : parts[0]}`;
 }
 
 function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
@@ -149,6 +169,10 @@ function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
       return `excluding ${label} ${vals.join(", ")}`;
     case "match":
       return `for ${vals.join(", ")}`;
+    case "contains":
+      return `where ${label} contains ${quoted(raw, vals[0])}`;
+    case "notContains":
+      return `where ${label} does not contain ${quoted(raw, vals[0])}`;
     case "<": {
       const today = Array.isArray(raw) ? undefined : raw;
       if (today && typeof today === "object" && "today" in today && today.today < 0) return `where ${label} is more than ${-today.today} days ago`;
@@ -171,6 +195,8 @@ function filterPhrase(c: Ctx, cond: IRCond, follows: Set<string>): string {
   return "";
 }
 
+const quoted = (raw: unknown, text: string) => (typeof raw === "string" ? `“${raw}”` : text);
+
 function groupingPhrase(c: Ctx): string {
   const s = c.spec;
   const L = (col: string) => columnLabel(c, col);
@@ -183,14 +209,22 @@ function groupingPhrase(c: Ctx): string {
     case "area":
       return `over ${L(s.encode.x)}${s.encode.series ? `, one line per ${L(s.encode.series)}` : ""}`;
     case "kpi":
+    case "gauge":
       return "";
+    case "pie":
+      return `one slice per ${L(s.encode.label)}`;
+    case "scatter":
+      return `${L(s.encode.y)} against ${L(s.encode.x)}${s.encode.label ? `, one point per ${L(s.encode.label)}` : ""}${s.encode.size ? `, sized by ${L(s.encode.size)}` : ""}`;
+    case "heatmap":
+      return `shaded by ${L(s.encode.value)}, ${L(s.encode.x)} across and ${L(s.encode.y)} down`;
+    case "funnel":
+      return `one stage per ${L(s.encode.stage)}, with the share kept from the first`;
+    case "waterfall":
+      return `one step per ${L(s.encode.x)}, adding up to a total`;
     default: {
       const g = withoutKeys(c, s.data.groupBy ?? []);
-      return g.length
-        ? `one row per ${g.map(L).join(" and ")}`
-        : `listing ${withoutKeys(c, s.data.select ?? [])
-            .map(L)
-            .join(", ")}`;
+      const listed = withoutKeys(c, s.data.select ?? []);
+      return g.length ? `one row per ${g.map(L).join(" and ")}` : listed.length ? `listing ${listed.map(L).join(", ")}` : "";
     }
   }
 }
@@ -208,18 +242,29 @@ function withoutKeys(c: Ctx, cols: string[]): string[] {
 function headline(c: Ctx, follows: Set<string>): string {
   const ir: IR = c.spec.data;
   const measures = (ir.measures ?? []).map((raw) => {
-    const { agg, field, as, where } = measureOf(raw);
-    const phrase = `${measurePhrase(c, agg, field)}${where ? ` ${where.map((w) => filterPhrase(c, w, follows)).join(" and ")}` : ""}`;
+    const { agg, field, as, where, p } = measureOf(raw);
+    const phrase = `${measurePhrase(c, agg, field, false, p)}${where ? ` ${where.map((w) => condPhrase(c, w, follows)).join(" and ")}` : ""}`;
     return named(c) && as !== "value" ? `${capitalize(humanize(as))} (${phrase.charAt(0).toLowerCase()}${phrase.slice(1)})` : phrase;
   });
   const lead = measures.length
     ? [measures[0], ...measures.slice(1).map((x) => x.charAt(0).toLowerCase() + x.slice(1))].join(" and ")
     : `${resourceLabel(c.m, ir.scan).replace(/^./, (x) => x.toUpperCase())}`;
-  const filters = (ir.where ?? []).map((w) => filterPhrase(c, w, follows)).filter(Boolean);
+  const filters = (ir.where ?? []).map((w) => condPhrase(c, w, follows)).filter(Boolean);
   // "Sum of pieces of stock lots with expiry date within…": name what is filtered when a measure leads.
-  if (measures.length && filters.length && /^(with|where) /.test(filters[0])) filters[0] = `of ${resourceLabel(c.m, ir.scan)} ${filters[0]}`;
+  // Unless the measures already name it ("number of cards").
+  const of = measures.length && !lead.toLowerCase().includes(resourceLabel(c.m, ir.scan).toLowerCase()) ? `of ${resourceLabel(c.m, ir.scan)}` : "";
+  if (of && filters.length && /^(with|where) /.test(filters[0])) filters[0] = `${of} ${filters[0]}`;
+  else if (of && !filters.length) filters.push(of);
+  // "where A and B", not "where A where B": once a clause has opened with where or with, the rest join with and.
+  let opened = false;
+  const joined = filters.map((f) => {
+    const clause = /^(of .+? )?(where|with) /.test(f);
+    const out = opened && clause ? f.replace(/^(where|with) /, "and ") : f;
+    opened ||= clause;
+    return out;
+  });
   const grouping = groupingPhrase(c);
-  return `${[lead, ...filters].join(" ")}${grouping ? `, ${grouping}` : ""}.`;
+  return `${[lead, ...joined].join(" ")}${grouping ? `, ${grouping}` : ""}.`;
 }
 
 function placedText(m: ContractManifest, d: Draft, locale: string): string {
@@ -241,19 +286,34 @@ function viewLines(c: Ctx, follows: Set<string>): { lines: string[]; click?: str
   for (const cb of spec.combine ?? []) {
     const cc: Ctx = { ...c, spec: { ...spec, data: cb.data } as Spec };
     const lead = (cb.data.measures ?? []).map((raw) => columnLabel(cc, measureOf(raw).as)).join(" and ");
-    const filters = (cb.data.where ?? []).map((w) => filterPhrase(cc, w, follows)).filter(Boolean);
+    const filters = (cb.data.where ?? []).map((w) => condPhrase(cc, w, follows)).filter(Boolean);
     lines.push(
       `Combined with ${lead || "rows"} from ${resourceLabel(m, cb.data.scan)}${filters.length ? ` ${filters.join(" ")}` : ""}, matched on ${cb.on.map((k) => columnLabel(c, k)).join(" and ")}.`,
     );
   }
-  for (const d of spec.derive ?? [])
-    lines.push(
-      `Computed: ${columnLabel(c, d.as)} = ${describeExpr(
-        d.value,
+  if (spec.component === "gauge") {
+    const e = (x: Parameters<typeof describeExpr>[0]) =>
+      describeExpr(
+        x,
         (col) => columnLabel(c, col),
         (p) => paramLabel(c, p),
-      )}.`,
+      );
+    lines.push(
+      `Shown on a scale from ${spec.encode.min !== undefined ? e(spec.encode.min) : "0"} to ${e(spec.encode.max)}${spec.encode.target ? `, with a target of ${e(spec.encode.target)}` : ""}.`,
     );
+  }
+  if (ir.having?.length) {
+    // Totals are named by what they add up ("sum of amount"), not by the field they read.
+    const measures = new Map((ir.measures ?? []).map((raw) => [measureOf(raw).as, measureOf(raw)]));
+    const t = tools(c, follows);
+    const label = (col: string) => {
+      const mo = measures.get(col);
+      return mo ? measurePhrase(c, mo.agg, mo.field, false, mo.p).toLowerCase() : t.label(col);
+    };
+    lines.push(`Only ${groupWord(c)} whose ${describeConds(ir.having, { ...t, label })}.`);
+  }
+  lines.push(...describeDerive(spec.derive ?? [], tools(c, follows)));
+  lines.push(...describeSteps(spec.steps ?? [], tools(c, follows)));
   if (spec.component === "sankey" && spec.encode.label === "share-of-source")
     lines.push(`Each flow is labelled with its share of the ${columnLabel(c, spec.encode.source)}'s total.`);
   if (spec.component === "sankey" && spec.otherBucket)
@@ -263,16 +323,54 @@ function viewLines(c: Ctx, follows: Set<string>): { lines: string[]; click?: str
   const order = ir.orderBy?.[0];
   if (order && ir.limit <= 50 && spec.component !== "sankey") lines.push(`Top ${ir.limit} by ${columnLabel(c, order[0])}${order[1] === "asc" ? ", lowest first" : ""}.`);
   for (const h of spec.highlight ?? []) {
-    const what = spec.component === "kpi" ? "The number" : spec.component === "bar" ? "Bars" : "Rows";
+    const what =
+      spec.component === "kpi" || spec.component === "gauge"
+        ? "The number"
+        : spec.component === "bar"
+          ? "Bars"
+          : spec.component === "pie"
+            ? "Slices"
+            : spec.component === "scatter"
+              ? "Points"
+              : "Rows";
+    const verb = what === "The number" ? "is" : "are";
+    if ("when" in h) {
+      lines.push(`${what} ${verb} marked ${TONE_TEXT[h.tone]} when ${describeConds(ruleConds(h), tools(c, follows))}.`);
+      continue;
+    }
     const v = scalarText(c, h.value);
     if (v.follows) follows.add(v.follows);
-    lines.push(`${what} ${spec.component === "kpi" ? "is" : "are"} marked ${TONE_TEXT[h.tone]} when ${columnLabel(c, h.field)} ${comparison(h.op, v.text)}.`);
+    lines.push(`${what} ${verb} marked ${TONE_TEXT[h.tone]} when ${columnLabel(c, h.field)} ${comparison(h.op, v.text)}.`);
   }
   void locale;
   if (!spec.onClick) return { lines };
+  if ("set" in spec.onClick) {
+    const target = spec.params?.[spec.onClick.set];
+    const name = target && !("bind" in target) ? midSentence(localize(target.label, c.locale, m.defaultLocale)) : spec.onClick.set;
+    return { lines, click: `Click an item to filter by its ${name}; click it again to clear.` };
+  }
   const n = m.navigation[spec.onClick.navigate];
   return { lines, click: `Click an item to ${n?.describe ? n.describe.charAt(0).toLowerCase() + n.describe.slice(1) : `open ${spec.onClick.navigate}`}.` };
 }
+
+/** Words for conditions over the view's own columns (having, steps, labels, highlight). */
+function tools(c: Ctx, follows: Set<string>): DescribeTools {
+  return {
+    label: (col) => columnLabel(c, col),
+    param: (p) => paramLabel(c, p),
+    value: (v) => {
+      const t = scalarText(c, v);
+      if (t.follows) follows.add(t.follows);
+      return t.text;
+    },
+    text: (t) => localize(t, c.locale, c.m.defaultLocale),
+  };
+}
+
+const groupWord = (c: Ctx) => {
+  const g = c.spec.data.groupBy ?? [];
+  return g.length ? plural(columnLabel(c, g[0])) : "results";
+};
 
 /** "is below 0", "is at most 7 days from today". */
 function comparison(op: string, value: string): string {
@@ -292,6 +390,17 @@ function paramLabel(c: { spec: { params?: Spec["params"] }; locale: string; m: C
   return humanize(name);
 }
 
+const REDUCE_WORDS: Record<string, string> = {
+  first: "",
+  last: "the last row's ",
+  sum: "the total of ",
+  avg: "the average of ",
+  min: "the lowest ",
+  max: "the highest ",
+  count: "the number of ",
+  slope: "the change per row in ",
+};
+
 function calcLines(spec: MetricsSpec | SeriesSpec, board: BoardSpec, m: ContractManifest, locale: string, labels: Map<string, string>): string[] {
   const L = (t: Record<string, string>) => localize(t, locale, m.defaultLocale);
   const pc = { spec: { params: board.params }, locale, m };
@@ -305,7 +414,14 @@ function calcLines(spec: MetricsSpec | SeriesSpec, board: BoardSpec, m: Contract
     return spec.items.map((it) => {
       labels.set(it.id, midSentence(L(it.label)));
       const tone = (it.highlight ?? []).map((h) => ` Marked ${TONE_TEXT[h.tone]} when it ${comparison(h.op, h.value.toLocaleString("en"))}.`).join("");
-      return `${L(it.label)} = ${text(it.value)}.${tone}`;
+      if (it.value) return `${L(it.label)} = ${text(it.value)}.${tone}`;
+      const f = it.from!;
+      const fc: Ctx = { m, spec: { component: "table", title: {}, ...f, params: board.params, encode: { columns: [{ field: f.col }] } } as Spec, opts: {}, locale };
+      const red = REDUCE_WORDS[f.reduce ?? "first"];
+      const source = [headline(fc, new Set()), ...describeDerive(f.derive ?? [], tools(fc, new Set())), ...describeSteps(f.steps ?? [], tools(fc, new Set()))].join(" ");
+      if (!red) return `${L(it.label)}, from the data: ${source}${tone}`;
+      const named = (f.data.measures ?? []).some((x) => measureOf(x).as === f.col) || (f.derive ?? []).some((d) => d.as === f.col);
+      return `${L(it.label)} = ${red}${named ? humanize(f.col) : columnLabel(fc, f.col)}, over the rows of: ${source}${tone}`;
     });
   }
   labels.set("x", midSentence(L(spec.x.label)));
@@ -345,11 +461,12 @@ export function describeDraft(d: Draft, m: ContractManifest, opts: DescribeOptio
   let gaps: Description["gaps"] = [];
   if (isBoard(body)) {
     const labels = new Map<string, string>();
-    lines.push(`A page of ${body.blocks.length} card${body.blocks.length === 1 ? "" : "s"}.`);
+    const tabNames = (body.tabs ?? []).map((t) => localize(t, locale, m.defaultLocale));
+    lines.push(`A page of ${body.blocks.length} card${body.blocks.length === 1 ? "" : "s"}${tabNames.length ? ` in ${tabNames.length} tabs: ${tabNames.join(", ")}` : ""}.`);
     body.blocks.forEach((b, i) => {
       const spec: BlockSpec = b.spec;
       const title = localize(spec.title, locale, m.defaultLocale);
-      const head = `${i + 1}. ${title || "Figures"}`;
+      const head = `${i + 1}. ${title || "Figures"}${tabNames.length ? ` [${tabNames[b.tab ?? 0] ?? ""}]` : ""}`;
       if (isView(spec)) {
         const { lines: vl, click: ck } = viewLines(ctxOf({ ...spec, params: body.params } as Spec), follows);
         lines.push(`${head} (${COMPONENT_WORD[spec.component]}): ${vl[0]}`, ...vl.slice(1), ...(ck ? [ck] : []));
@@ -385,6 +502,12 @@ const COMPONENT_WORD: Record<Spec["component"], string> = {
   kpi: "number",
   grid: "editable table",
   actionTable: "action table",
+  pie: "pie chart",
+  scatter: "scatter plot",
+  heatmap: "heatmap",
+  funnel: "funnel",
+  waterfall: "waterfall",
+  gauge: "gauge",
 };
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -443,7 +566,7 @@ function diffViews(a: Draft & { body: Spec }, b: Draft & { body: Spec }, m: Cont
     });
   const [ma, mb] = [ms(ca), ms(cb)];
   if (ma.join("|") !== mb.join("|")) out.push(`Measure: ${ma.join(", ") || "none"} → ${mb.join(", ") || "none"}`);
-  const fs = (c: Ctx) => (c.spec.data.where ?? []).map((w) => ({ key: JSON.stringify(w), text: filterPhrase(c, w, new Set()) }));
+  const fs = (c: Ctx) => (c.spec.data.where ?? []).map((w) => ({ key: JSON.stringify(w), text: condPhrase(c, w, new Set()) }));
   const [fa, fb] = [fs(ca), fs(cb)];
   const fbKeys = new Set(fb.map((x) => x.key)),
     faKeys = new Set(fa.map((x) => x.key));
@@ -457,6 +580,8 @@ function diffViews(a: Draft & { body: Spec }, b: Draft & { body: Spec }, m: Cont
   if (ta !== tb) out.push(`Title: ${ta} → ${tb}`);
   const dv = (s: Spec) => (s.derive ?? []).map((d) => d.as).join(", ");
   if (dv(a.body) !== dv(b.body)) out.push(`Computed: ${dv(a.body) || "none"} → ${dv(b.body) || "none"}`);
+  const st = (s: Spec) => (s.steps ?? []).map((x) => Object.keys(x)[0]).join(", ");
+  if (st(a.body) !== st(b.body)) out.push(`Steps: ${st(a.body) || "none"} → ${st(b.body) || "none"}`);
   const cbn = (s: Spec) => (s.combine ?? []).length;
   if (cbn(a.body) !== cbn(b.body)) out.push(`Combined queries: ${cbn(a.body)} → ${cbn(b.body)}`);
   const ob = (s: Spec) => (s.component === "sankey" ? s.otherBucket?.maxTargets : s.component === "bar" ? s.otherBucket?.maxCategories : undefined);

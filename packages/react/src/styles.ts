@@ -95,4 +95,12 @@ tr.bq-tone-bad td:first-child,tr.bq-tone-warn td:first-child,tr.bq-tone-good td:
 .bq-adjust input,.bq-adjust select{font:inherit;font-size:12px}
 .bq-discarded{opacity:.55}
 @media (max-width:640px){.bq-sheet{width:100%}}
+.bq-tabs{display:flex;gap:4px;border-bottom:1px solid var(--bq-border);margin:0 0 10px;flex-wrap:wrap}
+.bq-tab{font:inherit;font-size:13px;background:none;border:0;border-bottom:2px solid transparent;padding:6px 10px;cursor:pointer;color:var(--bq-muted)}
+.bq-tab-on{color:var(--bq-ink-d);border-bottom-color:var(--bq-accent-d)}
+.bq-chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;background:var(--bq-soft);border-radius:999px;padding:2px 4px 2px 10px}
+.bq-range{display:inline-flex;align-items:center;gap:4px;border:0;padding:0;margin:0}
+.bq-range legend{float:left;margin-right:6px;padding:0}
+.bq-gauge-value{text-align:center;margin-top:-28px}
+@media print{.bq-menu,.bq-params button,[data-bisque-export]{display:none!important}.bq-card{break-inside:avoid}}
 `;

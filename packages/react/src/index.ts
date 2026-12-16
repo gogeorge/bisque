@@ -11,5 +11,7 @@ export { paramValues, missingContext, useDraftQuery, useViewRun, type QueryState
 export { themeVars, chromeVars, DEFAULT_PALETTE, safePalette, type ChromeTheme } from "./theme";
 export { formatCell, inferFormat, compact, type Fmt } from "./format";
 export { t } from "./i18n";
+export { toCsv, fileName } from "./export";
+export { Pie, Scatter, Heatmap, Funnel, Waterfall, Gauge } from "./charts";
 export { ThemeControls, ThemeSwatches } from "./theme-controls";
 export { remoteExecutor, type RemoteExecutor, type RemoteTransport } from "./remote";

@@ -1,6 +1,6 @@
 import { BisqueError, MAX_ROWS, canonicalJson } from "@bisquejs/core";
 import type { ContractManifest } from "@bisquejs/contract";
-import { bucketDate, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "./schema";
+import { bucketDate, isLeaf, measureOf, type IR, type IRCondition, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
 
 export type Source = (resource: string) => Row[];
@@ -35,20 +35,37 @@ export function addDaysIso(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-function resolveScalar(v: IRScalar, opts: RunOptions): unknown {
+/** What a condition value is resolved against: the params' values and today's date. */
+export type ValueContext = { params?: Record<string, unknown>; today?: string };
+
+/** Returned for an optional param that is empty: the condition is dropped. */
+export const SKIP: unique symbol = Symbol("skip");
+
+const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+
+function resolveScalar(v: IRScalar, ctx: ValueContext): unknown {
   if (v && typeof v === "object" && "param" in v) {
-    if (!opts.params || !(v.param in opts.params)) throw new BisqueError(`param "${v.param}" has no value`);
-    return opts.params[v.param];
+    const has = !!ctx.params && v.param in ctx.params;
+    if (!has && !v.optional) throw new BisqueError(`param "${v.param}" has no value`);
+    let val = has ? ctx.params![v.param] : undefined;
+    if (v.part) val = val && typeof val === "object" ? (val as Record<string, unknown>)[v.part] : undefined;
+    if (v.optional && isEmpty(val)) return SKIP;
+    return val ?? null;
   }
-  if (v && typeof v === "object" && "today" in v) return addDaysIso(opts.today ?? new Date().toISOString().slice(0, 10), v.today);
+  if (v && typeof v === "object" && "today" in v) return addDaysIso(ctx.today ?? new Date().toISOString().slice(0, 10), v.today);
   return v;
 }
 
-function resolveValue(v: IRValue, opts: RunOptions): unknown {
-  return Array.isArray(v) ? v.map((x) => resolveScalar(x, opts)) : resolveScalar(v, opts);
+/** A condition's value, or SKIP when it reads an empty optional param. */
+export function resolveIRValue(v: IRValue, ctx: ValueContext): unknown {
+  if (!Array.isArray(v)) return resolveScalar(v, ctx);
+  return v.map((x) => resolveScalar(x, ctx)).filter((x) => x !== SKIP);
 }
 
-function cmp(a: unknown, op: string, b: unknown): boolean {
+const lower = (v: unknown) => String(v).toLowerCase();
+
+/** One comparison, with the executor's null rules: `!=`, `notIn` and `notContains` keep nulls; orderings never match null. */
+export function compareOp(a: unknown, op: string, b: unknown): boolean {
   switch (op) {
     case "=":
       return a === b || (a != null && b != null && String(a) === String(b));
@@ -66,6 +83,10 @@ function cmp(a: unknown, op: string, b: unknown): boolean {
       return (b as unknown[]).some((x) => x === a || String(x) === String(a));
     case "notIn":
       return !(b as unknown[]).some((x) => x === a || String(x) === String(a));
+    case "contains":
+      return a != null && b != null && lower(a).includes(lower(b));
+    case "notContains":
+      return !(a != null && b != null && lower(a).includes(lower(b)));
     case "isNull":
       return a == null;
     case "notNull":
@@ -74,13 +95,48 @@ function cmp(a: unknown, op: string, b: unknown): boolean {
   throw new BisqueError(`unknown operator ${op}`);
 }
 
+/**
+ * A condition tree on one row: true, false, or null when every comparison in
+ * it reads an empty optional param (then it is left out of its group).
+ */
+export function testCondition(c: IRCondition, get: (field: string) => unknown, ctx: ValueContext): boolean | null {
+  if (isLeaf(c)) {
+    const v = c.length === 3 ? resolveIRValue(c[2] as IRValue, ctx) : undefined;
+    if (v === SKIP) return null;
+    return compareOp(get(c[0]), c[1], v);
+  }
+  const results = ("any" in c ? c.any : c.all).map((x) => testCondition(x, get, ctx)).filter((x): x is boolean => x !== null);
+  if (!results.length) return null;
+  return "any" in c ? results.some(Boolean) : results.every(Boolean);
+}
+
+/** Every condition of a list holds (a dropped one counts as holding). */
+export function testConditions(conds: readonly IRCondition[] | undefined, get: (field: string) => unknown, ctx: ValueContext): boolean {
+  for (const c of conds ?? []) if (testCondition(c, get, ctx) === false) return false;
+  return true;
+}
+
 const clean = (n: number) => Math.round(n * 1e6) / 1e6;
 
-function aggregate(agg: string, field: string, rows: Row[]): unknown {
+/** One aggregate over rows, as Postgres computes it (percentile is percentile_cont; stddev is stddev_samp). */
+export function aggregate(agg: string, field: string, rows: Row[], p?: number): unknown {
   if (agg === "count") return field === "*" ? rows.length : rows.filter((r) => r[field] != null).length;
   const vals = rows.map((r) => r[field]).filter((v) => v != null);
   if (agg === "countDistinct") return new Set(vals.map(String)).size;
   if (!vals.length) return agg === "sum" ? 0 : null;
+  if (agg === "percentile") {
+    const sorted = (vals as number[]).slice().sort((a, b) => a - b);
+    const pos = (p ?? 0.5) * (sorted.length - 1);
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    return clean(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo));
+  }
+  if (agg === "stddev") {
+    if (vals.length < 2) return null;
+    const ns = vals as number[];
+    const mean = ns.reduce((a, b) => a + b, 0) / ns.length;
+    return clean(Math.sqrt(ns.reduce((a, b) => a + (b - mean) ** 2, 0) / (ns.length - 1)));
+  }
   if (agg === "sum") return clean((vals as number[]).reduce((a, b) => a + b, 0));
   if (agg === "avg") return clean((vals as number[]).reduce((a, b) => a + b, 0) / vals.length);
   // biome-ignore lint/complexity/useMathMinMax: also compares dates and strings, which Math.min would turn into NaN.
@@ -120,14 +176,7 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
     rows = rows.map((r) => ({ ...r, ...(idx.get(String(r[on])) ?? {}) }));
     inScope.add(j.to);
   }
-  const filter = (rs: Row[], conds: IRCond[]) => {
-    for (const c of conds) {
-      const f = qualify(ir.scan, c[0]);
-      const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
-      rs = rs.filter((r) => cmp(r[f], c[1], v));
-    }
-    return rs;
-  };
+  const filter = (rs: Row[], conds: readonly IRCondition[]) => (conds.length ? rs.filter((r) => testConditions(conds, (f) => r[qualify(ir.scan, f)], opts)) : rs);
   rows = filter(rows, ir.where ?? []);
   // A bucketed field reads as the first day of its period; filters above saw the raw date.
   const read = (r: Row, f: string) => {
@@ -150,8 +199,8 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
       const row: Row = {};
       for (const f of groupBy) row[f] = g[0] ? read(g[0], f) : null;
       for (const raw of ir.measures ?? []) {
-        const { agg, field, as, where } = measureOf(raw);
-        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), where ? filter(g, where) : g);
+        const { agg, field, as, where, p } = measureOf(raw);
+        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), where ? filter(g, where) : g, p);
       }
       return row;
     });
@@ -159,6 +208,7 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
     const select = ir.select ?? [];
     out = rows.map((r) => Object.fromEntries(select.map((f) => [f, read(r, f)])));
   }
+  if (ir.having?.length) out = out.filter((r) => testConditions(ir.having, (f) => r[f], opts));
   if (ir.orderBy?.length) {
     const keys = ir.orderBy;
     out.sort((a, b) => {

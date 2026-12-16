@@ -20,17 +20,25 @@ const COMPONENT_LABEL: Record<ComponentName, string> = {
   kpi: "Number",
   grid: "Editable grid",
   actionTable: "Action table",
+  pie: "Pie chart",
+  scatter: "Scatter plot",
+  heatmap: "Heatmap",
+  funnel: "Funnel",
+  waterfall: "Waterfall",
+  gauge: "Gauge",
 };
 
 /** Components a spec can switch to without changing its query. */
 export function compatibleComponents(spec: Spec): ComponentName[] {
-  if (spec.component === "grid" || spec.component === "actionTable") return [spec.component];
+  if (spec.component === "grid" || spec.component === "actionTable" || spec.component === "gauge") return [spec.component];
+  // Steps that regroup change the columns, so the query alone no longer says what fits.
+  if (spec.steps?.some((x) => "group" in x)) return [spec.component];
   const groups = spec.data.groupBy?.length ?? 0;
   const measures = spec.data.measures?.length ?? 0;
   if (!measures) return ["table"];
   if (groups === 0) return ["kpi", "table"];
-  if (groups === 1) return ["bar", "line", "area", "table"];
-  return ["sankey", "bar", "table"];
+  if (groups === 1) return ["bar", "line", "area", "pie", "funnel", "waterfall", ...(measures > 1 ? (["scatter"] as const) : []), "table"];
+  return ["sankey", "bar", "heatmap", ...(measures > 1 ? (["scatter"] as const) : []), "table"];
 }
 
 export function adjustables(d: Draft, m: ContractManifest): Adjustable[] {
@@ -116,8 +124,17 @@ export function switchComponent(s: Spec, to: ComponentName): Spec {
   if (s.component === to) return s;
   const groups = s.data.groupBy ?? [];
   const measures = (s.data.measures ?? []).map((x) => measureOf(x).as);
-  const keepHighlight = ["table", "kpi", "bar"].includes(to);
-  const base = { title: s.title, data: s.data, params: s.params, onClick: s.onClick, combine: s.combine, derive: s.derive, ...(keepHighlight ? { highlight: s.highlight } : {}) };
+  const keepHighlight = ["table", "kpi", "bar", "pie", "scatter", "funnel", "waterfall"].includes(to);
+  const base = {
+    title: s.title,
+    data: s.data,
+    params: s.params,
+    onClick: s.onClick,
+    combine: s.combine,
+    derive: s.derive,
+    steps: s.steps,
+    ...(keepHighlight ? { highlight: s.highlight } : {}),
+  };
   const value = measures[0];
   switch (to) {
     case "sankey":
@@ -131,6 +148,16 @@ export function switchComponent(s: Spec, to: ComponentName): Spec {
       return { component: "kpi", ...base, encode: { value } };
     case "table":
       return { component: "table", ...base, encode: { columns: [...groups, ...measures, ...(s.data.select ?? [])].map((field) => ({ field })) } };
+    case "pie":
+      return { component: "pie", ...base, encode: { label: groups[0], value } };
+    case "funnel":
+      return { component: "funnel", ...base, encode: { stage: groups[0], value } };
+    case "waterfall":
+      return { component: "waterfall", ...base, encode: { x: groups[0], value } };
+    case "heatmap":
+      return { component: "heatmap", ...base, encode: { x: groups[0], y: groups[1], value } };
+    case "scatter":
+      return { component: "scatter", ...base, encode: { x: measures[0], y: measures[1], ...(groups[0] ? { label: groups[0] } : {}) } };
     default:
       return s;
   }

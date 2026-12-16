@@ -15,7 +15,7 @@ const result = validateDraft(draft, manifest, { role: "member" }); // the host i
 const text = describeDraft(draft, manifest); // descriptions come from code
 ```
 
-The L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params, and boards of up to 8 cards with `metrics` and `series` calculators), formulas (`expr`, `evalExpr`), `derive`, `combine` and `highlight` on views, bucketed diagnostics, theme-token
+The L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, pie, scatter, heatmap, funnel, waterfall, gauge, params with filter controls, and tabbed boards with `metrics` and `series` calculators), formulas (`expr`, `evalExpr`), `derive` (formulas, window columns, case labels), `steps` (`runPipeline`), `combine` and `highlight` on views, bucketed diagnostics, theme-token
 validation, templates, and the automation schema and runner.
 
 Every Bisque package shares one version; see the [changelog](https://github.com/gogeorge/bisque/blob/main/CHANGELOG.md). Documentation lives in the

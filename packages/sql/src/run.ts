@@ -1,6 +1,6 @@
 import { BisqueError, problem, type Role } from "@bisquejs/core";
 import { canRead, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
-import { ServerQueryRequestSchema, resolveMatches, validateIR, type IR, type QueryResult, type Row } from "@bisquejs/ir";
+import { ServerQueryRequestSchema, condLeaves, resolveMatches, validateIR, type IR, type QueryResult, type Row } from "@bisquejs/ir";
 import { TOTAL_COLUMN, compileSql, normalizeRow, quoteIdent, scopedFrom, type Scope, type TableSource } from "./compile";
 
 /**
@@ -45,7 +45,7 @@ export async function runSql(ir: IR, opts: RunSqlOptions): Promise<QueryResult> 
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
   let resolved = ir;
   let resolution: QueryResult["resolution"] = [];
-  const matches = (ir.where ?? []).filter((c) => c[1] === "match");
+  const matches = condLeaves(ir.where).filter((c) => c[1] === "match");
   if (matches.length) {
     // Fetch each matched field's values once, then let the shared resolver decide.
     const known = new Map<string, Row[]>();

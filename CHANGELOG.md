@@ -11,6 +11,11 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 - **Query IR:** `bucket` for dates (day to year) and a `where` per measure, in the in-memory executor and in `@bisquejs/sql` (`date_trunc`, `FILTER`).
 - **Gaps:** a board names what it could not build, with a reason from a fixed list; the host words it.
 - **`examples/finance-fixture`**: an invoicing contract and the CFO early-warning board.
+- **Analysis parts** (see the README's "Analysis parts"): `any`/`all` condition groups and `contains`/`notContains` in the IR; `having`; `percentile` and `stddev` measures; window columns (`prev`, `next`, `shift`, `running`, `moving`, `rank`, `share`, `trend`) and `cases` labels in `derive`; `steps` (`derive`, `filter`, `group`, `sort`, `top` with `rest`, `forecast`); `date`, `dateRange`, `text` and `pick` params, `select` options `from` a query, optional params and `part`; `onClick.set` (click-to-filter); `highlight` rules with `when`; `pie`, `scatter`, `heatmap`, `funnel`, `waterfall` and `gauge`; board `tabs`; metrics `from` the data. All run the same in memory and in `@bisquejs/sql` where they are part of the query.
+- **Exports.** Contracts may declare `exports: { csv?, print?, roles? }`; `canExport` in `@bisquejs/contract`. Absent, there is no download or print button, and the manifest (and its hash) is unchanged.
+- Automation cards include a `having` threshold; query descriptions join filters with "and" and name the resource a total is taken over.
+- **`examples/finance-fixture`** adds `analysisDraft`; the 4caster stand-in adds `salesTrendsDraft`.
+- Breaking for code that reads specs: `derive` items are a union (formula, `window`, `cases`); `highlight` rules may be `{ when, tone }`; `onClick` may be `{ set, value }`; a `select` param's `options` is optional (it may have `from`); IR `where` items may be groups (use `isLeaf`, `condLeaves`, `mapLeaves`). Boards allow 8 cards and 12 queries per tab rather than per board.
 - `Draft.body` is now `Body` (`Spec` or `BoardSpec`); use `isBoard`, `isView` and `viewsOf` where code assumed a single view.
 
 ## 0.3.0

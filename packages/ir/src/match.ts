@@ -1,5 +1,5 @@
 import type { ContractManifest } from "@bisquejs/contract";
-import type { IR, IRCond, Row } from "./schema";
+import { isLeaf, type IR, type IRCondition, type Row } from "./schema";
 
 /**
  * Symbolic `match` filters (issue I2). The model writes the user's words —
@@ -20,10 +20,11 @@ export function normalize(s: string): string {
 }
 
 export function resolveMatches(ir: IR, src: (r: string) => Row[], m: ContractManifest): { ir: IR; resolution: MatchResolution[] } {
-  if (!ir.where?.some((c) => c[1] === "match")) return { ir, resolution: [] };
+  // match sits only at the top of the query's own where (the validator refuses it elsewhere).
+  if (!ir.where?.some((c) => isLeaf(c) && c[1] === "match")) return { ir, resolution: [] };
   const resolution: MatchResolution[] = [];
-  const where = ir.where.map((c): IRCond => {
-    if (c[1] !== "match") return c;
+  const where = ir.where.map((c): IRCondition => {
+    if (!isLeaf(c) || c[1] !== "match") return c;
     const name = c[0].includes(".") ? c[0] : `${ir.scan}.${c[0]}`;
     const dot = name.indexOf(".");
     const [resource, field] = [name.slice(0, dot), name.slice(dot + 1)];
@@ -65,7 +66,7 @@ export function pickMatch(ir: IR, field: string, literal: string, value: string)
   return {
     ...ir,
     where: ir.where?.map((c) => {
-      if (c[0] !== field || c[1] !== "match") return c;
+      if (!isLeaf(c) || c[0] !== field || c[1] !== "match") return c;
       const lits = Array.isArray(c[2]) ? c[2] : [c[2]];
       return [c[0], "match", lits.map((l) => (l === literal ? value : l))];
     }),

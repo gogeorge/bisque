@@ -3,6 +3,7 @@ import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisquejs/
 import {
   DiagnosticsSchema,
   isBoard,
+  pipelineNames,
   PushRequestSchema,
   ProposeRequestSchema,
   repairReason,
@@ -323,10 +324,7 @@ export class Conductor {
     if (isBoard(view)) throw new ConductorError(400, "boards take no diagnostics");
     // Keys must be column names of this proposal's queries or computed columns: names from the spec, never values.
     const queries = [view.data, ...(view.combine ?? []).map((c) => c.data)];
-    const columns = new Set([
-      ...queries.flatMap((q) => [...(q.groupBy ?? []), ...(q.select ?? []), ...(q.measures ?? []).map((x) => x.as)]),
-      ...(view.derive ?? []).map((x) => x.as),
-    ]);
+    const columns = new Set([...queries.flatMap((q) => [...(q.groupBy ?? []), ...(q.select ?? []), ...(q.measures ?? []).map((x) => x.as)]), ...pipelineNames(view)]);
     for (const k of [...Object.keys(d.distinct), ...Object.keys(d.nullShare)])
       if (!columns.has(k)) throw new ConductorError(400, `diagnostics key ${k} is not a column of the proposal`);
     const reason = repairReason(d);
