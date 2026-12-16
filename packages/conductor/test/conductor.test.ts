@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { signToken } from "@bisquejs/core";
 import { contractHash, toManifest } from "@bisquejs/contract";
-import { contract, sankeyDraft, expiringDraft } from "../../../examples/4caster-fixture/src";
+import { contract, sankeyDraft, expiringDraft, breakEvenDraft, earlyWarningDraft } from "../../../examples/4caster-fixture/src";
 import {
   createConductorApp,
   fileProposals,
@@ -180,6 +180,16 @@ describe("diagnostics", () => {
     expect((await post(url, { ...good, proposal: p.proposalId, rows: 58 })).status).toBe(400);
     expect((await post(url, { ...good, proposal: p.proposalId, sample: [{ name: "Metro", value: 1200 }] })).status).toBe(400);
     expect((await post(url, { ...good, proposal: p.proposalId, distinct: { Metro: "1" } })).status).toBe(400);
+  });
+
+  it("accepts a board proposal and refuses diagnostics for it", async () => {
+    for (const draft of [breakEvenDraft, earlyWarningDraft]) {
+      const { propose, post } = await setup(() => [toolUse("propose_spec", { draft })]);
+      const p = await (await propose("a page")).json();
+      expect(p).toMatchObject({ type: "proposal" });
+      expect(p.draft.body.component).toBe("board");
+      expect((await post(`/v1/proposals/${p.proposalId}/diagnostics`, { ...good, proposal: p.proposalId })).status).toBe(400);
+    }
   });
 
   it("only the proposing user can send diagnostics", async () => {

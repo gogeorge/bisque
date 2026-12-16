@@ -1,6 +1,6 @@
 import { BisqueError, MAX_ROWS } from "@bisquejs/core";
 import type { ContractManifest, FieldType } from "@bisquejs/contract";
-import { addDaysIso, measureOf, type IR, type IRScalar, type IRValue, type Row } from "@bisquejs/ir";
+import { addDaysIso, BUCKETS, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "@bisquejs/ir";
 
 /**
  * Where a resource's rows live. A string names a table or view (`"orders"`,
@@ -128,7 +128,7 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
     return out;
   };
 
-  const conds = (ir.where ?? []).map((c) => {
+  const condSql = (c: IRCond) => {
     const { expr } = fieldType(c[0]);
     const op = c[1];
     if (op === "isNull") return `${expr} IS NULL`;
@@ -149,43 +149,56 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
     if (op === "!=") return `${expr} IS DISTINCT FROM ${bind(v)}`;
     if (op === "<" || op === "<=" || op === ">" || op === ">=") return `${expr} ${op} ${bind(v)}`;
     throw new BisqueError(`unknown operator ${op}`);
-  });
+  };
+  const conds = (ir.where ?? []).map(condSql);
   if (conds.length) sql += ` WHERE ${conds.join(" AND ")}`;
 
   // Dates leave the database as YYYY-MM-DD text, the form the in-memory executor holds them in.
   const out = (expr: string, type: FieldType) => (type === "date" ? `to_char((${expr})::date, 'YYYY-MM-DD')` : expr);
+  // A bucketed field is the first day of its period, grouped and returned as a date (weeks start on Monday in both).
+  const read = (name: string): { expr: string; type: FieldType } => {
+    const f = fieldType(name);
+    const period = ir.bucket?.[name];
+    if (!period) return f;
+    if (!(BUCKETS as readonly string[]).includes(period)) throw new BisqueError(`unknown bucket ${period}`);
+    if (f.type !== "date" && f.type !== "datetime") throw new BisqueError(`${name} is not a date`);
+    return { expr: `date_trunc('${period}', (${f.expr})::date)::date`, type: "date" };
+  };
   const columns: SqlColumn[] = [];
   const projections: string[] = [];
   const grouping = !!(ir.groupBy?.length || ir.measures?.length);
   if (grouping) {
     const groupExprs: string[] = [];
     for (const g of ir.groupBy ?? []) {
-      const f = fieldType(g);
+      const f = read(g);
       groupExprs.push(f.expr);
       projections.push(`${out(f.expr, f.type)} AS ${quoteIdent(g)}`);
       columns.push({ name: g, type: f.type });
     }
     for (const raw of ir.measures ?? []) {
-      const { agg, field, as } = measureOf(raw);
+      const { agg, field, as, where } = measureOf(raw);
+      if (where?.some((c) => c[1] === "match")) throw new BisqueError("match is not allowed in a measure's filter");
+      // Postgres aggregate FILTER: the same rows runIR keeps for the measure.
+      const fl = where?.length ? ` FILTER (WHERE ${where.map(condSql).join(" AND ")})` : "";
       if (agg === "count" && field === "*") {
-        projections.push(`count(*) AS ${quoteIdent(as)}`);
+        projections.push(`count(*)${fl} AS ${quoteIdent(as)}`);
         columns.push({ name: as, type: "number", agg });
         continue;
       }
       const f = fieldType(field);
       const expr =
         agg === "sum"
-          ? `COALESCE(sum(${f.expr}), 0)`
+          ? `COALESCE(sum(${f.expr})${fl}, 0)`
           : agg === "avg"
-            ? `avg(${f.expr})`
+            ? `avg(${f.expr})${fl}`
             : agg === "count"
-              ? `count(${f.expr})`
+              ? `count(${f.expr})${fl}`
               : agg === "countDistinct"
-                ? `count(DISTINCT ${f.expr})`
+                ? `count(DISTINCT ${f.expr})${fl}`
                 : agg === "min"
-                  ? out(`min(${f.expr})`, f.type)
+                  ? out(`min(${f.expr})${fl}`, f.type)
                   : agg === "max"
-                    ? out(`max(${f.expr})`, f.type)
+                    ? out(`max(${f.expr})${fl}`, f.type)
                     : null;
       if (!expr) throw new BisqueError(`unknown aggregate ${agg}`);
       projections.push(`${expr} AS ${quoteIdent(as)}`);
@@ -194,7 +207,7 @@ export function compileSql(ir: IR, opts: SqlCompileOptions): CompiledQuery {
     if (groupExprs.length) sql += ` GROUP BY ${groupExprs.join(", ")}`;
   } else {
     for (const s of ir.select ?? []) {
-      const f = fieldType(s);
+      const f = read(s);
       projections.push(`${out(f.expr, f.type)} AS ${quoteIdent(s)}`);
       columns.push({ name: s, type: f.type });
     }

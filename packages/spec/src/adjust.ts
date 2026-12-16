@@ -1,7 +1,7 @@
 import { MAX_ROWS } from "@bisquejs/core";
 import type { ContractManifest } from "@bisquejs/contract";
 import { measureOf } from "@bisquejs/ir";
-import type { ComponentName, Draft, Spec } from "./schema";
+import { isBoard, type ComponentName, type Draft, type Spec } from "./schema";
 
 /**
  * The Adjust panel (issue I8): small edits generated from the spec itself and
@@ -34,6 +34,8 @@ export function compatibleComponents(spec: Spec): ComponentName[] {
 }
 
 export function adjustables(d: Draft, m: ContractManifest): Adjustable[] {
+  // A board is refined by asking; its cards have no one-click controls.
+  if (isBoard(d.body)) return [];
   const s = d.body;
   const out: Adjustable[] = [];
   const comps = compatibleComponents(s);
@@ -84,6 +86,7 @@ export function adjustables(d: Draft, m: ContractManifest): Adjustable[] {
 
 /** Applies one Adjust control. The result must still pass host validation. */
 export function applyAdjustment(d: Draft, id: string, value: string | number): Draft {
+  if (isBoard(d.body)) return d;
   const s = structuredClone(d.body) as Spec;
   switch (id) {
     case "component":
@@ -113,7 +116,8 @@ export function switchComponent(s: Spec, to: ComponentName): Spec {
   if (s.component === to) return s;
   const groups = s.data.groupBy ?? [];
   const measures = (s.data.measures ?? []).map((x) => measureOf(x).as);
-  const base = { title: s.title, data: s.data, params: s.params, onClick: s.onClick };
+  const keepHighlight = ["table", "kpi", "bar"].includes(to);
+  const base = { title: s.title, data: s.data, params: s.params, onClick: s.onClick, combine: s.combine, derive: s.derive, ...(keepHighlight ? { highlight: s.highlight } : {}) };
   const value = measures[0];
   switch (to) {
     case "sankey":

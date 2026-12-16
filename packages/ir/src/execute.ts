@@ -1,6 +1,6 @@
 import { BisqueError, MAX_ROWS, canonicalJson } from "@bisquejs/core";
 import type { ContractManifest } from "@bisquejs/contract";
-import { measureOf, type IR, type IRScalar, type IRValue, type Row } from "./schema";
+import { bucketDate, measureOf, type IR, type IRCond, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
 
 export type Source = (resource: string) => Row[];
@@ -120,17 +120,27 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
     rows = rows.map((r) => ({ ...r, ...(idx.get(String(r[on])) ?? {}) }));
     inScope.add(j.to);
   }
-  for (const c of ir.where ?? []) {
-    const f = qualify(ir.scan, c[0]);
-    const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
-    rows = rows.filter((r) => cmp(r[f], c[1], v));
-  }
+  const filter = (rs: Row[], conds: IRCond[]) => {
+    for (const c of conds) {
+      const f = qualify(ir.scan, c[0]);
+      const v = c.length === 3 ? resolveValue(c[2] as IRValue, opts) : undefined;
+      rs = rs.filter((r) => cmp(r[f], c[1], v));
+    }
+    return rs;
+  };
+  rows = filter(rows, ir.where ?? []);
+  // A bucketed field reads as the first day of its period; filters above saw the raw date.
+  const read = (r: Row, f: string) => {
+    const v = r[qualify(ir.scan, f)] ?? null;
+    const period = ir.bucket?.[f];
+    return period ? bucketDate(v, period) : v;
+  };
   let out: Row[];
   if (ir.groupBy?.length || ir.measures?.length) {
     const groupBy = ir.groupBy ?? [];
     const groups = new Map<string, Row[]>();
     for (const r of rows) {
-      const k = JSON.stringify(groupBy.map((g) => r[qualify(ir.scan, g)] ?? null));
+      const k = JSON.stringify(groupBy.map((g) => read(r, g)));
       const g = groups.get(k);
       if (g) g.push(r);
       else groups.set(k, [r]);
@@ -138,16 +148,16 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
     if (!groupBy.length && !groups.size) groups.set("[]", []);
     out = [...groups.values()].map((g) => {
       const row: Row = {};
-      for (const f of groupBy) row[f] = g[0]?.[qualify(ir.scan, f)] ?? null;
+      for (const f of groupBy) row[f] = g[0] ? read(g[0], f) : null;
       for (const raw of ir.measures ?? []) {
-        const { agg, field, as } = measureOf(raw);
-        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), g);
+        const { agg, field, as, where } = measureOf(raw);
+        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), where ? filter(g, where) : g);
       }
       return row;
     });
   } else {
     const select = ir.select ?? [];
-    out = rows.map((r) => Object.fromEntries(select.map((f) => [f, r[qualify(ir.scan, f)] ?? null])));
+    out = rows.map((r) => Object.fromEntries(select.map((f) => [f, read(r, f)])));
   }
   if (ir.orderBy?.length) {
     const keys = ir.orderBy;

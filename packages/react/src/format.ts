@@ -8,6 +8,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export function inferFormat(col: Column | undefined): Fmt {
   if (!col) return "text";
+  if (col.format) return col.format;
+  if (col.bucket === "month" || col.bucket === "quarter") return "month";
   if (col.type === "number") return col.unit && /ron|eur|usd|money|price/i.test(col.unit) ? "money" : "number";
   if (col.type === "date" || col.type === "datetime") return "date";
   if (col.source?.field === "month") return "month";

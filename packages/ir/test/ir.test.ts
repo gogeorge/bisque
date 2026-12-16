@@ -150,6 +150,50 @@ describe("in-memory executor", () => {
     expect(res.rows.every((r) => (r.earliest as string) <= "2026-12-02")).toBe(true);
   });
 
+  it("groups a date by calendar period, after filtering on the raw date", async () => {
+    const res = await run({
+      scan: "order_lines",
+      where: [["delivery_date", ">=", "2026-09-15"]],
+      groupBy: ["delivery_date"],
+      bucket: { delivery_date: "month" },
+      measures: [{ sum: "qty_pieces", as: "pieces" }],
+      orderBy: [["delivery_date", "asc"]],
+      limit: 50,
+    });
+    expect(res.rows.length).toBeGreaterThan(1);
+    expect(res.rows.every((r) => /^\d{4}-\d{2}-01$/.test(r.delivery_date as string))).toBe(true);
+    const all = store.order_lines.filter((l) => l.delivery_date >= "2026-09-15").reduce((a, l) => a + l.qty_pieces, 0);
+    expect(res.rows.reduce((a, r) => a + (r.pieces as number), 0)).toBe(all);
+  });
+
+  it("validates buckets: only date fields that are output columns", () => {
+    const base = { scan: "order_lines", groupBy: ["delivery_date"], measures: [{ count: "*", as: "n" }], limit: 50 };
+    expect(validateIR({ ...base, bucket: { delivery_date: "month" } }, m).columns.delivery_date).toMatchObject({ type: "date", bucket: "month" });
+    expect(validateIR({ ...base, bucket: { qty_pieces: "month" } }, m).problems[0].message).toMatch(/groupBy or select/);
+    expect(validateIR({ ...base, groupBy: ["qty_pieces"], bucket: { qty_pieces: "month" } }, m).problems[0].message).toMatch(/only date fields/);
+    expect(validateIR({ ...base, bucket: { delivery_date: "fortnight" } }, m).ok).toBe(false);
+  });
+
+  it("filters a measure on its own, so one query can split income from expenses", async () => {
+    const ir: IR = {
+      scan: "stock_lots",
+      measures: [
+        { sum: "qty_pieces", as: "all" },
+        { sum: "qty_pieces", as: "soon", where: [["expiry_date", "<=", { today: 30 }]] },
+        { sum: "qty_pieces", as: "later", where: [["expiry_date", ">", { today: 30 }]] },
+        { count: "*", as: "none", where: [["qty_pieces", "<", 0]] },
+      ],
+      limit: 1,
+    };
+    expect(validateIR(ir, m).problems).toEqual([]);
+    const [row] = (await run(ir)).rows;
+    expect((row.soon as number) + (row.later as number)).toBe(row.all);
+    expect(row.soon).toBeGreaterThan(0);
+    expect(row.none).toBe(0);
+    expect(validateIR({ ...ir, measures: [{ count: "*", as: "n", where: [["nope", "=", 1]] }] }, m).problems[0].path).toBe("measures.0.where.0.0");
+    expect(validateIR({ ...ir, measures: [{ count: "*", as: "n", where: [["id", "match", ["x"]]] }] }, m).problems[0].message).toMatch(/match is for the query's own where/);
+  });
+
   it("resolves match filters locally, with ambiguity reported, not guessed", async () => {
     const res = await run({ ...sankeyIR, where: [...sankeyIR.where!, ["key_accounts.name", "match", ["metro", "tabac"]]] }, { month: "2026-10-01" });
     expect(new Set(res.rows.map((r) => r["key_accounts.name"]))).toEqual(new Set(["Metro", "TABAC"]));

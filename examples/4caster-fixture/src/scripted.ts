@@ -1,4 +1,4 @@
-import { expiringDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
+import { breakEvenDraft, earlyWarningDraft, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
 
 /**
  * A rule-based stand-in for the model, so the demo and the tests can run
@@ -126,6 +126,14 @@ export function demoBrain(messages: Msg[]): BrainTurn {
     return {
       tool: "explain_limit",
       input: { message: "Changing the sidebar, labels or colours is not available yet in this version.", capability: "personalization (navigation and labels)" },
+    };
+  // Boards: a calculator over typed numbers, and a multi-card page that names what the app cannot show.
+  if (/break.?even|contribution margin/.test(prompt))
+    return { tool: "propose_spec", input: { draft: clone(breakEvenDraft), note: "Everything is computed from the numbers you type; nothing is read or saved from your records." } };
+  if (/early warning|cfo|financial health/.test(prompt))
+    return {
+      tool: "propose_spec",
+      input: { draft: clone(earlyWarningDraft), note: "4caster shares no invoices, supplier payments, costs or cash with Bisque, so those parts are listed as not included." },
     };
   if (/delete|remove all|wipe/.test(prompt))
     return { tool: "explain_limit", input: { message: "Added features cannot delete orders. Use Imports → Undo in 4caster for that.", capability: "delete orders" } };

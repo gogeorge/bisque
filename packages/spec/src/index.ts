@@ -11,3 +11,5 @@ export * from "./protocol";
 export * from "./theme";
 export * from "./template";
 export * from "./automation";
+export * from "./expr";
+export * from "./compute";

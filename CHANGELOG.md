@@ -2,6 +2,17 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## Unreleased
+
+- **Boards.** A spec's body can be `component: "board"`: up to 8 cards (views, `metrics`, `series`) on one page with shared params, at most 12 queries. The conductor proposes one for multi-part requests and calculators; `describeDraft` and `diffDrafts` describe them card by card. Boards take no diagnostics.
+- **Formulas** (`Expr`, `checkExpr`, `evalExpr`, `describeExpr`): a small arithmetic AST over columns and params, bounded in depth and size, with empty results instead of `Infinity`.
+- **What-if calculators.** `metrics` and `series` cards, and number params (`control: "number"`), compute in the browser from the user's inputs; nothing is sent or saved.
+- **Views:** `derive`, `combine` (up to two extra queries merged on key columns), `highlight` (`bad`/`warn`/`good` tones on fixed classes). `runView` and `toneOf` in `@bisquejs/spec`; `useViewRun` in `@bisquejs/react`. Bar charts handle negative values.
+- **Query IR:** `bucket` for dates (day to year) and a `where` per measure, in the in-memory executor and in `@bisquejs/sql` (`date_trunc`, `FILTER`).
+- **Gaps:** a board names what it could not build, with a reason from a fixed list; the host words it.
+- **`examples/finance-fixture`**: an invoicing contract and the CFO early-warning board.
+- `Draft.body` is now `Body` (`Spec` or `BoardSpec`); use `isBoard`, `isView` and `viewsOf` where code assumed a single view.
+
 ## 0.3.0
 
 - **Published on npm.** The packages are public under the [`@bisquejs`](https://www.npmjs.com/org/bisquejs) scope: `@bisque/core` is now `@bisquejs/core`, `@bisque/react` is `@bisquejs/react`, and so on for all ten. Hosts install them as ordinary dependencies instead of vendoring `out/*.tgz`. Update every import and the `@bisque/*` entries in `package.json`; nothing else about the packages changed. (0.3.0 went out briefly under a `@crasi/bisque-*` scope, now deprecated; the code is the same.)

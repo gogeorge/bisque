@@ -149,6 +149,37 @@ const cases: [string, IR][] = [
   ],
   ["group without measures", { scan: "products", groupBy: ["brand"], limit: 50 }],
   ["count of a nullable field", { scan: "products", measures: [{ count: "brand", as: "with_brand" }], limit: 1 }],
+  [
+    "a date grouped by month, week, quarter and year",
+    {
+      scan: "order_lines",
+      groupBy: ["delivery_date"],
+      bucket: { delivery_date: "month" },
+      measures: [{ sum: "qty_pieces", as: "pieces" }],
+      orderBy: [["delivery_date", "asc"]],
+      limit: 50,
+    },
+  ],
+  ["weeks start on Monday", { scan: "order_lines", groupBy: ["delivery_date"], bucket: { delivery_date: "week" }, measures: [{ count: "*", as: "n" }], limit: 200 }],
+  ["quarters", { scan: "order_lines", groupBy: ["delivery_date"], bucket: { delivery_date: "quarter" }, measures: [{ count: "*", as: "n" }], limit: 50 }],
+  ["years, in a plain select", { scan: "stock_lots", select: ["id", "expiry_date"], bucket: { expiry_date: "year" }, orderBy: [["id", "asc"]], limit: 500 }],
+  [
+    "measures with their own filters",
+    {
+      scan: "sales",
+      join: [{ on: "key_account_id", to: "key_accounts" }],
+      groupBy: ["month"],
+      measures: [
+        { sum: "value_ron", as: "metro", where: [["key_accounts.name", "=", "Metro"]] },
+        { sum: "value_ron", as: "rest", where: [["key_accounts.name", "!=", "Metro"]] },
+        { count: "*", as: "big", where: [["qty_pieces", ">=", 100]] },
+        { max: "qty_pieces", as: "most", where: [["key_accounts.name", "in", ["Metro", "TABAC"]]] },
+        { sum: "value_ron", as: "none", where: [["qty_pieces", "<", 0]] },
+      ],
+      orderBy: [["month", "asc"]],
+      limit: 50,
+    },
+  ],
 ];
 
 describe("runSql matches the in-memory executor", () => {
@@ -257,6 +288,12 @@ describe("custody and scoping", () => {
   it('adds no filter for scope "database", which leaves tenancy to RLS', () => {
     const q = compileSql({ scan: "products", select: ["id"], limit: 5 }, { manifest: m, scope: "database" });
     expect(q.text).toBe('SELECT "products"."id" AS "id", count(*) OVER () AS "bisque:total" FROM "products" AS "products" LIMIT $1');
+  });
+
+  it("refuses a match inside a measure's filter", () => {
+    expect(() =>
+      compileSql({ scan: "products", measures: [{ count: "*", as: "n", where: [["name", "match", ["x"]]] }], limit: 1 }, { manifest: m, scope: () => ({ tenant_id: "t1" }) }),
+    ).toThrow(/match/);
   });
 
   it("refuses an unresolved match, an undeclared join and a field outside the contract", () => {

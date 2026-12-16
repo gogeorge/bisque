@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defineBisque, toManifest, z } from "@bisquejs/contract";
 import { contract, expiringDraft, sankeyDraft } from "../../../examples/4caster-fixture/src";
-import { describeTheme, fromTemplate, mergeTheme, templateDisclosure, toTemplate, validateDraft, validateThemeTokens, type Draft } from "../src";
+import { describeTheme, fromTemplate, mergeTheme, templateDisclosure, toTemplate, validateDraft, validateThemeTokens, type Draft, type Spec } from "../src";
 
 const m = toManifest(contract);
 
@@ -67,13 +67,13 @@ describe("templates", () => {
     const t = toTemplate(sankeyDraft as unknown as Draft, m);
     expect(fromTemplate({ ...t, app: "other" }, m, { role: "member" }).problems[0].message).toMatch(/for other/);
     const broken = structuredClone(t);
-    broken.draft.body.data.scan = "nope";
+    (broken.draft.body as Spec).data.scan = "nope";
     expect(fromTemplate(broken, m, { role: "member" }).ok).toBe(false);
   });
 
   it("lists every title, label and filter value an author would publish", () => {
     const d = structuredClone(sankeyDraft) as unknown as Draft;
-    d.body.data.where = [...(d.body.data.where ?? []), ["key_accounts.name", "match", ["Metro", "TABAC"]]];
+    (d.body as Spec).data.where = [...((d.body as Spec).data.where ?? []), ["key_accounts.name", "match", ["Metro", "TABAC"]]];
     const disc = templateDisclosure(d);
     expect(disc.text).toContain("Sales flow: key account → product");
     expect(disc.values).toEqual(["Metro", "TABAC"]);

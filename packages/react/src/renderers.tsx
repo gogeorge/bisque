@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Column, Row } from "@bisquejs/ir";
-import type { Spec } from "@bisquejs/spec";
+import type { MetricsSpec, MetricValue, SeriesSpec, Spec, Tone } from "@bisquejs/spec";
 import { compact, formatCell, inferFormat, type Fmt } from "./format";
 import { localize } from "@bisquejs/spec";
 
@@ -20,7 +20,13 @@ export type RendererProps<S extends Spec = Spec> = {
   onItemClick?: (row: Row) => void;
   onEdit?: (row: Row, column: string, value: unknown) => Promise<boolean>;
   onAction?: (rows: { row: Row; inputs: Record<string, unknown> }[]) => Promise<void>;
+  /** The highlight tone for a row (a KPI's single row, a bar's row), from the spec's `highlight` rules. */
+  toneOf?: (row: Row) => Tone | undefined;
 };
+
+/** Tone colours as CSS variables a host can set; the spec only ever names the tone. */
+export const TONE_FILL: Record<Tone, string> = { bad: "var(--bq-bad, #c0392b)", warn: "var(--bq-warn, #b7791f)", good: "var(--bq-good, #2f855a)" };
+const toneClass = (t: Tone | undefined) => (t ? ` bq-tone-${t}` : "");
 
 const OTHER = "Other";
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
@@ -225,7 +231,18 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   const horizontal = kind === "bar" && (p.spec.encode.horizontal ?? cats.length > 10);
   const get = (c: string, s: string) => val.get(`${c}\u0000${s}`) ?? 0;
   const maxV = niceMax(Math.max(...cats.map((c) => (stacked ? seriesKeys.reduce((a, s) => a + get(c, s), 0) : Math.max(...seriesKeys.map((s) => get(c, s)))))));
+  // Below zero (a loss, a negative margin): unstacked charts extend the axis down; stacks stay from zero.
+  const lowest = stacked ? 0 : Math.min(0, ...cats.flatMap((c) => seriesKeys.map((s) => get(c, s))));
+  const minV = lowest < 0 ? -niceMax(-lowest) : 0;
+  const span = maxV - minV;
   const color = (i: number) => p.palette[i % p.palette.length];
+  // A single-series bar takes its row's highlight tone.
+  const fillOf = (c: string, j: number) => {
+    const t = kind === "bar" && !series && seriesKeys.length === 1 && model.firstRow.has(c) ? p.toneOf?.(model.firstRow.get(c)!) : undefined;
+    return t ? TONE_FILL[t] : color(j);
+  };
+  const xFmt = fmtOf(p, x);
+  const xText = (c: string) => (c === OTHER || c === "—" ? c : xFmt === "date" || xFmt === "month" ? formatCell(c, xFmt, p.locale) : c);
   const fmt = fmtOf(p, ys[0]);
   const legend = seriesKeys.length > 1 && (
     <div className="bq-legend">
@@ -238,14 +255,15 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
     </div>
   );
   const click = (c: string) => (p.onItemClick && model.firstRow.has(c) ? () => p.onItemClick!(model.firstRow.get(c)!) : undefined);
-  const tip = (c: string, s: string) => `${c}${seriesKeys.length > 1 ? ` · ${series ? s : colLabel(p, s)}` : ""}: ${formatCell(get(c, s), fmt, p.locale)}`;
+  const tip = (c: string, s: string) => `${xText(c)}${seriesKeys.length > 1 ? ` · ${series ? s : colLabel(p, s)}` : ""}: ${formatCell(get(c, s), fmt, p.locale)}`;
 
   if (horizontal) {
     const rowH = 22,
       W = 680,
       left = 170,
       H = cats.length * rowH + 24;
-    const sx = (v: number) => (v / maxV) * (W - left - 60);
+    const sx = (v: number) => (v / span) * (W - left - 60);
+    const zero = left + sx(-minV);
     return (
       <>
         <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={localize(p.spec.title, p.locale, p.defaultLocale)}>
@@ -255,20 +273,33 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             return (
               <g key={c} {...clickProps(click(c))}>
                 <text x={left - 8} y={y + rowH / 2} textAnchor="end" dominantBaseline="middle" fontSize={12}>
-                  {truncate(c, 24)}
+                  {truncate(xText(c), 24)}
                 </text>
                 {seriesKeys.map((s, j) => {
                   const w = sx(get(c, s));
                   const bh = stacked ? rowH - 6 : (rowH - 6) / seriesKeys.length;
                   const rect = (
-                    <rect key={s} x={left + (stacked ? acc : 0)} y={y + (stacked ? 0 : j * bh)} width={Math.max(0, w)} height={bh} fill={color(j)} rx={2}>
+                    <rect
+                      key={s}
+                      x={stacked ? zero + acc : Math.min(zero, zero + w)}
+                      y={y + (stacked ? 0 : j * bh)}
+                      width={Math.max(0, Math.abs(w))}
+                      height={bh}
+                      fill={fillOf(c, j)}
+                      rx={2}
+                    >
                       <title>{tip(c, s)}</title>
                     </rect>
                   );
                   acc += w;
                   return rect;
                 })}
-                <text x={left + (stacked ? acc : sx(Math.max(...seriesKeys.map((s) => get(c, s))))) + 6} y={y + rowH / 2} dominantBaseline="middle" className="bq-axis">
+                <text
+                  x={zero + (stacked ? acc : Math.max(0, sx(Math.max(...seriesKeys.map((s) => get(c, s)))))) + 6}
+                  y={y + rowH / 2}
+                  dominantBaseline="middle"
+                  className="bq-axis"
+                >
                   {compact(seriesKeys.reduce((a, s) => a + (stacked ? get(c, s) : 0), 0) || Math.max(...seriesKeys.map((s) => get(c, s))), p.locale)}
                 </text>
               </g>
@@ -286,8 +317,8 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
   const iw = W - m.l - m.r,
     ih = H - m.t - m.b;
   const band = iw / cats.length;
-  const sy = (v: number) => m.t + ih - (v / maxV) * ih;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxV);
+  const sy = (v: number) => m.t + ih - ((v - minV) / span) * ih;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => minV + f * span);
   const rotate = cats.length > 6;
   return (
     <>
@@ -309,9 +340,10 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
             textAnchor={rotate ? "end" : "middle"}
             transform={rotate ? `rotate(-35 ${m.l + band * (i + 0.5)} ${H - m.b + 14})` : undefined}
           >
-            {truncate(c, 16)}
+            {truncate(xText(c), 16)}
           </text>
         ))}
+        {minV < 0 && <line x1={m.l} x2={W - m.r} y1={sy(0)} y2={sy(0)} stroke="var(--bq-ink-d, #333)" strokeOpacity={0.5} />}
         {kind === "bar" &&
           cats.map((c, i) => {
             let acc = 0;
@@ -321,11 +353,11 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
                 {seriesKeys.map((s, j) => {
                   const v = get(c, s);
                   const x0 = m.l + band * i + (stacked ? band * 0.15 : band * 0.1 + j * bw);
-                  const y0 = stacked ? sy(acc + v) : sy(v);
-                  const h = stacked ? sy(acc) - sy(acc + v) : m.t + ih - sy(v);
+                  const y0 = stacked ? sy(acc + v) : sy(Math.max(0, v));
+                  const h = stacked ? sy(acc) - sy(acc + v) : Math.abs(sy(v) - sy(0));
                   acc += v;
                   return (
-                    <rect key={s} x={x0} y={y0} width={bw} height={Math.max(0, h)} fill={color(j)} rx={2}>
+                    <rect key={s} x={x0} y={y0} width={bw} height={Math.max(0, h)} fill={fillOf(c, j)} rx={2}>
                       <title>{tip(c, s)}</title>
                     </rect>
                   );
@@ -369,10 +401,14 @@ export function XYChart(p: RendererProps<Extract<Spec, { component: "bar" | "lin
 // ── KPI ───────────────────────────────────────────────────────────────────
 
 export function Kpi(p: RendererProps<Extract<Spec, { component: "kpi" }>>) {
-  const v = p.rows[0]?.[p.spec.encode.value];
+  const row = p.rows[0];
+  const v = row?.[p.spec.encode.value];
+  const tone = row ? p.toneOf?.(row) : undefined;
   return (
     <div>
-      <div className="bq-kpi">{formatCell(v, fmtOf(p, p.spec.encode.value, p.spec.encode.format), p.locale)}</div>
+      <div className={`bq-kpi${toneClass(tone)}`} data-tone={tone}>
+        {formatCell(v, fmtOf(p, p.spec.encode.value, p.spec.encode.format), p.locale)}
+      </div>
       {p.spec.encode.label && <div className="bq-muted bq-small">{localize(p.spec.encode.label, p.locale, p.defaultLocale)}</div>}
     </div>
   );
@@ -426,7 +462,8 @@ function DataTable({
           {p.rows.map((row, i) => (
             <tr
               key={rowKey ? String(row[rowKey]) : i}
-              className={p.onItemClick ? "bq-clickable" : undefined}
+              className={`${p.onItemClick ? "bq-clickable" : ""}${toneClass(p.toneOf?.(row))}`.trim() || undefined}
+              data-tone={p.toneOf?.(row)}
               onClick={p.onItemClick && !lead ? () => p.onItemClick!(row) : undefined}
             >
               {lead && <td>{lead.cell(row, i)}</td>}
@@ -571,6 +608,97 @@ export function ActionTable(p: RendererProps<Extract<Spec, { component: "actionT
         </button>
       </div>
     </div>
+  );
+}
+
+// ── Board cards: calculator metrics and what-if series ─────────────────────
+
+export type MetricsProps = { spec: MetricsSpec; values: MetricValue[]; locale: string; defaultLocale: string };
+
+/** KPI cards computed from the board's inputs. */
+export function MetricCards({ spec, values, locale, defaultLocale }: MetricsProps) {
+  return (
+    <div className="bq-metrics">
+      {spec.items.map((it, i) => {
+        const v = values[i];
+        return (
+          <div key={it.id} className={`bq-metric${toneClass(v?.tone)}`} data-tone={v?.tone} data-metric={it.id}>
+            <div className="bq-muted bq-small">{localize(it.label, locale, defaultLocale)}</div>
+            <div className="bq-kpi">{formatCell(v?.value ?? null, it.format ?? "number", locale)}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export type SeriesProps = { spec: SeriesSpec; rows: Row[]; mark: number | null; locale: string; defaultLocale: string; palette: string[] };
+
+/** Lines over a numeric x range, with an optional marked point (the break-even volume). */
+export function SeriesChart({ spec, rows, mark, locale, defaultLocale, palette }: SeriesProps) {
+  if (rows.length < 2) return null;
+  const W = 680,
+    H = 260,
+    m = { l: 56, r: 16, t: 12, b: 40 };
+  const iw = W - m.l - m.r,
+    ih = H - m.t - m.b;
+  const xs = rows.map((r) => num(r.x));
+  const [x0, x1] = [xs[0], xs[xs.length - 1]];
+  const vals = rows.flatMap((r) => spec.lines.map((l) => r[l.id])).filter((v): v is number => typeof v === "number");
+  if (!vals.length) return null;
+  const hiRaw = Math.max(0, ...vals);
+  const loRaw = Math.min(0, ...vals);
+  const hi = niceMax(hiRaw);
+  const lo = loRaw < 0 ? -niceMax(-loRaw) : 0;
+  const sx = (x: number) => m.l + ((x - x0) / (x1 - x0 || 1)) * iw;
+  const sy = (v: number) => m.t + ih - ((v - lo) / (hi - lo || 1)) * ih;
+  const xFmt = spec.x.format ?? "number";
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => lo + f * (hi - lo));
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => x0 + f * (x1 - x0));
+  const loc = (t: Record<string, string>) => localize(t, locale, defaultLocale);
+  return (
+    <>
+      <svg className="bq-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={loc(spec.title)}>
+        {yTicks.map((tv) => (
+          <g key={`y${tv}`}>
+            <line x1={m.l} x2={W - m.r} y1={sy(tv)} y2={sy(tv)} stroke="var(--bq-border)" />
+            <text x={m.l - 6} y={sy(tv)} textAnchor="end" dominantBaseline="middle" className="bq-axis">
+              {compact(tv, locale)}
+            </text>
+          </g>
+        ))}
+        {xTicks.map((tv) => (
+          <text key={`x${tv}`} x={sx(tv)} y={H - m.b + 16} textAnchor="middle" className="bq-axis">
+            {compact(tv, locale)}
+          </text>
+        ))}
+        <text x={m.l + iw / 2} y={H - 6} textAnchor="middle" className="bq-axis">
+          {loc(spec.x.label)}
+        </text>
+        {lo < 0 && <line x1={m.l} x2={W - m.r} y1={sy(0)} y2={sy(0)} stroke="var(--bq-ink-d, #333)" strokeOpacity={0.5} />}
+        {spec.lines.map((l, j) => {
+          const pts = rows.filter((r) => typeof r[l.id] === "number");
+          const d = pts.map((r, i) => `${i ? "L" : "M"}${sx(num(r.x))},${sy(num(r[l.id]))}`).join(" ");
+          return <path key={l.id} d={d} fill="none" stroke={palette[j % palette.length]} strokeWidth={2} data-line={l.id} />;
+        })}
+        {mark !== null && mark >= x0 && mark <= x1 && spec.mark && (
+          <g data-mark={mark}>
+            <line x1={sx(mark)} x2={sx(mark)} y1={m.t} y2={m.t + ih} stroke="var(--bq-ink-d, #333)" strokeDasharray="4 3" />
+            <text x={sx(mark) + 4} y={m.t + 12} className="bq-axis">
+              {loc(spec.mark.label)}: {formatCell(mark, xFmt, locale)}
+            </text>
+          </g>
+        )}
+      </svg>
+      <div className="bq-legend">
+        {spec.lines.map((l, j) => (
+          <span key={l.id}>
+            <i style={{ background: palette[j % palette.length] }} />
+            {loc(l.label)}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sharedFieldKeys, toManifest } from "@bisquejs/contract";
 import { memoryExecutor } from "@bisquejs/ir";
-import { validateDraft } from "@bisquejs/spec";
+import { validateDraft, type Spec } from "@bisquejs/spec";
 import { sampleDates, sampleRows } from "../src/builder/data";
 import { blankField, buildContract, checkModel, contractCode, emptyModel, sampleModel } from "../src/builder/model";
 import { defaultView, FERNHILL_PRESETS, presetsFor, toDraft } from "../src/builder/view";
@@ -63,7 +63,7 @@ describe("sample data and the view form", () => {
     it(`"${preset.prompt}" passes the host's validator and returns rows`, async () => {
       const v = validateDraft(toDraft(model, preset), manifest, { role: "member" });
       expect(v.problems).toEqual([]);
-      const q = await executor.run(v.draft!.body.data, { manifest, params: { month: sampleDates(now).month }, today: sampleDates(now).today });
+      const q = await executor.run((v.draft!.body as Spec).data, { manifest, params: { month: sampleDates(now).month }, today: sampleDates(now).today });
       expect(q.rows.length).toBeGreaterThan(0);
     });
 

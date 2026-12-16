@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_LIMITS } from "@bisquejs/conductor";
 import { toManifest } from "@bisquejs/contract";
 import { pkg } from "@bisquejs/core";
-import { describeDraft, type Draft, validateDraft } from "@bisquejs/spec";
+import { describeDraft, type Draft, type Spec, validateDraft } from "@bisquejs/spec";
 import { memoryExecutor } from "@bisquejs/ir";
 import { SAMPLE_MONTH, SAMPLE_PROMPTS, sampleContract, sampleStore } from "../src/demo/sample";
 import { DOC_PAGES, findDoc, fillNames } from "../src/docs";
@@ -21,7 +21,7 @@ describe("homepage demo", () => {
     expect(v.problems).toEqual([]);
     if (!v.draft) throw new Error("no draft");
     const store = sampleStore();
-    const r = await memoryExecutor(() => store).run(v.draft.body.data, { manifest, params: { month: SAMPLE_MONTH }, today: "2026-10-15" });
+    const r = await memoryExecutor(() => store).run((v.draft.body as Spec).data, { manifest, params: { month: SAMPLE_MONTH }, today: "2026-10-15" });
     expect(r.rows.length).toBeGreaterThan(0);
     expect(describeDraft(v.draft, manifest, { locale: "en" }).lines.length).toBeGreaterThan(0);
   });

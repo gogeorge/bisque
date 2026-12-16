@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Identity } from "@bisquejs/core";
 import { contract, DEMO_TODAY, expiringDraft, sankeyDraft, sankeyRefinedDraft } from "@bisquejs/fixture-4caster";
 import { ArtifactBody, BisqueProvider, useBisque, type ConductorClient, type QueryState } from "@bisquejs/react";
-import { describeDraft, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest, type ProposeResponse } from "@bisquejs/spec";
+import { describeDraft, isBoard, localize, renderDiagnostics, validateDraft, type DiagnosticsResponse, type ProposeRequest, type ProposeResponse } from "@bisquejs/spec";
 import { allRecords, artifactStore, bisqueIntents, executor, host, makeConductor, MONTHS, readUser, signInAs, USERS } from "../host";
 import { Inspector, Json } from "../inspector/Inspector";
 import "./playground.css";
@@ -187,7 +187,8 @@ function Workbench({ conductor, nav }: { conductor: ConductorClient; nav: { at: 
     setSaved(null);
   };
 
-  const diagnostics = draft && q?.result && origin?.kind === "model" ? renderDiagnostics(origin.proposalId, draft.body, q.result, { valid: q.validation.ok }) : null;
+  const diagnostics =
+    draft && !isBoard(draft.body) && q?.result && origin?.kind === "model" ? renderDiagnostics(origin.proposalId, draft.body, q.result, { valid: q.validation.ok }) : null;
   const sendDiagnostics = async () => {
     if (!diagnostics || origin?.kind !== "model") return;
     try {

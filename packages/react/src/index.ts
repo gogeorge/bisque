@@ -7,7 +7,7 @@ export { DEFAULT_RENDERERS, SankeyChart, XYChart, Table, Grid, ActionTable, Kpi,
 export { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome, type IntentRunner } from "./intents";
 export { memoryArtifactStore, localStorageArtifactStore, supabaseArtifactStore, RevisionConflict, type ArtifactStore } from "./store";
 export { httpConductorClient, type ConductorClient, type HttpConductorOptions } from "./client";
-export { paramValues, missingContext, useDraftQuery, type QueryState } from "./run";
+export { paramValues, missingContext, useDraftQuery, useViewRun, type QueryState } from "./run";
 export { themeVars, chromeVars, DEFAULT_PALETTE, safePalette, type ChromeTheme } from "./theme";
 export { formatCell, inferFormat, compact, type Fmt } from "./format";
 export { t } from "./i18n";

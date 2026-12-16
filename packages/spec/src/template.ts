@@ -3,7 +3,7 @@ import { problem, type Problem, type Role } from "@bisquejs/core";
 import type { ContractDiff, ContractManifest } from "@bisquejs/contract";
 import { DraftSchema, type ArgExpr, type Draft } from "./schema";
 import { migrateDraft } from "./migrate";
-import { validateDraft } from "./validate";
+import { validateDraft, viewsOf } from "./validate";
 
 /**
  * Templates: a saved spec shared beyond its tenant, e.g. in a host's gallery
@@ -40,7 +40,8 @@ export type TemplateDisclosure = {
   values: string[];
 };
 
-const DISPLAY_KEYS = new Set(["title", "label"]);
+/** Keys whose text a template publishes: titles, labels and the names of parts a board leaves out. */
+const DISPLAY_KEYS = new Set(["title", "label", "what"]);
 
 /** Every piece of text a template would publish, for the author's consent. */
 export function templateDisclosure(draft: Draft): TemplateDisclosure {
@@ -56,7 +57,10 @@ export function templateDisclosure(draft: Draft): TemplateDisclosure {
   };
   walkDisplay(draft.body, false);
   walkDisplay(draft.placement, false);
-  for (const c of draft.body.data.where ?? []) {
+  // Literals in filters (the query's, merged queries' and measures'), and in highlight rules.
+  const views = viewsOf(draft.body).map((v) => v.spec);
+  const conds = views.flatMap((v) => [v.data, ...(v.combine ?? []).map((c) => c.data)].flatMap((q) => [...(q.where ?? []), ...(q.measures ?? []).flatMap((x) => x.where ?? [])]));
+  for (const c of [...conds, ...views.flatMap((v) => (v.highlight ?? []).map((h) => [h.field, h.op, h.value] as const))]) {
     if (c.length < 3) continue;
     const raw = c[2];
     for (const x of Array.isArray(raw) ? raw : [raw]) if (typeof x === "string") values.add(x);
@@ -69,10 +73,11 @@ export function templateDisclosure(draft: Draft): TemplateDisclosure {
     else if ("template" in e) text.add(e.template);
     else if ("list" in e) e.list.forEach(walkArgs);
   };
-  const b = draft.body;
-  if (b.onClick) Object.values(b.onClick.args).forEach(walkArgs);
-  if (b.component === "actionTable") Object.values(b.encode.action.args).forEach(walkArgs);
-  if (b.component === "grid") for (const col of b.encode.columns) if (col.edit) Object.values(col.edit.args).forEach(walkArgs);
+  for (const b of views) {
+    if (b.onClick) Object.values(b.onClick.args).forEach(walkArgs);
+    if (b.component === "actionTable") Object.values(b.encode.action.args).forEach(walkArgs);
+    if (b.component === "grid") for (const col of b.encode.columns) if (col.edit) Object.values(col.edit.args).forEach(walkArgs);
+  }
   return { text: [...text], values: [...values] };
 }
 

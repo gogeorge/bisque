@@ -1,7 +1,7 @@
 import { signToken, type Identity } from "@bisquejs/core";
 import { contractHash, sharedFieldKeys, toManifest, type SharedValues } from "@bisquejs/contract";
 import { memoryExecutor } from "@bisquejs/ir";
-import { localize, renderDiagnostics, validateAutomation, validateDraft, type Draft, type ProposeResponse } from "@bisquejs/spec";
+import { isBoard, localize, renderDiagnostics, runView, validateAutomation, validateDraft, type Draft, type ProposeResponse } from "@bisquejs/spec";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelProvider, type UsageEvent } from "@bisquejs/conductor";
 import { httpConductorClient } from "@bisquejs/react";
 import { contract, demoBrain, derivedResources, DEMO_TODAY, type Store } from "@bisquejs/fixture-4caster";
@@ -97,9 +97,11 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       let draft = r.draft;
       let v = validateDraft(draft, manifest, { role: identity.role });
       res.hostValid = v.ok;
-      if (v.ok && v.draft) {
-        const q = await executor.run(v.draft.body.data, { manifest, params: { month: "2026-10-01" }, today });
-        const d = renderDiagnostics(r.proposalId, v.draft.body, q, { valid: true });
+      const body = v.draft?.body;
+      // Boards are not diagnosed (their cards run separately); views run as the composer runs them.
+      if (v.ok && body && !isBoard(body)) {
+        const q = await runView(body, executor, { manifest, params: { month: "2026-10-01" }, today, columns: v.columns });
+        const d = renderDiagnostics(r.proposalId, body, q, { valid: true });
         res.diagnostics = { rows: d.rows, renderErrors: d.renderErrors };
         const dr = await client.diagnostics(r.proposalId, d);
         if (dr.type === "proposal") {

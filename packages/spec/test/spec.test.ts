@@ -14,6 +14,7 @@ import {
   repairReason,
   validateDraft,
   type Draft,
+  type Spec,
 } from "../src";
 
 const m = toManifest(contract);
@@ -100,6 +101,7 @@ describe("describer (Fig. 8b, Invariant 4)", () => {
     expect(d).toMatchInlineSnapshot(`
       {
         "changes": [],
+        "gaps": [],
         "lines": [
           "Sum of sales value (RON) in October 2026, from each key account to each product.",
           "Each flow is labelled with its share of the key account's total.",
@@ -201,7 +203,7 @@ describe("args and migration", () => {
       }),
     );
     const migrated = migrateDraft(sankeyDraft as unknown as Draft, contractDiff(m, next).renames)!;
-    expect(migrated.body.data.measures).toEqual([{ sum: "value", as: "value" }]);
+    expect((migrated.body as Spec).data.measures).toEqual([{ sum: "value", as: "value" }]);
     expect(validateDraft(migrated, next, { role: "member" }).problems).toEqual([]);
     expect(validateDraft(sankeyDraft, next, { role: "member" }).ok).toBe(false);
   });

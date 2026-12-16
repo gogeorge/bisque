@@ -46,6 +46,24 @@ export const STYLES = `
 .bq-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .bq-params{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12px;margin-bottom:8px;color:var(--bq-muted)}
 .bq-params input,.bq-params select{font:inherit}
+.bq-params input[type=number]{width:9em}
+.bq-tone-bad{--bq-tone:var(--bq-bad,#c0392b)}
+.bq-tone-warn{--bq-tone:var(--bq-warn,#b7791f)}
+.bq-tone-good{--bq-tone:var(--bq-good,#2f855a)}
+.bq-kpi.bq-tone-bad,.bq-kpi.bq-tone-warn,.bq-kpi.bq-tone-good,.bq-metric[data-tone] .bq-kpi{color:var(--bq-tone)}
+tr.bq-tone-bad td,tr.bq-tone-warn td,tr.bq-tone-good td{background:color-mix(in srgb,var(--bq-tone) 10%,transparent)}
+tr.bq-tone-bad td:first-child,tr.bq-tone-warn td:first-child,tr.bq-tone-good td:first-child{box-shadow:inset 3px 0 0 var(--bq-tone)}
+.bq-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.bq-board>.bq-block{grid-column:span 6;min-width:0;border:1px solid var(--bq-border);border-radius:var(--bq-radius-d);padding:10px 12px}
+.bq-board>.bq-w-half{grid-column:span 3}
+.bq-board>.bq-w-third{grid-column:span 2}
+@media (max-width:720px){.bq-board>.bq-w-half,.bq-board>.bq-w-third{grid-column:span 6}}
+.bq-block-title{font-size:13px;font-weight:600;margin:0 0 6px}
+.bq-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.bq-metric{padding:8px 10px;border-radius:calc(var(--bq-radius-d) - 2px);background:var(--bq-soft)}
+.bq-metric .bq-kpi{font-size:22px}
+.bq-gaps{grid-column:span 6;font-size:12px;border:1px dashed var(--bq-border);border-radius:var(--bq-radius-d);padding:8px 12px;color:var(--bq-muted)}
+.bq-gaps ul{margin:4px 0 0;padding-left:18px}
 .bq-overlay{position:fixed;inset:0;background:rgba(15,20,25,.35);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 .bq-dialog{background:var(--bq-surface-d);border-radius:calc(var(--bq-radius-d) + 4px);box-shadow:0 20px 50px rgba(0,0,0,.25);padding:18px 20px;width:min(640px,100%);max-height:90vh;overflow:auto}
 .bq-dialog-title{font-size:16px;margin:0 0 8px}

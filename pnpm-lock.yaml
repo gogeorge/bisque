@@ -185,6 +185,24 @@ importers:
         specifier: ^8.3.5
         version: 8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
 
+  examples/finance-fixture:
+    dependencies:
+      '@bisquejs/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@bisquejs/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@bisquejs/ir':
+        specifier: workspace:*
+        version: link:../../packages/ir
+      '@bisquejs/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/agent-kit: {}
 
   packages/cli:

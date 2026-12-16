@@ -1,7 +1,9 @@
 import { nest, problem, type Problem, type Role } from "@bisquejs/core";
 import { canAct, type ContractManifest, type FieldType } from "@bisquejs/contract";
 import { validateIR, zodProblems, type Column } from "@bisquejs/ir";
-import { DraftSchema, type ArgExpr, type Draft, type Spec } from "./schema";
+import { checkExpr } from "./expr";
+import { localize } from "./describe";
+import { BOARD_MAX_QUERIES, DraftSchema, isBoard, isView, type ArgExpr, type Body, type Draft, type MetricsSpec, type Param, type SeriesSpec, type Spec } from "./schema";
 
 export type DraftValidation = {
   ok: boolean;
@@ -9,8 +11,11 @@ export type DraftValidation = {
   /** Non-blocking: shown in the card, not sent for repair. */
   warnings: Problem[];
   draft?: Draft;
+  /** Output columns of a single view (query, merged and computed columns). Empty for a board. */
   columns: Record<string, Column>;
   touched: string[];
+  /** For a board: each block's columns, by block index (metric ids for metrics, x and lines for a series). */
+  blocks?: { columns: Record<string, Column> }[];
 };
 
 export type DraftValidateOptions = {
@@ -51,11 +56,11 @@ export function unsafeTextProblems(input: unknown): Problem[] {
   return out;
 }
 
-function paramTypes(spec: Spec, m: ContractManifest): Record<string, FieldType | "any"> {
+function paramTypes(params: Record<string, Param> | undefined, m: ContractManifest): Record<string, FieldType | "any"> {
   const out: Record<string, FieldType | "any"> = {};
-  for (const [name, p] of Object.entries(spec.params ?? {})) {
+  for (const [name, p] of Object.entries(params ?? {})) {
     if ("bind" in p) out[name] = m.context[p.bind.slice("host.context.".length)]?.type.type ?? "any";
-    else out[name] = p.control === "slider" ? "number" : p.control === "toggle" ? "boolean" : "any";
+    else out[name] = p.control === "slider" || p.control === "number" ? "number" : p.control === "toggle" ? "boolean" : "any";
   }
   return out;
 }
@@ -107,6 +112,206 @@ export function invoked(spec: Spec): { intents: string[]; navigations: string[] 
 }
 
 /**
+ * The views a body holds, each with the params it runs with: a single spec
+ * is its own view; a board's views share the board's params. `path` is where
+ * the view sits in the draft, for problems and diagnostics.
+ */
+export function viewsOf(body: Body): { spec: Spec; path: string; index: number }[] {
+  if (!isBoard(body)) return [{ spec: body, path: "body", index: 0 }];
+  const out: { spec: Spec; path: string; index: number }[] = [];
+  body.blocks.forEach((b, i) => {
+    if (isView(b.spec)) out.push({ spec: { ...b.spec, params: body.params } as Spec, path: `body.blocks.${i}.spec`, index: i });
+  });
+  return out;
+}
+
+/** Intents and navigations a whole body invokes, over every view of a board. */
+export function invokedBody(body: Body): { intents: string[]; navigations: string[] } {
+  const intents = new Set<string>();
+  const navigations = new Set<string>();
+  for (const { spec } of viewsOf(body)) {
+    const x = invoked(spec);
+    for (const i of x.intents) intents.add(i);
+    for (const n of x.navigations) navigations.add(n);
+  }
+  return { intents: [...intents], navigations: [...navigations] };
+}
+
+/** Components highlight rules apply to: rows of tables, a KPI's number, bars. */
+const HIGHLIGHTABLE = ["table", "grid", "actionTable", "kpi", "bar"];
+const ORDERED = ["number", "date", "datetime", "string", "enum"];
+
+type ViewCtx = {
+  m: ContractManifest;
+  opts: DraftValidateOptions;
+  P: Problem[];
+  reads: string[];
+  locale: string;
+  inputs?: Set<string>;
+};
+
+/**
+ * One view's checks: its query and merges (Q, P2), computed columns, encode,
+ * highlight rules, invoked intents and their arguments. Returns what the
+ * view reads and invokes so the caller can check the manifest once.
+ */
+function checkView(spec: Spec, path: string, c: ViewCtx): { columns: Record<string, Column>; touched: string[]; intents: string[]; queries: number } {
+  const { m, opts, P } = c;
+  const params = paramTypes(spec.params, m);
+  const v = validateIR(spec.data, m, { reads: c.reads, role: opts.role, params });
+  P.push(...nest(`${path}.data`, v.problems));
+  const columns: Record<string, Column> = { ...v.columns };
+  const touched = new Set(v.touched);
+  let queries = 1;
+
+  // Merged queries: each one is checked like the main query, and joined on columns both produce.
+  (spec.combine ?? []).forEach((cb, i) => {
+    const at = `${path}.combine.${i}`;
+    queries++;
+    const w = validateIR(cb.data, m, { reads: c.reads, role: opts.role, params });
+    P.push(...nest(`${at}.data`, w.problems));
+    for (const t of w.touched) touched.add(t);
+    if (!v.ir || !w.ir) return;
+    cb.on.forEach((k, j) => {
+      if (!v.columns[k]) P.push(problem(`${at}.on.${j}`, "encode", `"${k}" is not a column of the main query (columns: ${Object.keys(v.columns).join(", ")})`));
+      if (!w.columns[k]) P.push(problem(`${at}.on.${j}`, "encode", `"${k}" is not a column of this query (columns: ${Object.keys(w.columns).join(", ")})`));
+    });
+    for (const [name, col] of Object.entries(w.columns)) {
+      if (cb.on.includes(name)) continue;
+      if (columns[name]) P.push(problem(`${at}.data`, "encode", `"${name}" is already a column; give this query's measure another name with "as"`));
+      else columns[name] = { ...col, nullable: true };
+    }
+  });
+
+  // Computed columns: arithmetic over the columns before them, in the browser.
+  (spec.derive ?? []).forEach((d, i) => {
+    const at = `${path}.derive.${i}`;
+    if (columns[d.as]) return void P.push(problem(`${at}.as`, "schema", `"${d.as}" is already a column`));
+    P.push(...checkExpr(d.value, { columns, params }, `${at}.value`));
+    columns[d.as] = {
+      type: "number",
+      nullable: true,
+      derived: true,
+      ...(d.label ? { label: localize(d.label, c.locale, c.locale) } : {}),
+      ...(d.format ? { format: d.format } : {}),
+    };
+  });
+
+  if (v.ir) {
+    for (const { path: p, col, numeric } of encodeColumns(spec)) {
+      const x = columns[col];
+      if (!x) P.push(problem(`${path}.${p}`, "encode", `"${col}" is not a column of the query (columns: ${Object.keys(columns).join(", ")})`));
+      else if (numeric && x.type !== "number") P.push(problem(`${path}.${p}`, "encode", `"${col}" must be a number column`));
+    }
+    if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem(`${path}.data.groupBy`, "encode", "a KPI shows one number; remove groupBy"));
+    if (spec.component === "kpi" && spec.combine?.length)
+      P.push(problem(`${path}.combine`, "encode", "a KPI shows one number; combine queries in a table or chart, or compute the number with derive"));
+    if (spec.component === "sankey" && spec.encode.source === spec.encode.target) P.push(problem(`${path}.encode.target`, "encode", "source and target must differ"));
+  }
+
+  // Highlight rules: a fixed tone on rows, a KPI's value or bars that match.
+  if (spec.highlight?.length && !HIGHLIGHTABLE.includes(spec.component))
+    P.push(problem(`${path}.highlight`, "encode", `highlight works on table, grid, actionTable, kpi and bar, not ${spec.component}`));
+  (spec.highlight ?? []).forEach((h, i) => {
+    const at = `${path}.highlight.${i}`;
+    const col = columns[h.field];
+    if (!col) return void P.push(problem(`${at}.field`, "encode", `"${h.field}" is not a column (columns: ${Object.keys(columns).join(", ")})`));
+    if (spec.component === "kpi" && h.field !== spec.encode.value) P.push(problem(`${at}.field`, "encode", `a KPI highlights its own value, "${spec.encode.value}"`));
+    if (!["=", "!="].includes(h.op) && !ORDERED.includes(col.type)) P.push(problem(`${at}.op`, "type", `${h.field} is ${col.type} and cannot be compared with ${h.op}`));
+    const val = h.value;
+    if (val && typeof val === "object" && "param" in val) {
+      if (!params[val.param]) P.push(problem(`${at}.value`, "unknown_param", `param "${val.param}" is not declared`));
+    } else if (val && typeof val === "object" && "today" in val) {
+      if (col.type !== "date" && col.type !== "datetime") P.push(problem(`${at}.value`, "type", "{today: n} compares only with date columns"));
+    } else if (val !== null && col.type === "number" && typeof val !== "number") P.push(problem(`${at}.value`, "type", `${h.field} is a number`));
+  });
+
+  // Acts (I): every invoked intent must exist and be allowed (P3); the manifest is checked by the caller.
+  const { intents, navigations } = invoked(spec);
+  for (const i of intents) {
+    if (!m.intents[i]) P.push(problem(path, "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
+    else if (!canAct(m, opts.role, i)) P.push(problem("manifest.acts", "role_denied", `role ${opts.role} cannot use ${i}`));
+  }
+  for (const n of navigations)
+    if (!m.navigation[n])
+      P.push(problem(`${path}.onClick.navigate`, "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
+
+  // Arguments: names must exist in the intent's schema; references must resolve.
+  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
+  const checkArgs = (args: Record<string, ArgExpr>, schema: Record<string, unknown> | undefined, at: string, extra: string[] = []) => {
+    const props = Object.keys((schema?.properties ?? {}) as Record<string, unknown>);
+    const required = ((schema?.required ?? []) as string[]).filter((r) => !extra.includes(r));
+    for (const k of Object.keys(args)) if (!props.includes(k)) P.push(problem(`${at}.${k}`, "schema", `unknown argument "${k}" (arguments: ${props.join(", ")})`));
+    for (const r of required) if (!(r in args)) P.push(problem(at, "schema", `missing argument "${r}"`));
+    const refs: Parameters<typeof argRefs>[2] = [];
+    for (const [k, e] of Object.entries(args)) argRefs(e, `${at}.${k}`, refs);
+    for (const r of refs) {
+      if (r.kind === "field" && !columns[r.name]) P.push(problem(r.path, "encode", `"${r.name}" is not a column of the query`));
+      if (r.kind === "input" && !inputs.has(r.name)) P.push(problem(r.path, "encode", `"${r.name}" is not a declared row input`));
+      if (r.kind === "param" && !spec.params?.[r.name]) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
+    }
+  };
+  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, m.intents[spec.encode.action.intent]?.args, `${path}.encode.action.args`);
+  if (spec.component === "grid")
+    spec.encode.columns.forEach((col, i) => col.edit && checkArgs(col.edit.args, m.intents[col.edit.intent]?.args, `${path}.encode.columns.${i}.edit.args`, [col.edit.value]));
+  if (spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, `${path}.onClick.args`);
+
+  return { columns, touched: [...touched], intents, queries };
+}
+
+/** Param declarations: binds name context the slot provides (I5); controls have sane bounds. */
+function checkParams(
+  params: Record<string, Param> | undefined,
+  path: string,
+  m: ContractManifest,
+  slotName: string,
+  slot: ContractManifest["slots"][string] | undefined,
+  P: Problem[],
+) {
+  for (const [name, p] of Object.entries(params ?? {})) {
+    if ("bind" in p) {
+      const key = p.bind.slice("host.context.".length);
+      if (!m.context[key]) P.push(problem(`${path}.${name}.bind`, "context", `the host declares no context "${key}"`));
+      else if (slot && !slot.context.includes(key))
+        P.push(problem(`${path}.${name}.bind`, "context", `slot ${slotName} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`));
+    } else if (p.control === "slider" && (p.min >= p.max || p.default < p.min || p.default > p.max)) {
+      P.push(problem(`${path}.${name}`, "schema", "slider needs min < max and a default between them"));
+    } else if (
+      p.control === "number" &&
+      ((p.min !== undefined && p.max !== undefined && p.min >= p.max) || (p.min !== undefined && p.default < p.min) || (p.max !== undefined && p.default > p.max))
+    ) {
+      P.push(problem(`${path}.${name}`, "schema", "a number input needs min < max and a default between them"));
+    }
+  }
+}
+
+/** Metric cards and what-if series: formulas over the board's inputs and the metrics before them. */
+function checkCalc(spec: MetricsSpec | SeriesSpec, path: string, metrics: Record<string, Column>, params: Record<string, FieldType | "any">, P: Problem[]): Record<string, Column> {
+  const num = (label?: string): Column => ({ type: "number", nullable: true, derived: true, ...(label ? { label } : {}) });
+  if (spec.component === "metrics") {
+    const own: Record<string, Column> = {};
+    spec.items.forEach((it, i) => {
+      const at = `${path}.items.${i}`;
+      if (metrics[it.id] || own[it.id]) return void P.push(problem(`${at}.id`, "schema", `"${it.id}" is already a metric`));
+      P.push(...checkExpr(it.value, { columns: { ...metrics, ...own }, params }, `${at}.value`));
+      own[it.id] = { ...num(Object.values(it.label)[0]), ...(it.format ? { format: it.format } : {}) };
+    });
+    return own;
+  }
+  P.push(...checkExpr(spec.x.from, { columns: metrics, params }, `${path}.x.from`));
+  P.push(...checkExpr(spec.x.to, { columns: metrics, params }, `${path}.x.to`));
+  if (spec.mark) P.push(...checkExpr(spec.mark.at, { columns: metrics, params }, `${path}.mark.at`));
+  const cols: Record<string, Column> = { x: num(Object.values(spec.x.label)[0]) };
+  spec.lines.forEach((l, i) => {
+    const at = `${path}.lines.${i}`;
+    if (cols[l.id] || metrics[l.id]) return void P.push(problem(`${at}.id`, "schema", `"${l.id}" is already a name here; lines need their own ids (not x)`));
+    P.push(...checkExpr(l.value, { columns: { ...metrics, ...cols }, params }, `${at}.value`));
+    cols[l.id] = num(Object.values(l.label)[0]);
+  });
+  return cols;
+}
+
+/**
  * The host-side validator: the authority on whether a proposal is
  * acceptable (Invariant 3). The conductor runs the same function for a fast
  * repair loop, but only this run, in the host, decides what renders.
@@ -122,7 +327,7 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
   }
   const draft = parsed.data;
   out.draft = draft;
-  const spec = draft.body;
+  const body = draft.body;
 
   // Placement (S): the slot must exist and accept this kind.
   const slot = m.slots[draft.placement.slot];
@@ -133,73 +338,50 @@ export function validateDraft(input: unknown, m: ContractManifest, opts: DraftVa
     if (asPage && !draft.placement.label?.[m.defaultLocale]) P.push(problem("placement.label", "schema", `a page in ${draft.placement.slot} needs a label in ${m.defaultLocale}`));
   }
 
-  // Params: bindings must name context the slot actually provides (I5).
-  for (const [name, p] of Object.entries(spec.params ?? {})) {
-    if ("bind" in p) {
-      const key = p.bind.slice("host.context.".length);
-      if (!m.context[key]) P.push(problem(`body.params.${name}.bind`, "context", `the host declares no context "${key}"`));
-      else if (slot && !slot.context.includes(key))
-        P.push(
-          problem(`body.params.${name}.bind`, "context", `slot ${draft.placement.slot} does not provide context "${key}" (it provides: ${slot.context.join(", ") || "nothing"})`),
-        );
-    } else if (p.control === "slider" && (p.min >= p.max || p.default < p.min || p.default > p.max)) {
-      P.push(problem(`body.params.${name}`, "schema", "slider needs min < max and a default between them"));
-    }
-  }
+  checkParams(body.params, "body.params", m, draft.placement.slot, slot, P);
+  const ctx: ViewCtx = { m, opts, P, reads: draft.manifest.reads, locale: m.defaultLocale };
+  const touched = new Set<string>();
+  const intents = new Set<string>();
 
-  // Data (Q): validated with the manifest's reads and the user's role (P2).
-  const v = validateIR(spec.data, m, { reads: draft.manifest.reads, role: opts.role, params: paramTypes(spec, m) });
-  P.push(...nest("body.data", v.problems));
-  out.columns = v.columns;
-  out.touched = v.touched;
+  if (isBoard(body)) {
+    out.blocks = [];
+    let queries = 0;
+    const metrics: Record<string, Column> = {};
+    const params = paramTypes(body.params, m);
+    body.blocks.forEach((b, i) => {
+      const path = `body.blocks.${i}.spec`;
+      if (!localize(b.spec.title, m.defaultLocale, "") && b.spec.component !== "metrics") P.push(problem(`${path}.title`, "locale", `title needs a ${m.defaultLocale} entry`));
+      if (isView(b.spec)) {
+        if (b.spec.params) P.push(problem(`${path}.params`, "schema", "in a board, declare params once on the board (body.params); every card can use them"));
+        const r = checkView({ ...b.spec, params: body.params } as Spec, path, ctx);
+        for (const t of r.touched) touched.add(t);
+        for (const x of r.intents) intents.add(x);
+        queries += r.queries;
+        out.blocks!.push({ columns: r.columns });
+      } else {
+        const cols = checkCalc(b.spec, path, metrics, params, P);
+        if (b.spec.component === "metrics") Object.assign(metrics, cols);
+        out.blocks!.push({ columns: cols });
+      }
+    });
+    if (queries > BOARD_MAX_QUERIES) P.push(problem("body.blocks", "limit", `a board may run at most ${BOARD_MAX_QUERIES} queries; it runs ${queries}`));
+  } else {
+    const r = checkView(body, "body", ctx);
+    for (const t of r.touched) touched.add(t);
+    for (const x of r.intents) intents.add(x);
+    out.columns = r.columns;
+  }
+  out.touched = [...touched];
+
   for (const r of draft.manifest.reads)
-    if (!v.touched.includes(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
-
-  // Encode: every referenced column must be an output column of the query.
-  if (v.ir) {
-    for (const { path, col, numeric } of encodeColumns(spec)) {
-      const c = v.columns[col];
-      if (!c) P.push(problem(`body.${path}`, "encode", `"${col}" is not a column of the query (columns: ${Object.keys(v.columns).join(", ")})`));
-      else if (numeric && c.type !== "number") P.push(problem(`body.${path}`, "encode", `"${col}" must be a number column`));
-    }
-    if (spec.component === "kpi" && v.ir.groupBy?.length) P.push(problem("body.data.groupBy", "encode", "a KPI shows one number; remove groupBy"));
-    if (spec.component === "sankey" && spec.encode.source === spec.encode.target) P.push(problem("body.encode.target", "encode", "source and target must differ"));
-  }
-
-  // Acts (I): every invoked intent must be declared in the manifest, exist, and be allowed (P3).
-  const { intents, navigations } = invoked(spec);
-  for (const i of intents) {
-    if (!m.intents[i]) P.push(problem("body", "unknown_intent", `unknown intent "${i}" (intents: ${Object.keys(m.intents).join(", ") || "none"})`));
-    else if (!draft.manifest.acts.includes(i)) P.push(problem("manifest.acts", "undeclared_act", `invokes ${i}, which the manifest does not declare`));
-    else if (!canAct(m, opts.role, i)) P.push(problem("manifest.acts", "role_denied", `role ${opts.role} cannot use ${i}`));
-  }
-  for (const a of draft.manifest.acts) if (!intents.includes(a)) P.push(problem("manifest.acts", "unused_read", `declares ${a} but never invokes it`));
-  for (const n of navigations)
-    if (!m.navigation[n]) P.push(problem("body.onClick.navigate", "unknown_intent", `unknown navigation "${n}" (navigations: ${Object.keys(m.navigation).join(", ") || "none"})`));
-
-  // Arguments: names must exist in the intent's schema; references must resolve.
-  const inputs = new Set(spec.component === "actionTable" ? (spec.encode.inputs ?? []).map((x) => x.name) : []);
-  const checkArgs = (args: Record<string, ArgExpr>, schema: Record<string, unknown> | undefined, path: string, extra: string[] = []) => {
-    const props = Object.keys((schema?.properties ?? {}) as Record<string, unknown>);
-    const required = ((schema?.required ?? []) as string[]).filter((r) => !extra.includes(r));
-    for (const k of Object.keys(args)) if (!props.includes(k)) P.push(problem(`${path}.${k}`, "schema", `unknown argument "${k}" (arguments: ${props.join(", ")})`));
-    for (const r of required) if (!(r in args)) P.push(problem(path, "schema", `missing argument "${r}"`));
-    const refs: Parameters<typeof argRefs>[2] = [];
-    for (const [k, e] of Object.entries(args)) argRefs(e, `${path}.${k}`, refs);
-    for (const r of refs) {
-      if (r.kind === "field" && !v.columns[r.name]) P.push(problem(r.path, "encode", `"${r.name}" is not a column of the query`));
-      if (r.kind === "input" && !inputs.has(r.name)) P.push(problem(r.path, "encode", `"${r.name}" is not a declared row input`));
-      if (r.kind === "param" && !spec.params?.[r.name]) P.push(problem(r.path, "unknown_param", `param "${r.name}" is not declared`));
-    }
-  };
-  if (spec.component === "actionTable") checkArgs(spec.encode.action.args, m.intents[spec.encode.action.intent]?.args, "body.encode.action.args");
-  if (spec.component === "grid")
-    spec.encode.columns.forEach((c, i) => c.edit && checkArgs(c.edit.args, m.intents[c.edit.intent]?.args, `body.encode.columns.${i}.edit.args`, [c.edit.value]));
-  if (spec.onClick) checkArgs(spec.onClick.args, m.navigation[spec.onClick.navigate]?.args, "body.onClick.args");
+    if (!touched.has(r)) P.push(problem("manifest.reads", "unused_read", `declares ${r} but never reads it; list exactly what the query touches`));
+  for (const i of intents)
+    if (m.intents[i] && !draft.manifest.acts.includes(i)) P.push(problem("manifest.acts", "undeclared_act", `invokes ${i}, which the manifest does not declare`));
+  for (const a of draft.manifest.acts) if (!intents.has(a)) P.push(problem("manifest.acts", "unused_read", `declares ${a} but never invokes it`));
 
   // Locales (I16): the default locale is required by the card; missing others fall back.
-  if (!spec.title[m.defaultLocale]) P.push(problem("body.title", "locale", `title needs a ${m.defaultLocale} entry`));
-  for (const l of m.locales) if (!spec.title[l]) out.warnings.push(problem("body.title", "locale", `no ${l} title; ${m.defaultLocale} is shown instead`));
+  if (!body.title[m.defaultLocale]) P.push(problem("body.title", "locale", `title needs a ${m.defaultLocale} entry`));
+  for (const l of m.locales) if (!body.title[l]) out.warnings.push(problem("body.title", "locale", `no ${l} title; ${m.defaultLocale} is shown instead`));
 
   return dedupe(out, true);
 }

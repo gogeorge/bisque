@@ -7,6 +7,7 @@ import {
   describeDraft,
   describeTheme,
   diffDrafts,
+  isBoard,
   localize,
   mergeTheme,
   renderDiagnostics,
@@ -216,7 +217,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   // biome-ignore lint/correctness/useExhaustiveDependencies: update only calls setTurns.
   const diagnose = useCallback(
     async (p: Extract<Turn, { kind: "proposal" }>, q: QueryState, renderError: boolean) => {
-      if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result) return;
+      // A board's cards run separately; diagnostics describe one view's shape, so boards skip the round.
+      if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result || isBoard(p.draft.body)) return;
       diagnosed.current.add(p.key);
       update(p.key, (x) => ({ ...x, diagnosed: true }));
       const d = renderDiagnostics(p.proposalId, p.draft.body, q.result, { valid: q.validation.ok, renderError });
@@ -439,8 +441,11 @@ function ProposalCard({
   const open = p.status === "open";
   const valid = validateDraft(p.draft, manifest, { role: b.identity().role }).ok;
 
-  const pick = (r: MatchResolution, value: string) =>
-    onChange({ ...p.draft, body: { ...p.draft.body, data: pickMatch(p.draft.body.data, r.field, r.literal, value) } as Draft["body"] });
+  const pick = (r: MatchResolution, value: string) => {
+    const body = p.draft.body;
+    if (isBoard(body)) return;
+    onChange({ ...p.draft, body: { ...body, data: pickMatch(body.data, r.field, r.literal, value) } as Draft["body"] });
+  };
 
   return (
     <div className={`bq-proposal${open ? "" : " bq-discarded"}`}>

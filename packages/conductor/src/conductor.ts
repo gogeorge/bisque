@@ -2,6 +2,7 @@ import { constantTimeEqual, formatProblems, verifyToken, type Problem, type Toke
 import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
 import {
   DiagnosticsSchema,
+  isBoard,
   PushRequestSchema,
   ProposeRequestSchema,
   repairReason,
@@ -317,8 +318,15 @@ export class Conductor {
     const parsed = DiagnosticsSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "diagnostics must be bucketed counts only");
     const d = parsed.data;
-    // Keys must be column names of this proposal's query: never values.
-    const columns = new Set([...(p.draft.body.data.groupBy ?? []), ...(p.draft.body.data.select ?? []), ...(p.draft.body.data.measures ?? []).map((x) => x.as)]);
+    // A board's cards are not diagnosed: the composer sends nothing for them, so anything here is refused.
+    const view = p.draft.body;
+    if (isBoard(view)) throw new ConductorError(400, "boards take no diagnostics");
+    // Keys must be column names of this proposal's queries or computed columns: names from the spec, never values.
+    const queries = [view.data, ...(view.combine ?? []).map((c) => c.data)];
+    const columns = new Set([
+      ...queries.flatMap((q) => [...(q.groupBy ?? []), ...(q.select ?? []), ...(q.measures ?? []).map((x) => x.as)]),
+      ...(view.derive ?? []).map((x) => x.as),
+    ]);
     for (const k of [...Object.keys(d.distinct), ...Object.keys(d.nullShare)])
       if (!columns.has(k)) throw new ConductorError(400, `diagnostics key ${k} is not a column of the proposal`);
     const reason = repairReason(d);

@@ -1,12 +1,18 @@
 import type { z } from "zod";
 import { MAX_ROWS, problem, type Problem, type Role } from "@bisquejs/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisquejs/contract";
-import { IRSchema, measureOf, type IR, type IRValue } from "./schema";
+import { IRSchema, measureOf, type Bucket, type IR, type IRCond, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {
   /** The resource and field the column comes from; absent for measures. */
   source?: { resource: string; field: string };
-  measure?: { agg: string; of: string };
+  measure?: { agg: string; of: string; filtered?: boolean };
+  /** Set when a date column is grouped by calendar period (`bucket`). */
+  bucket?: Bucket;
+  /** Set for a column a spec computes from other columns (`derive`); never from the query. */
+  derived?: boolean;
+  /** Display format hint for computed and merged columns. */
+  format?: "number" | "money" | "percent" | "date" | "month" | "text";
 };
 
 export type IRValidation = {
@@ -97,8 +103,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     }
   };
 
-  (ir.where ?? []).forEach((c, i) => {
-    const path = `where.${i}`;
+  const checkCond = (c: IRCond, path: string, allowMatch: boolean) => {
     const f = resolveField(m, scope, c[0]);
     if (typeof f === "string") return P.push(problem(`${path}.0`, "unknown_field", f));
     const op = c[1];
@@ -108,13 +113,15 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     if (["<", "<=", ">", ">="].includes(op) && !ORDERABLE.includes(f.desc.type))
       P.push(problem(`${path}.1`, "type", `${c[0]} is ${f.desc.type} and cannot be compared with ${op}`));
     if (op === "match") {
+      if (!allowMatch) return P.push(problem(`${path}.1`, "type", "match is for the query's own where; filter a measure with =, in or a comparison"));
       if (f.desc.type !== "string") P.push(problem(`${path}.1`, "type", "match works on text fields such as names"));
       const lits = Array.isArray(v) ? v : [v];
       if (!lits.length || lits.some((x) => typeof x !== "string")) P.push(problem(`${path}.2`, "type", "match takes one name or a list of names"));
       return;
     }
     checkValue(`${path}.2`, v, f.desc);
-  });
+  };
+  (ir.where ?? []).forEach((c, i) => checkCond(c, `where.${i}`, true));
 
   const columns: Record<string, Column> = {};
   const addColumn = (name: string, path: string) => {
@@ -127,13 +134,26 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   if (!ir.select?.length && !grouping) P.push(problem("", "schema", "a query must select fields, or group and measure"));
   (ir.groupBy ?? []).forEach((g, i) => addColumn(g, `groupBy.${i}`));
   (ir.select ?? []).forEach((s, i) => addColumn(s, `select.${i}`));
+  for (const [name, period] of Object.entries(ir.bucket ?? {})) {
+    const col = columns[name];
+    if (!col) {
+      P.push(problem(`bucket.${name}`, "unknown_field", `bucket names a field of groupBy or select (${[...(ir.groupBy ?? []), ...(ir.select ?? [])].join(", ") || "none"})`));
+      continue;
+    }
+    if (col.type !== "date" && col.type !== "datetime") {
+      P.push(problem(`bucket.${name}`, "type", `${name} is ${col.type}; only date fields can be grouped by ${period}`));
+      continue;
+    }
+    columns[name] = { ...col, type: "date", bucket: period };
+  }
   (ir.measures ?? []).forEach((raw, i) => {
-    const { agg, field, as } = measureOf(raw);
+    const { agg, field, as, where } = measureOf(raw);
     const path = `measures.${i}`;
+    (where ?? []).forEach((c, j) => checkCond(c, `${path}.where.${j}`, false));
     if (!/^[a-z_][a-z0-9_]*$/i.test(as)) P.push(problem(`${path}.as`, "schema", "measure names are simple identifiers like value"));
     if (columns[as]) P.push(problem(`${path}.as`, "schema", `"${as}" is already a column`));
     if (agg === "count" && field === "*") {
-      columns[as] = { type: "number", nullable: false, measure: { agg, of: "*" } };
+      columns[as] = { type: "number", nullable: false, measure: { agg, of: "*", ...(where ? { filtered: true } : {}) } };
       return;
     }
     const f = resolveField(m, scope, field);
@@ -146,7 +166,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
       nullable: agg === "min" || agg === "max" || agg === "avg",
       label: agg === "min" || agg === "max" ? f.desc.label : undefined,
       unit: agg === "sum" || agg === "avg" || agg === "min" || agg === "max" ? f.desc.unit : undefined,
-      measure: { agg, of: field },
+      measure: { agg, of: field, ...(where ? { filtered: true } : {}) },
     };
   });
   out.columns = columns;
