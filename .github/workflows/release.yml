@@ -68,7 +68,8 @@ jobs:
 
       - name: Publish to npm
         run: |
-          for tarball in out/*.tgz; do
+          # "./" keeps npm from reading out/<name>.tgz as a GitHub owner/repo.
+          for tarball in ./out/*.tgz; do
             spec=$(tar -xzOf "$tarball" package/package.json | node -e 'let s="";process.stdin.on("data",(c)=>{s+=c}).on("end",()=>{const p=JSON.parse(s);process.stdout.write(`${p.name}@${p.version}`)})')
             if npm view "$spec" version >/dev/null 2>&1; then
               echo "$spec is already on the registry, skipping"
