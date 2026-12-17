@@ -2,7 +2,7 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
-## Unreleased
+## 0.4.0
 
 - **Boards.** A spec's body can be `component: "board"`: up to 8 cards (views, `metrics`, `series`) on one page with shared params, at most 12 queries. The conductor proposes one for multi-part requests and calculators; `describeDraft` and `diffDrafts` describe them card by card. Boards take no diagnostics.
 - **Formulas** (`Expr`, `checkExpr`, `evalExpr`, `describeExpr`): a small arithmetic AST over columns and params, bounded in depth and size, with empty results instead of `Infinity`.
