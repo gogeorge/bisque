@@ -14,7 +14,11 @@ name: Release
 #   env:
 #     NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 # plus a line writing //registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN} to
-# ~/.npmrc. Provenance then needs this repository to be public.
+# ~/.npmrc.
+#
+# Provenance: trusted publishing attaches it by itself when the repository is
+# public. A private repository gets none, and asking for it with --provenance
+# makes the publish fail there, so the step does not ask.
 
 on:
   push:
@@ -76,7 +80,7 @@ jobs:
               continue
             fi
             echo "publishing $spec"
-            npm publish "$tarball" --access public --provenance
+            npm publish "$tarball" --access public
           done
 
       - uses: actions/upload-artifact@v4
