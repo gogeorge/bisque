@@ -80,8 +80,16 @@ jobs:
               continue
             fi
             echo "publishing $spec"
-            npm publish "$tarball" --access public
+            # Try every package before failing, so one run names every package npm refused.
+            if ! npm publish "$tarball" --access public; then
+              echo "::error::npm refused $spec"
+              failed="$failed $spec"
+            fi
           done
+          if [ -n "$failed" ]; then
+            echo "::error::not published:$failed (a refusal with ENEEDAUTH means the package has no matching trusted publisher on npmjs.com)"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
