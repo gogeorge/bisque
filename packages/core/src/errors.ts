@@ -25,6 +25,8 @@ export type ProblemCode =
   | "undeclared_act"
   | "unknown_param"
   | "unknown_slot"
+  | "unknown_hook"
+  | "unknown_layout"
   | "slot_kind"
   | "context"
   | "encode"

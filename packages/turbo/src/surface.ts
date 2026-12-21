@@ -1,4 +1,4 @@
-import { EVENT_NAMES, type SafeChild, type SafeElement, type TurboEventName } from "./sanitize";
+import { EVENT_NAMES, type PaintCommand, type SafeChild, type SafeElement, type TurboEventName } from "./sanitize";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -25,6 +25,12 @@ export type SurfaceEvent = { handler: number; event: TurboEventName; payload: { 
 
 export type Surface = {
   draw(tree: SafeChild[], css: string): void;
+  /**
+   * Prints what is drawn: a copy in a hidden frame that runs no script
+   * (sandboxed without allow-scripts), so the print dialog shows the
+   * artifact alone. Canvases go in as pictures of themselves.
+   */
+  print(): void;
   destroy(): void;
   /** The shadow root, for tests. */
   readonly root: ShadowRoot;
@@ -82,6 +88,33 @@ export function createSurface(hostEl: HTMLElement, onEvent: (e: SurfaceEvent) =>
       if (sheet.textContent !== css) sheet.textContent = css;
       patchChildren(box, tree, false);
     },
+    print() {
+      const copy = box.cloneNode(true) as HTMLElement;
+      const from = box.querySelectorAll("canvas");
+      copy.querySelectorAll("canvas").forEach((c, i) => {
+        const img = document.createElement("img");
+        try {
+          img.setAttribute("src", (from[i] as HTMLCanvasElement).toDataURL("image/png"));
+        } catch {
+          // A canvas that cannot be read (no 2D support here) prints empty.
+        }
+        img.setAttribute("style", c.getAttribute("style") ?? "");
+        c.replaceWith(img);
+      });
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+      frame.setAttribute("aria-hidden", "true");
+      frame.setAttribute("style", "position:fixed;width:0;height:0;border:0;left:-10000px;top:0");
+      frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>${BASE_CSS}${sheet.textContent ?? ""}</style><div class="bq-turbo">${copy.innerHTML}</div>`;
+      frame.addEventListener("load", () => {
+        try {
+          frame.contentWindow?.print();
+        } finally {
+          setTimeout(() => frame.remove(), 1000);
+        }
+      });
+      document.body.appendChild(frame);
+    },
     destroy() {
       for (const [type, f] of listeners) box.removeEventListener(type, f, true);
       box.removeEventListener("submit", stopSubmit);
@@ -129,4 +162,30 @@ function patchElement(el: Element, want: SafeElement, svg: boolean) {
   const input = el as HTMLInputElement;
   if (want.value !== undefined && input.value !== want.value) input.value = want.value;
   if (want.checked !== undefined && input.checked !== want.checked) input.checked = want.checked;
+  if (want.paint) paint(el as HTMLCanvasElement, want.paint);
+}
+
+/** The commands last replayed on each canvas, so an unchanged drawing is not redrawn. */
+const painted = new WeakMap<Element, string>();
+
+/** Replays checked commands on the canvas's 2D context. Code never holds the context, so it cannot read pixels back. */
+function paint(canvas: HTMLCanvasElement, cmds: PaintCommand[]) {
+  const key = JSON.stringify(cmds);
+  if (painted.get(canvas) === key) return;
+  painted.set(canvas, key);
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+  } catch {
+    ctx = null;
+  }
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const c = ctx as unknown as Record<string, unknown>;
+  for (const [op, ...args] of cmds) {
+    const f = c[op];
+    if (typeof f === "function") (f as (...a: unknown[]) => void).apply(ctx, args);
+    else c[op] = args[0];
+  }
 }

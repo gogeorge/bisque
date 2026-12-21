@@ -126,7 +126,33 @@ export type SlotInput = {
 };
 
 export type ComponentInput = { props: z.ZodObject; describe?: string };
-export type ExtensionPointInput = { row: string; returns: string };
+/**
+ * A place on one of the host's own screens that a code artifact (Bisque
+ * Turbo) can fill per row: an extra column, a row colour, a badge. The host
+ * passes the rows it already shows; the code returns one value per row,
+ * which the host checks against `returns` and draws itself.
+ */
+export type ExtensionPointInput = {
+  /** The row type's name, as the host calls it (e.g. `MonthRow`). */
+  row: string;
+  /** What each value may be: `number`, `string`, `boolean`, or listed words, joined by `|`, after an optional `name:` (`tone: ok | warn | bad`). */
+  returns: string;
+  /** Where it is, in words ("an extra column in the month table"). */
+  label?: string;
+  /** The row's fields and their types, so the model knows what it gets (`{ month: "string", value: "number" }`). */
+  fields?: Record<string, string>;
+};
+
+/**
+ * A screen of the host whose sections users may reorder, hide or rename
+ * through a code artifact ("put run-outs first, hide the brand filter").
+ * The code returns an arrangement; the host checks it and lays out its own
+ * sections. Required sections cannot be hidden.
+ */
+export type LayoutInput = {
+  label?: string;
+  sections: Record<string, { label: string; required?: boolean }>;
+};
 export type RoleInput = { reads?: "*" | string[]; intents?: "*" | string[]; workspace?: boolean };
 
 export type ContractInput = {
@@ -142,8 +168,10 @@ export type ContractInput = {
   context?: Record<string, ContextInput>;
   slots?: Record<string, SlotInput>;
   components?: Record<string, ComponentInput>;
-  /** Deferred after v1 (Appendix C); accepted, published, and ignored by the validator. */
+  /** Places on the host's own screens that code artifacts can fill per row (Bisque Turbo hooks). */
   extensionPoints?: Record<string, ExtensionPointInput>;
+  /** Screens whose sections code artifacts may rearrange. */
+  layouts?: Record<string, LayoutInput>;
   /**
    * Typed tokens users may change by asking ("use our company colours").
    * Values only, never CSS text; the host turns them into styles (P6).
@@ -259,6 +287,20 @@ function checkContract(c: Contract): Problem[] {
   for (const [id, s] of Object.entries(c.slots)) {
     for (const k of s.context ?? []) if (!c.context[k]) out.push(problem(`slots.${id}.context`, "context", `context "${k}" is not declared`));
     if (!s.accepts?.length) out.push(problem(`slots.${id}.accepts`, "schema", "a slot accepts at least one kind"));
+  }
+  for (const [id, p] of Object.entries(c.extensionPoints ?? {})) {
+    const words = p.returns
+      .replace(/^\s*[A-Za-z_][\w-]*\s*:/, "")
+      .split("|")
+      .map((w) => w.trim());
+    if (!words.filter(Boolean).length || !words.every((w) => /^[A-Za-z0-9_-]{1,32}$/.test(w)))
+      out.push(problem(`extensionPoints.${id}.returns`, "schema", 'returns is types or words joined by "|", e.g. "number | string" or "tone: ok | warn | bad"'));
+  }
+  for (const [id, l] of Object.entries(c.layouts ?? {})) {
+    const sections = Object.entries(l.sections ?? {});
+    if (sections.length < 2) out.push(problem(`layouts.${id}.sections`, "schema", "a layout has at least two sections"));
+    for (const [s, d] of sections)
+      if (!/^[a-zA-Z][\w-]{0,40}$/.test(s) || !d?.label) out.push(problem(`layouts.${id}.sections.${s}`, "schema", "a section has a simple id and a label"));
   }
   for (const [name, t] of Object.entries(c.theme)) {
     if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) out.push(problem(`theme.${name}`, "schema", "theme token names are camelCase words, e.g. brand"));

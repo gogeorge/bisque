@@ -13,7 +13,7 @@ import { defineBisque, derived, ref, z } from "@bisquejs/contract";
  */
 export const contract = defineBisque({
   app: "4caster",
-  version: "1.4.0",
+  version: "1.5.0",
   locales: ["en", "ro"],
   defaultLocale: "en",
   glossary: {
@@ -150,8 +150,21 @@ export const contract = defineBisque({
     "4caster.money": { describe: "4caster's money formatter", props: z.object({ value: z.number(), unit: z.enum(["ron", "pcs", "box"]) }) },
   },
   extensionPoints: {
-    "table.month.columns": { row: "MonthRow", returns: "number | string" },
-    "table.month.rowRules": { row: "MonthRow", returns: "tone: ok | warn | bad" },
+    "table.month.columns": {
+      row: "MonthRow",
+      returns: "number | string",
+      label: "an extra column in the month table",
+      fields: { id: "string", name: "string", pieces: "number", value: "number" },
+    },
+    "table.month.rowRules": {
+      row: "MonthRow",
+      returns: "tone: ok | warn | bad",
+      label: "a colour for each row of the month table",
+      fields: { id: "string", name: "string", pieces: "number", value: "number" },
+    },
+  },
+  layouts: {
+    "page.month": { label: "the month page", sections: { table: { label: "Month table", required: true }, added: { label: "Added views" } } },
   },
   theme: { accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] },
 });

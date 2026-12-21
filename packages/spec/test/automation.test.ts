@@ -367,3 +367,46 @@ describe("alerts", () => {
     expect(ok.state.failures).toBeUndefined();
   });
 });
+
+describe("automation scripts (Bisque Turbo)", () => {
+  const now = new Date("2026-11-09T06:00:00Z");
+  const load = async (r: string) => (r === "cards" ? rows : []);
+  const scripted: Automation = {
+    ...stale,
+    repeat: "all",
+    data: { ...stale.data, where: [["status", "=", "open"]] },
+    script: "function run(rows, ctx) { var n = rows.length; return { rows: n > (ctx.memory ? ctx.memory.last : 0) ? rows : [], memory: { last: n } }; }",
+  };
+
+  it("validates, describes, and needs a run function and an app that takes code", () => {
+    expect(validateAutomation(scripted, m, { role: "member" }).problems).toEqual([]);
+    expect(describeAutomation(scripted, m).lines.join(" ")).toContain("runs its own code on the rows it found");
+    expect(validateAutomation({ ...scripted, script: "rows.filter(Boolean)" }, m, { role: "member" }).problems[0].message).toBe("the script must define function run(rows, ctx)");
+    const off = toManifest(defineBisque({ ...base, turbo: false, automations: { cadence: "day", channels: { email: { label: "email" } } } }));
+    expect(validateAutomation(scripted, off, { role: "member" }).problems.map((p) => p.message)).toContain("this app does not take code");
+  });
+
+  it("keeps the script's memory between runs and only the query's own columns of what it returns", async () => {
+    const sent: AutomationMessage[] = [];
+    const notify = async (msg: AutomationMessage) => void sent.push(msg);
+    // A stand-in for runScript from @bisquejs/turbo: it evaluates the rule in plain JS here.
+    const script = async (src: string, input: { rows: Record<string, unknown>[]; today: string; memory?: unknown }) => {
+      const run = new Function(`${src}; return run;`)() as (rows: unknown[], ctx: unknown) => { rows: Record<string, unknown>[]; memory: unknown };
+      const out = run(input.rows, { today: input.today, memory: input.memory ?? null });
+      return { rows: out.rows.map((r) => ({ ...r, injected: "<b>" })), memory: out.memory };
+    };
+    const first = await runAutomation({ id: "s1", role: "member", automation: scripted, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify, script });
+    expect(first.state).toMatchObject({ lastStatus: "sent", lastCount: 3, memory: { last: 3 } });
+    expect(Object.keys(sent[0].rows[0])).toEqual(["id", "title", "created_at"]);
+    const second = await runAutomation(
+      { id: "s1", role: "member", automation: scripted, createdAt: "2026-11-01T00:00:00Z", state: first.state },
+      { manifest: m, now: new Date("2026-11-10T06:00:00Z"), load, notify, script },
+    );
+    expect(second.state).toMatchObject({ lastStatus: "quiet", memory: { last: 3 } });
+    const big = async () => ({ rows: [], memory: { x: "y".repeat(70_000) } });
+    const tooBig = await runAutomation({ id: "s2", role: "member", automation: scripted, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify, script: big });
+    expect(tooBig.state.lastStatus).toBe("error");
+    const none = await runAutomation({ id: "s3", role: "member", automation: scripted, createdAt: "2026-11-01T00:00:00Z" }, { manifest: m, now, load, notify });
+    expect(none.state.lastMessage).toBe("this host cannot run automation scripts");
+  });
+});

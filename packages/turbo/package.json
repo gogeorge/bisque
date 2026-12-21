@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/turbo",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Bisque Turbo: runs code artifacts in an isolated QuickJS interpreter and draws what they return",
   "license": "MIT",
   "author": "Crasi",

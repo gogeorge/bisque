@@ -8,6 +8,7 @@ import {
   isCodeDraft,
   validateCodeDraft,
   type AnyDraft,
+  type CodeDraft,
   evalMetrics,
   GAP_TEXT,
   isBoard,
@@ -499,6 +500,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   const me = b.identity();
   const [menu, setMenu] = useState(false);
   const [explain, setExplain] = useState(false);
+  const [editing, setEditing] = useState(false);
   const code = isCodeDraft(artifact.draft);
   const validation = useMemo(
     () => (isCodeDraft(artifact.draft) ? validateCodeDraft(artifact.draft, manifest, { role: me.role }) : validateDraft(artifact.draft, manifest, { role: me.role })),
@@ -518,6 +520,9 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   const items: [string, () => void][] = [];
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
   items.push([code ? (explain ? t(locale, "hideCode") : t(locale, "showCode")) : t(locale, "showQuery"), () => setExplain((x) => !x)]);
+  if (code && mine) items.push([t(locale, "editCode"), () => setEditing(true)]);
+  if (!code && mine && b.conductor && b.canTurbo)
+    items.push([t(locale, "convertToCode"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: t(locale, "convertPrompt"), turbo: true })]);
   if (!broken && !code && canExport(manifest, me.role, "print")) items.push([t(locale, "print"), () => window.print()]);
   // A weekly message of this page, on the host's first channel; it can be changed on the host's automations page.
   const channel = Object.keys(manifest.automations?.channels ?? {})[0];
@@ -615,6 +620,8 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
             </button>
           )}
         </div>
+      ) : editing && isCodeDraft(artifact.draft) ? (
+        <CodeEditor artifact={artifact} draft={artifact.draft} context={context} onClose={() => setEditing(false)} />
       ) : (
         <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} />
       )}
@@ -628,6 +635,11 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
           <p style={{ margin: "2px 0" }}>
             {t(locale, "reads")}: {d.reads.join(", ")} · {t(locale, "changes")}: {d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}
           </p>
+          {(({ provides, memory }) => [...provides, memory])(describeCodeDraft(artifact.draft, manifest, { locale })).map((l) => (
+            <p key={l} style={{ margin: "2px 0" }}>
+              {l}
+            </p>
+          ))}
           <pre className="bq-code">{artifact.draft.source}</pre>
         </div>
       )}
@@ -645,5 +657,90 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
         </div>
       )}
     </section>
+  );
+}
+
+/** Lines that differ between two sources, counted by a longest-common-subsequence walk (bounded). */
+export function changedLines(a: string, b: string): number {
+  const x = a.split("\n");
+  const y = b.split("\n");
+  if (x.length * y.length > 4_000_000) return Math.abs(x.length - y.length) + Math.min(x.length, y.length);
+  let prev = new Array(y.length + 1).fill(0);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = new Array(y.length + 1).fill(0);
+    for (let j = 1; j <= y.length; j++) cur[j] = x[i - 1] === y[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  const same = prev[y.length];
+  return x.length - same + (y.length - same);
+}
+
+/**
+ * The code, editable by its owner: a live preview (with no writes, as in the
+ * composer) and Apply, which saves a new revision after the same host checks
+ * a proposal gets. The previous revision stays one Undo away.
+ */
+function CodeEditor({ artifact, draft, context, onClose }: { artifact: Artifact; draft: CodeDraft; context: Record<string, unknown>; onClose: () => void }) {
+  const b = useBisque();
+  const { locale } = b;
+  const [source, setSource] = useState(draft.source);
+  const [shown, setShown] = useState(draft.source);
+  const [problems, setProblems] = useState<string[]>([]);
+  useEffect(() => {
+    const h = setTimeout(() => setShown(source), 600);
+    return () => clearTimeout(h);
+  }, [source]);
+  const next = { ...draft, source };
+  const changed = changedLines(draft.source, source);
+  const preview = useMemo(() => ({ ...draft, source: shown }), [draft, shown]);
+  const save = async () => {
+    const v = validateCodeDraft(next, b.manifest, { role: b.identity().role });
+    if (!v.ok || !v.draft) return setProblems(v.problems.map((p) => `${p.path || "code"}: ${p.message}`));
+    try {
+      await b.apply(v.draft, { artifact });
+      onClose();
+    } catch (e) {
+      setProblems([e instanceof Error ? e.message : String(e)]);
+    }
+  };
+  return (
+    <div className="bq-preview">
+      <textarea
+        className="bq-editor"
+        value={source}
+        spellCheck={false}
+        aria-label={t(locale, "editCode")}
+        onChange={(e) => setSource(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Tab") return;
+          e.preventDefault();
+          const el = e.currentTarget;
+          const at = el.selectionStart;
+          setSource(`${source.slice(0, at)}  ${source.slice(el.selectionEnd)}`);
+          requestAnimationFrame(() => el.setSelectionRange(at + 2, at + 2));
+        }}
+      />
+      {problems.length > 0 && (
+        <ul className="bq-error bq-small" role="alert">
+          {problems.slice(0, 5).map((p) => (
+            <li key={p}>
+              {t(locale, "codeInvalid")}: {p}
+            </li>
+          ))}
+        </ul>
+      )}
+      <TurboView draft={preview} artifactId={null} context={context} />
+      <div className="bq-actions">
+        <span className="bq-muted bq-small">
+          {changed} {t(locale, "codeChanged")}
+        </span>
+        <button type="button" className="bq-btn" onClick={onClose}>
+          {t(locale, "cancel")}
+        </button>
+        <button type="button" className="bq-btn bq-primary" disabled={!changed} onClick={save}>
+          {t(locale, "apply")}
+        </button>
+      </div>
+    </div>
   );
 }

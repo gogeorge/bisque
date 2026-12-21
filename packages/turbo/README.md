@@ -26,8 +26,8 @@ described by the host, previewed on local data with writes switched off, and sav
 ## What keeps it safe
 
 - **No browser in the box.** The code runs in QuickJS compiled to WebAssembly, in the page's own thread. It has no
-  `fetch`, `WebSocket`, `RTCPeerConnection`, DOM, timers or storage: those objects do not exist in
-  the interpreter. (A sandboxed iframe was ruled out because no major browser enforces a CSP that blocks WebRTC.)
+  `fetch`, `WebSocket`, `RTCPeerConnection`, DOM, `setTimeout` or `localStorage`: those objects do not exist in
+  the interpreter. Timers (`bisque.every`) and memory (`bisque.store`) are host functions with their own limits. (A sandboxed iframe was ruled out because no major browser enforces a CSP that blocks WebRTC.)
 - **Every call is a contract call.** The only way out is the bridge from `contractHost`:
   - `bisque.query(ir)` is checked by the same query validator as a spec, with the artifact's declared reads and the
     user's role, and runs on the host's executor. Rows go into the interpreter, which has no way to send them on.
@@ -41,6 +41,26 @@ described by the host, previewed on local data with writes switched off, and sav
   interpreter.
 - **Bounded.** 1 s per entry, 32 MB of memory, 20 queries per turn, 5,000 nodes. A program that breaks these stops with
   an error in its own box.
+
+## More than one box
+
+Hooks, layouts, context keys, files and exports are refused unless the draft declared them in `manifest.provides`. Plans use the draft's declared `acts`.
+
+- `bisque.store`: up to 64 KB of JSON per artifact and user, saved by the host and restored with `env.store`.
+- `bisque.every`, `bisque.after` and `bisque.clear`: at least 0.5 s, at most 10 timers, paused while `env.visible` is false.
+- Entry points the host pulls:
+  - `instance.hook(point, rows)`: values per row, for the host's extension points; check them with `checkHookValue`;
+  - `instance.layout(id)`: an arrangement; check it with `checkLayout`;
+  - `instance.meta()`: the hooks, layouts and commands the code declared;
+  - `instance.runCommand(id, trusted)`: a trusted command opens a gesture window.
+- Calls that need a gesture:
+  - `bisque.emit(key, value)` for declared context keys;
+  - `bisque.pickFile({ accept })`: `chooseFile`/`readTurboFile` parse CSV, TSV and JSON in the browser;
+  - `bisque.download`, `bisque.copy`, `bisque.print`, under the contract's `exports`;
+  - `bisque.open()`;
+  - `bisque.actAll(steps)`: one confirm for up to 4 intents.
+- `h("canvas", { paint })` with allowlisted 2D calls, and `h("icon", { name })` with built-in icons or the host's (`icons` option).
+- `runScript(source, { rows, today, memory })` runs an automation's `run(rows, ctx)` on the server, in a fresh interpreter with no host functions. Pass it to `runAutomation`'s `script` option.
 
 Errors go back to the conductor only as a phase, a kind from a fixed list, a line number and (for syntax errors) the
 compiler's message, never values.

@@ -2,7 +2,7 @@ import { toManifest } from "@bisquejs/contract";
 import { reportFromBoard } from "@bisquejs/spec";
 import { contract } from "./contract";
 import { breakEvenDraft, earlyWarningDraft, expiringDraft, salesTrendsDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
-import { leaderboardDraft } from "./turbo";
+import { leaderboardDraft, monthAddonDraft } from "./turbo";
 
 /**
  * A rule-based stand-in for the model, so the demo and the tests can run
@@ -108,6 +108,15 @@ export function demoBrain(messages: Msg[]): BrainTurn {
 
   // Bisque Turbo: with the toggle on, view and tool requests are answered with code.
   const currentCode = /Current code draft \(revise this[^)]*\):\n(.*)$/m.exec(text)?.[1];
+  // An add-on: changes to the host's own month table and page, remembered settings, shortcuts.
+  if (ctx.turbo === "on" && /column|per piece|colou?r (the )?rows|highlight rows|shortcut|command|rearrange|layout|added views first|remember|add-on/.test(prompt))
+    return {
+      tool: "propose_code",
+      input: {
+        draft: monthAddonDraft(),
+        note: "An add-on for the month table: a RON-per-piece column, rows coloured against a warning line it remembers for you, and commands (⌘K) to move the line or put your added views first.",
+      },
+    };
   if (ctx.turbo === "on" && !/e-?mail|every (monday|week|day)|schedule|remind me|delete|remove all|wipe|colou?r|theme/.test(prompt)) {
     const draft = leaderboardDraft(ctx.slot === "nav.primary" ? "nav.primary" : slot === "product.detail" ? slot : "month.below-table");
     if (currentCode) draft.placement = JSON.parse(currentCode).placement;

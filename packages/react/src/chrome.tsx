@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { ConfirmRequest } from "./intents";
 import { formatCell } from "./format";
 import { t } from "./i18n";
@@ -27,6 +27,7 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (o
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onDone]);
+  if (req.steps && req.steps.length > 0) return <PlanDialog req={req} steps={req.steps} onDone={onDone} okRef={okRef} />;
   const n = req.calls.length;
   const shown = req.calls.slice(0, 5);
   const keys = Object.keys(req.calls[0] ?? {});
@@ -67,6 +68,61 @@ export function ConfirmDialog({ req, onDone }: { req: ConfirmRequest; onDone: (o
           </button>
           <button type="button" ref={okRef} className="bq-btn bq-primary" onClick={() => onDone(true)}>
             {n > 1 ? `${req.label} × ${n}` : t(locale, "confirm")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One confirm for a plan of several changes: every step, in the order it runs. */
+function PlanDialog({
+  req,
+  steps,
+  onDone,
+  okRef,
+}: {
+  req: ConfirmRequest;
+  steps: NonNullable<ConfirmRequest["steps"]>;
+  onDone: (ok: boolean) => void;
+  okRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const { locale, config } = useBisque();
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop cancels; Escape does the same.
+    <div className="bq-overlay" role="presentation" onClick={() => onDone(false)}>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps clicks inside the dialog from reaching the backdrop. */}
+      <div className="bq-dialog" role="alertdialog" aria-modal="true" aria-labelledby="bq-confirm-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="bq-confirm-title" className="bq-dialog-title">
+          {t(locale, "confirmPlan").replace("{n}", String(steps.length))} <span className="bq-muted">· {config.app}</span>
+        </h2>
+        {req.artifactTitle && <p className="bq-muted bq-small">{req.artifactTitle}</p>}
+        <ol className="bq-confirm-list bq-plan">
+          {steps.map((s, i) => {
+            const keys = Object.keys(s.calls[0] ?? {});
+            return (
+              <li key={i}>
+                <strong>
+                  {s.label}
+                  {s.calls.length > 1 ? ` × ${s.calls.length}` : ""}
+                </strong>
+                <ul className="bq-small">
+                  {s.calls.slice(0, 3).map((c, j) => (
+                    <li key={j}>{keys.map((k) => `${s.fields[k]?.label ?? k}: ${formatArg(c[k], s.fields[k]?.format, locale)}`).join(" · ")}</li>
+                  ))}
+                  {s.calls.length > 3 && <li className="bq-muted">… {s.calls.length - 3} more</li>}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="bq-muted bq-small">{t(locale, "planStops")}</p>
+        <div className="bq-actions">
+          <button type="button" className="bq-btn" onClick={() => onDone(false)}>
+            {t(locale, "cancel")}
+          </button>
+          <button type="button" ref={okRef} className="bq-btn bq-primary" onClick={() => onDone(true)}>
+            {t(locale, "confirmAll")}
           </button>
         </div>
       </div>

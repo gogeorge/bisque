@@ -2,6 +2,47 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## 0.6.0
+
+Bisque Turbo grows past one box: code can remember, change the host's own screens, and work across the app (see the README's "Beyond one box").
+
+- **Memory**: `bisque.store` keeps up to 64 KB of JSON per artifact and user. `ArtifactStore` gains optional `getMemory`/`setMemory`, which `memoryArtifactStore` and `localStorageArtifactStore` implement; without them the provider uses `localStorage`.
+- **Add-ons**: `placement.slot: "@addon"` (`ADDON_SLOT`, `isAddon`). The provider runs them in the background. New hooks and components:
+  - `useBisqueHook(point, rows)` for extension points;
+  - `useBisqueLayout(id)` for layouts;
+  - `useBisqueCommands()` and `<BisqueCommandPalette />` (⌘K, plus each command's own shortcut, except reserved keys);
+  - a host dialog for `bisque.open()`;
+  - `useBisqueAddons()`.
+
+  `canTurbo` is also true for an app whose only place for code is an extension point or a layout.
+- **Contract**:
+  - `extensionPoints` take `label` and `fields`;
+  - new `layouts` with sections, some of them required;
+  - `checkHookValue`, `checkLayout` and `parseReturns`;
+  - the reference lists hooks and layouts.
+
+  The 4caster fixture is now at 1.5.0, with labelled, typed extension points and a `page.month` layout.
+- **Code drafts**: `manifest.provides`, whose parts are `hooks`, `layouts`, `context`, `files` and `exports`. It is validated against the contract and role, and described on the card along with the memory line. There are new problem codes `unknown_hook` and `unknown_layout`, and the code phase `hook`.
+- **Runtime** (`@bisquejs/turbo`):
+  - timers (`every`, `after`, `clear`, paused when off screen);
+  - `emit`, `pickFile` (`chooseFile`, `readTurboFile`, `parseDelimited`), `download`, `copy`, `print` and `open`;
+  - `actAll`;
+  - `hook`, `layout`, `meta` and `runCommand` entry points;
+  - `canvas` with checked paint commands;
+  - `h("icon")` with built-in and host icons;
+  - `runScript` for automation scripts.
+- **Plans**: `createIntentRunner(...).plan` checks up to 4 steps, then asks one confirm listing every step, and runs them in order, stopping at the first failure, with undo. `ConfirmRequest.steps`, `MAX_PLAN_STEPS`, and `useBisque().runPlan`.
+- **Context bus**: `useBisque().emit` and `emitted`. Slots follow emitted values until the page changes.
+- **Automations**: an optional `script`, run on the server through `runAutomation`'s `script` option. Only the query's columns are kept, and `AutomationState.memory` carries up to 64 KB between runs.
+- **Templates** may carry code drafts. `templateDisclosure` lists the source's strings and its size.
+- **Editing**: "Edit the code" (editor with live preview and Apply; `changedLines`), and "Convert to code" for spec artifacts (`ComposerTarget.turbo`). The composer offers `/turbo` in every chat. Where the slot takes no code, the code goes in as an add-on.
+- **Admin policy**: the `turboPolicy` prop, with `blocked`, `addons`, `writesPerDay`, `approveShare` and `icons`.
+- The conductor's instructions and `TURBO_GUIDE` cover add-ons, memory, timers, files, exports, plans, canvas and icons. The 4caster stand-in answers column, row-colour, shortcut and memory requests with `monthAddonDraft`. The demo's month table uses `useBisqueHook` and `useBisqueLayout` and mounts the command palette.
+- Breaking:
+  - `TemplateImport.draft` and `toTemplate`/`templateDisclosure` take `AnyDraft`;
+  - `createIntentRunner` returns a function with a `plan` property;
+  - the contract `ProblemCode` union has two new members.
+
 ## 0.5.0
 
 - **Bisque Turbo** (L3 code artifacts; see the README's "Bisque Turbo"). Any user can turn it on for a chat by typing `/turbo` in the composer (`/turbo off` turns it off), in every app and every slot that takes views or pages, with no contract change. Contracts that cannot allow WebAssembly say `turbo: false`; `canTurbo(manifest)` and `slotTakesCode` in `@bisquejs/contract`. The conductor gains `propose_code`, accepted only for requests with `turbo: true` (the code guide is sent only then), and a repair turn driven by code diagnostics (phase, error kind, line; the compiler's message only for syntax errors).

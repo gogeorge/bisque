@@ -342,3 +342,14 @@ main {
   cursor: pointer;
   color: var(--muted);
 }
+
+/* Row colours an add-on chose for the month table (checked words only: ok, warn, bad). */
+tr.tone-ok td:first-child {
+  box-shadow: inset 3px 0 0 #2f7d4f;
+}
+tr.tone-warn td {
+  background: #fff6e5;
+}
+tr.tone-bad td {
+  background: #fdecee;
+}

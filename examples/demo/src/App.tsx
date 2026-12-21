@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { PRODUCT } from "@bisquejs/core";
-import { BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque } from "@bisquejs/react";
+import { BisqueCommandPalette, BisqueNav, BisquePage, BisqueProvider, BisqueSlot, useBisque, useBisqueHook, useBisqueLayout } from "@bisquejs/react";
 import { contract, derivedResources, DEMO_TODAY, monthTableSalesTotal, type Store } from "@bisquejs/fixture-4caster";
 import { describeAutomation } from "@bisquejs/spec";
 import {
@@ -178,6 +178,7 @@ export function App() {
         {productId && route.page === "month" && <DetailPanel productId={productId} month={month} onClose={() => setProductId(null)} />}
       </div>
       <Inspector getRecords={allRecords} />
+      <BisqueCommandPalette />
     </BisqueProvider>
   );
 }
@@ -196,6 +197,72 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
   const { locale } = useBisque();
   const rows = useMemo(() => monthRows(s, month), [s, month]);
   const total = useMemo(() => monthTableSalesTotal(s, month), [s, month]);
+  // Add-ons (Bisque Turbo) may add columns and row colours to this table and reorder this page; the host draws them.
+  const extra = useBisqueHook("table.month.columns", rows);
+  const tones = useBisqueHook("table.month.rowRules", rows);
+  const layout = useBisqueLayout("page.month");
+  const sections = (layout?.order ?? ["table", "added"]).filter((x) => !layout?.hidden.includes(x));
+  const table = (
+    <div className="card" key="table">
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>Product</th>
+            {s.key_accounts.map((k) => (
+              <th key={k.id} className="num">
+                {k.name}
+              </th>
+            ))}
+            <th className="num">Pieces</th>
+            <th className="num">Sales (RON)</th>
+            {extra.map((c) => (
+              <th key={c.addonId} className="num" data-bisque-hook={c.addonId}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const tone = tones.map((c) => c.values[i]).find((v) => v === "ok" || v === "warn" || v === "bad");
+            return (
+              <tr key={r.id} onClick={() => openProduct(r.id)} className={`clickable${tone ? ` tone-${tone}` : ""}`}>
+                <td>{r.name}</td>
+                {s.key_accounts.map((k) => (
+                  <td key={k.id} className="num">
+                    {r.byAccount[k.id] ? r.byAccount[k.id].toLocaleString(locale) : "·"}
+                  </td>
+                ))}
+                <td className="num">{r.pieces.toLocaleString(locale)}</td>
+                <td className="num">{ron(r.value)}</td>
+                {extra.map((c) => (
+                  <td key={c.addonId} className="num">
+                    {typeof c.values[i] === "number" ? (c.values[i] as number).toLocaleString(locale) : (c.values[i] ?? "·")}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td>Total</td>
+            {s.key_accounts.map((k) => (
+              <td key={k.id} />
+            ))}
+            <td className="num">{rows.reduce((a, r) => a + r.pieces, 0).toLocaleString(locale)}</td>
+            <td className="num" data-testid="month-total">
+              {ron(total)}
+            </td>
+            {extra.map((c) => (
+              <td key={c.addonId} />
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+  const added = <BisqueSlot key="added" id="month.below-table" context={{ month }} />;
   return (
     <>
       <header className="page-head">
@@ -209,49 +276,7 @@ function MonthView({ month, setMonth, openProduct }: { month: string; setMonth: 
         </div>
         <AddButton slot="month.below-table" context={{ month }} />
       </header>
-      <div className="card">
-        <table className="grid">
-          <thead>
-            <tr>
-              <th>Product</th>
-              {s.key_accounts.map((k) => (
-                <th key={k.id} className="num">
-                  {k.name}
-                </th>
-              ))}
-              <th className="num">Pieces</th>
-              <th className="num">Sales (RON)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} onClick={() => openProduct(r.id)} className="clickable">
-                <td>{r.name}</td>
-                {s.key_accounts.map((k) => (
-                  <td key={k.id} className="num">
-                    {r.byAccount[k.id] ? r.byAccount[k.id].toLocaleString(locale) : "·"}
-                  </td>
-                ))}
-                <td className="num">{r.pieces.toLocaleString(locale)}</td>
-                <td className="num">{ron(r.value)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td>Total</td>
-              {s.key_accounts.map((k) => (
-                <td key={k.id} />
-              ))}
-              <td className="num">{rows.reduce((a, r) => a + r.pieces, 0).toLocaleString(locale)}</td>
-              <td className="num" data-testid="month-total">
-                {ron(total)}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <BisqueSlot id="month.below-table" context={{ month }} />
+      {sections.map((x) => (x === "table" ? table : added))}
     </>
   );
 }

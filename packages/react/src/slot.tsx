@@ -43,7 +43,8 @@ export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlo
     if (typeof console !== "undefined") console.warn(`[bisque] <BisqueSlot id="${id}"> is not declared in the contract`);
     return null;
   }
-  const ctx = Object.fromEntries(slot.context.map((k) => [k, context[k]]));
+  // Values code set with bisque.emit win over the host's until the page changes.
+  const ctx = Object.fromEntries(slot.context.map((k) => [k, k in b.emitted ? b.emitted[k] : context[k]]));
   const canAuthor = !!b.conductor && (slot.accepts.includes("spec") || (slotTakesCode(slot) && b.canTurbo));
   return (
     <div className={`bq-slot${className ? ` ${className}` : ""}`} data-bisque-slot={id}>

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Identity, IntentHandler, NavigationHandler } from "@bisquejs/core";
+import { PRODUCT, type Identity, type IntentHandler, type NavigationHandler } from "@bisquejs/core";
 import { canAutomate, canTurbo, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisquejs/contract";
 import type { Executor } from "@bisquejs/ir";
 import { mergeTheme, type AnyDraft, type Artifact, type Automation } from "@bisquejs/spec";
@@ -10,6 +10,7 @@ import { chromeVars, safePalette, themeVars, type ChromeTheme } from "./theme";
 import { ConfirmDialog, Toasts, type Toast } from "./chrome";
 import { Composer } from "./composer";
 import { STYLES } from "./styles";
+import { AddonProvider } from "./addons";
 import { t } from "./i18n";
 
 // biome-ignore lint/suspicious/noConfusingVoidType: hosts may pass a callback that returns nothing.
@@ -20,7 +21,32 @@ export type AutomationApplyResult = void | { ok: true; id?: string } | { ok: fal
 /** A saved automation the composer is revising. */
 export type AutomationRef = { id: string; automation: Automation };
 
-export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; automation?: AutomationRef; prompt?: string };
+export type ComposerTarget = {
+  slot?: string;
+  context: Record<string, unknown>;
+  artifact?: Artifact;
+  automation?: AutomationRef;
+  prompt?: string;
+  /** Open with Turbo on (the user asked for code, e.g. "Convert to code"). */
+  turbo?: boolean;
+};
+
+/**
+ * What the host's admins allow of Bisque Turbo, beyond the contract. Every
+ * part is optional; the contract's `turbo: false` still turns it all off.
+ */
+export type TurboPolicy = {
+  /** Artifact ids (or `sha256:` hashes of their source) that must not run: a remote off switch. */
+  blocked?: string[];
+  /** false: add-ons (code that works across the app) do not run. Default true. */
+  addons?: boolean;
+  /** Most changes (intent calls) one code artifact may make per user per day. */
+  writesPerDay?: number;
+  /** Asked before a code artifact is shared with the workspace; false keeps it private (an admin approval). */
+  approveShare?: (artifact: Artifact) => Promise<boolean> | boolean;
+  /** Extra icons for `h("icon")`: name → SVG path data (24×24 viewBox). */
+  icons?: Record<string, string>;
+};
 
 export type BisqueProviderProps = {
   config: Contract;
@@ -62,6 +88,8 @@ export type BisqueProviderProps = {
   today?: string;
   /** Page path sent with prompts (defaults to location.pathname). */
   page?: string;
+  /** Admin limits on Bisque Turbo. */
+  turboPolicy?: TurboPolicy;
   children: ReactNode;
 };
 
@@ -103,6 +131,16 @@ type Ctx = {
   applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
   /** Whether the contract takes code artifacts (Bisque Turbo) and this role may make them. */
   canTurbo: boolean;
+  /** Several intents under one confirm (`bisque.actAll`). */
+  runPlan: (req: { artifactId: string | null; acts: string[]; steps: { intent: string; calls: Record<string, unknown>[] }[]; artifactTitle?: string }) => Promise<IntentOutcome>;
+  /** A code artifact's memory for this user (`bisque.store`). */
+  memory: { load(artifactId: string): Promise<Record<string, unknown> | undefined>; save(artifactId: string, memory: Record<string, unknown>): void };
+  /** Page-context values set by code (`bisque.emit`); they win over the host's until the page changes. */
+  emitted: Record<string, unknown>;
+  emit: (key: string, value: unknown) => boolean;
+  turboPolicy: TurboPolicy;
+  /** Counts one change against the policy's writesPerDay; false when the artifact has used its day. */
+  spendWrite: (artifactId: string) => boolean;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -155,7 +193,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       confirm: (req) => new Promise<boolean>((resolve) => setConfirms((q) => [...q, { id: ++idSeq, req, resolve }])),
       flag: (_, message) => toast(`⚠ ${t(identity().locale, "undeclared")}: ${message}`),
     });
-    return async (req: Parameters<typeof run>[0]) => {
+    const report = async (req: Parameters<typeof run>[0]) => {
       const out = await run(req);
       const policy = p.config.intents[req.intent]?.policy;
       if (out.ok && policy !== "silent") {
@@ -166,7 +204,15 @@ export function BisqueProvider(p: BisqueProviderProps) {
       } else if (!out.ok && out.error !== "cancelled") toast(out.message, out.undo);
       return out;
     };
+    const plan = async (req: Parameters<typeof run.plan>[0]) => {
+      const out = await run.plan(req);
+      if (out.ok) toast(`${t(identity().locale, "planDone").replace("{n}", String(req.steps.length))} ✓`, out.undo);
+      else if (out.error !== "cancelled") toast(out.message, out.undo);
+      return out;
+    };
+    return Object.assign(report, { plan });
   }, [p.config, manifest, identity, toast]);
+  const runPlan = runIntent.plan;
 
   const navRef = useRef(p.navigation ?? {});
   navRef.current = p.navigation ?? {};
@@ -245,10 +291,15 @@ export function BisqueProvider(p: BisqueProviderProps) {
 
   const setVisibility = useCallback(
     async (a: Artifact, v: Artifact["visibility"]) => {
+      const approve = p.turboPolicy?.approveShare;
+      if (v === "workspace" && approve && (a.draft as { kind?: string }).kind === "code" && !(await approve(a))) {
+        toast(t(identity().locale, "shareNotApproved"));
+        return;
+      }
       await p.store.saveRevision({ ...a, visibility: v, updatedAt: new Date().toISOString(), updatedBy: identity().user }, a.rev);
       refresh();
     },
-    [p.store, identity, refresh],
+    [p.store, identity, refresh, toast, p.turboPolicy],
   );
 
   const remove = useCallback(
@@ -299,6 +350,69 @@ export function BisqueProvider(p: BisqueProviderProps) {
   }, []);
 
   const turbo = canTurbo(manifest);
+  const turboPolicy = useMemo(() => p.turboPolicy ?? {}, [p.turboPolicy]);
+
+  // Memory: the store's when it keeps it, else this browser's.
+  const memory = useMemo(() => {
+    const memKey = (artifactId: string) => {
+      const id = identity();
+      return `${PRODUCT.slug}.memory.${id.tenant}.${id.user}.${artifactId}`;
+    };
+    return {
+      async load(artifactId: string) {
+        if (p.store.getMemory) return p.store.getMemory(artifactId, identity().user);
+        try {
+          const raw = globalThis.localStorage?.getItem(memKey(artifactId));
+          return raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      save(artifactId: string, m: Record<string, unknown>) {
+        if (p.store.setMemory) {
+          p.store.setMemory(artifactId, identity().user, m).catch(() => toast(t(identity().locale, "memoryNotSaved")));
+          return;
+        }
+        try {
+          if (Object.keys(m).length) globalThis.localStorage?.setItem(memKey(artifactId), JSON.stringify(m));
+          else globalThis.localStorage?.removeItem(memKey(artifactId));
+        } catch {
+          toast(t(identity().locale, "memoryNotSaved"));
+        }
+      },
+    };
+  }, [p.store, identity, toast]);
+
+  // The context bus: code sets declared keys, checked against the contract's type for them.
+  const [emitted, setEmitted] = useState<Record<string, unknown>>({});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts from the host's own context.
+  useEffect(() => setEmitted({}), [p.page]);
+  const emit = useCallback(
+    (key: string, value: unknown) => {
+      const decl = p.config.context?.[key];
+      if (!decl) return false;
+      const r = decl.type.safeParse(value);
+      if (!r.success) return false;
+      setEmitted((e) => ({ ...e, [key]: r.data }));
+      return true;
+    },
+    [p.config],
+  );
+
+  const writesRef = useRef(new Map<string, { day: string; n: number }>());
+  const spendWrite = useCallback(
+    (artifactId: string) => {
+      const cap = turboPolicy.writesPerDay;
+      if (cap === undefined) return true;
+      const day = new Date().toISOString().slice(0, 10);
+      const cur = writesRef.current.get(artifactId);
+      const n = cur?.day === day ? cur.n : 0;
+      if (n >= cap) return false;
+      writesRef.current.set(artifactId, { day, n: n + 1 });
+      return true;
+    },
+    [turboPolicy],
+  );
 
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();
@@ -339,6 +453,12 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAutomate: canAuto,
       applyAutomation,
       canTurbo: turbo,
+      runPlan,
+      memory,
+      emitted,
+      emit,
+      turboPolicy,
+      spendWrite,
     }),
     [
       p.config,
@@ -371,6 +491,12 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAuto,
       applyAutomation,
       turbo,
+      runPlan,
+      memory,
+      emitted,
+      emit,
+      turboPolicy,
+      spendWrite,
     ],
   );
 
@@ -378,8 +504,10 @@ export function BisqueProvider(p: BisqueProviderProps) {
     <BisqueContext.Provider value={ctx}>
       <style>{STYLES}</style>
       <div className="bq-root" style={p.chrome ? chromeVars(p.chrome) : themeVars(manifest, p.theme)}>
-        {p.children}
-        {composer && <Composer target={composer} onClose={() => setComposer(null)} />}
+        <AddonProvider>
+          {p.children}
+          {composer && <Composer target={composer} onClose={() => setComposer(null)} />}
+        </AddonProvider>
         {confirms[0] && (
           <ConfirmDialog
             key={confirms[0].id}

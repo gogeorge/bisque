@@ -2,9 +2,10 @@ import { z } from "zod";
 import { problem, type Problem, type Role } from "@bisquejs/core";
 import type { ContractDiff, ContractManifest } from "@bisquejs/contract";
 import { COMPARE_OPS, MATCH_OP, SET_OPS, TEXT_OPS } from "@bisquejs/ir";
-import { DraftSchema, type Draft } from "./schema";
+import { DraftSchema } from "./schema";
 import { migrateDraft } from "./migrate";
 import { validateDraft } from "./validate";
+import { CodeDraftSchema, isCodeDraft, validateCodeDraft, type AnyDraft } from "./code";
 
 /**
  * Templates: a saved spec shared beyond its tenant, e.g. in a host's gallery
@@ -16,6 +17,11 @@ import { validateDraft } from "./validate";
  * labels and the literal values in filters ("Metro", "TABAC"). Those may be
  * names of the author's customers, so {@link templateDisclosure} lists them
  * for the author to see before publishing.
+ *
+ * A template may also carry a code artifact (Bisque Turbo). Its source is
+ * published as written, and every installer's host runs it under the
+ * installer's own contract, role and limits, as it runs the installer's own
+ * code: the source can show something wrong, never reach more.
  */
 export const TemplateSchema = z
   .object({
@@ -24,21 +30,23 @@ export const TemplateSchema = z
     app: z.string().min(1).max(80),
     /** The contract version the template was made against. */
     contractVersion: z.string().max(40),
-    draft: DraftSchema,
+    draft: z.union([DraftSchema, CodeDraftSchema]),
   })
   .strict();
 export type Template = z.infer<typeof TemplateSchema>;
 
 /** Strips everything tenant-specific: owner, history, revision, visibility. Only the draft travels. */
-export function toTemplate(draft: Draft, m: ContractManifest): Template {
+export function toTemplate(draft: AnyDraft, m: ContractManifest): Template {
   return { format: 1, kind: "template", app: m.app, contractVersion: m.version, draft: structuredClone(draft) };
 }
 
 export type TemplateDisclosure = {
   /** Titles and labels, in every locale. */
   text: string[];
-  /** Literal values the query filters on or passes to actions. */
+  /** Literal values the query filters on or passes to actions; for code, the strings written in its source. */
   values: string[];
+  /** For code: the source is published as written. */
+  code?: { chars: number; lines: number };
 };
 
 /** Keys whose text a template publishes: titles, labels, label cases and the names of parts a board leaves out. */
@@ -51,7 +59,13 @@ const OPS = new Set([...COMPARE_OPS, ...SET_OPS, ...TEXT_OPS, MATCH_OP]);
  * any depth, having, steps, label cases, highlights, select options, click
  * and action arguments).
  */
-export function templateDisclosure(draft: Draft): TemplateDisclosure {
+export function templateDisclosure(draft: AnyDraft): TemplateDisclosure {
+  if (isCodeDraft(draft)) {
+    const text = [...Object.values(draft.title), ...Object.values(draft.placement.label ?? {})];
+    const values = new Set<string>();
+    for (const m of draft.source.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) if (m[2].trim() && values.size < 200) values.add(m[2].slice(0, 120));
+    return { text: [...new Set(text)], values: [...values], code: { chars: draft.source.length, lines: draft.source.split("\n").length } };
+  }
   const text = new Set<string>();
   const values = new Set<string>();
   const literal = (raw: unknown) => {
@@ -82,7 +96,7 @@ export function templateDisclosure(draft: Draft): TemplateDisclosure {
   return { text: [...text], values: [...values] };
 }
 
-export type TemplateImport = { ok: boolean; problems: Problem[]; draft?: Draft; migrated: boolean };
+export type TemplateImport = { ok: boolean; problems: Problem[]; draft?: AnyDraft; migrated: boolean };
 
 /**
  * Turns a template into a draft for this host and this user: same app,
@@ -94,6 +108,11 @@ export function fromTemplate(input: unknown, m: ContractManifest, opts: { role: 
   if (!parsed.success) return { ok: false, migrated: false, problems: parsed.error.issues.map((i) => problem(i.path.join("."), "schema", i.message)) };
   const t = parsed.data;
   if (t.app !== m.app) return { ok: false, migrated: false, problems: [problem("app", "schema", `this template is for ${t.app}, not ${m.app}`)] };
+  if (isCodeDraft(t.draft)) {
+    // Code is not rewritten for renames: a renamed field shows as a refused query in the preview, and the user can ask for a fix.
+    const v = validateCodeDraft(t.draft, m, { role: opts.role });
+    return { ok: v.ok, problems: v.problems, draft: v.draft, migrated: false };
+  }
   const migrated = opts.renames ? migrateDraft(t.draft, opts.renames) : null;
   const v = validateDraft(migrated ?? t.draft, m, { role: opts.role });
   return { ok: v.ok, problems: v.problems, draft: v.draft, migrated: !!migrated };

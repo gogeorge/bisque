@@ -96,3 +96,46 @@ export function leaderboardDraft(slot = "month.below-table"): CodeDraft {
     placement: slot === "nav.primary" ? { slot, label: { en: "Leaderboard", ro: "Clasament" } } : { slot },
   };
 }
+
+/**
+ * Reference Bisque Turbo add-on: code that changes the host's own month
+ * screen instead of drawing in a slot. It adds a "RON per piece" column and
+ * row colours to the host's month table (extension points), can put the
+ * added views above the table (a layout), remembers the user's warning line
+ * (memory), and offers commands with shortcuts. The host draws every value
+ * with its own cells, after checking it against the contract.
+ */
+export const monthAddonSource = `// Month table helper: a RON-per-piece column, row colours, and a remembered warning line.
+const L = {
+  en: { col: "RON / piece", up: "Raise the warning line", down: "Lower the warning line", swap: "Swap the table and the added views" },
+  ro: { col: "RON / bucată", up: "Ridică pragul de avertizare", down: "Coboară pragul de avertizare", swap: "Schimbă tabelul cu vizualizările adăugate" },
+};
+const tr = (k) => (L[bisque.locale] || L.en)[k];
+// The user's own settings, kept with this add-on between visits.
+const line = () => bisque.store.get("line") || 5;
+const first = () => !!bisque.store.get("first");
+
+bisque.app({
+  state: {},
+  hooks: {
+    "table.month.columns": { label: tr("col"), value: (r) => (r.pieces ? Math.round((r.value / r.pieces) * 100) / 100 : null) },
+    "table.month.rowRules": { value: (r) => (!r.pieces ? null : r.value / r.pieces < line() ? "warn" : r.value / r.pieces > line() * 3 ? "ok" : null) },
+  },
+  layout: { "page.month": () => (first() ? { order: ["added", "table"] } : { order: ["table", "added"] }) },
+  commands: {
+    up: { label: tr("up"), keys: "alt+shift+u", run: () => { bisque.store.set("line", line() + 1); bisque.set({}); } },
+    down: { label: tr("down"), keys: "alt+shift+d", run: () => { bisque.store.set("line", Math.max(1, line() - 1)); bisque.set({}); } },
+    order: { label: tr("swap"), keys: "mod+shift+l", run: () => { bisque.store.set("first", !first()); bisque.set({}); } },
+  },
+});
+`;
+
+export function monthAddonDraft(): CodeDraft {
+  return {
+    kind: "code",
+    title: { en: "Month table helper", ro: "Ajutor pentru tabelul lunii" },
+    source: monthAddonSource,
+    manifest: { reads: [], acts: [], provides: { hooks: ["table.month.columns", "table.month.rowRules"], layouts: ["page.month"] } },
+    placement: { slot: "@addon", label: { en: "Month table helper", ro: "Ajutor tabel lună" } },
+  };
+}

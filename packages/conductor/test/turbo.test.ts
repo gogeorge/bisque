@@ -25,7 +25,7 @@ async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[],
     post("/v1/propose", {
       prompt,
       context: { page: "/", slot: "month.below-table", locale: "en", values: { month: "2026-10-01" } },
-      contract: { app: "4caster", version: "1.4.0", hash },
+      contract: { app: "4caster", version: "1.5.0", hash },
       ...extra,
     });
   return { model, usage, post, propose };

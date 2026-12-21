@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defineBisque, toManifest, z } from "@bisquejs/contract";
-import { CodeDiagnosticsSchema, describeCodeDraft, validateCodeDraft, type CodeDraft } from "../src";
+import { ADDON_SLOT, CodeDiagnosticsSchema, describeCodeDraft, isAddon, TURBO_GUIDE, validateCodeDraft, type CodeDraft } from "../src";
 
 const base = {
   app: "t",
@@ -53,5 +53,47 @@ describe("code drafts (Bisque Turbo)", () => {
     const ok = { kind: "code", proposal: "p_1", error: { phase: "compile", name: "SyntaxError", line: 2, message: "unexpected token" }, rows: "0", nodes: "0" };
     expect(CodeDiagnosticsSchema.safeParse(ok).success).toBe(true);
     expect(CodeDiagnosticsSchema.safeParse({ ...ok, error: { ...ok.error, phase: "load" } }).success).toBe(false);
+  });
+
+  it("checks what code provides against the contract: hooks, layouts, context, files and exports", () => {
+    const m = toManifest(
+      defineBisque({
+        ...base,
+        context: { month: { type: z.string(), pages: ["*"], label: "Month" } },
+        extensionPoints: { "items.flag": { row: "items", returns: "string", label: "Item flag", fields: { n: "number" } } },
+        layouts: { home: { label: "Home", sections: { a: { label: "A", required: true }, b: { label: "B" } } } },
+      }),
+    );
+    const provides = { hooks: ["items.flag"], layouts: ["home"], context: ["month"], files: true, exports: ["download", "print"] as ("download" | "print")[] };
+    const good = draft({ manifest: { reads: ["items"], acts: [], provides } });
+    expect(validateCodeDraft(good, m, { role: "member" })).toMatchObject({ ok: true });
+    const bad = validateCodeDraft(draft({ manifest: { reads: ["items"], acts: [], provides: { hooks: ["nope"], layouts: ["side"], context: ["year"] } } }), m, { role: "member" });
+    expect(bad.problems.map((p) => p.code)).toEqual(["unknown_hook", "unknown_layout", "context"]);
+    const d = describeCodeDraft(good, m, { locale: "en" });
+    expect(d.provides).toEqual([
+      "Adds to the app's own screen: Item flag",
+      "Rearranges: Home (sections the app requires stay)",
+      "Can set Month for the views around it, when you click",
+      "Can read a file you choose; it stays in this browser",
+      "Can download, print what it shows, when you click",
+    ]);
+    expect(d.memory).toMatch(/64 KB/);
+  });
+
+  it("places add-ons across the app with a label; they must do something besides sit there", () => {
+    const m = toManifest(defineBisque({ ...base, extensionPoints: { "items.flag": { row: "items", returns: "low|high" } } }));
+    const addon = draft({
+      source: "bisque.app({ hooks: { 'items.flag': { value: (r) => (r.n > 2 ? 'high' : 'low') } } });",
+      manifest: { reads: [], acts: [], provides: { hooks: ["items.flag"] } },
+      placement: { slot: ADDON_SLOT, label: { en: "Flags" } },
+    });
+    expect(isAddon(addon)).toBe(true);
+    expect(validateCodeDraft(addon, m, { role: "member" })).toMatchObject({ ok: true });
+    expect(describeCodeDraft(addon, m, { locale: "en" }).placed).toBe('as an add-on "Flags" that works across the app');
+    expect(validateCodeDraft({ ...addon, placement: { slot: ADDON_SLOT } }, m, { role: "member" }).problems[0].message).toBe("an add-on needs a label in en");
+    const idle = { ...addon, source: "bisque.app({ state: {} });", manifest: { reads: [], acts: [] } };
+    expect(validateCodeDraft(idle, m, { role: "member" }).problems.map((p) => p.path)).toContain("manifest.provides");
+    expect(TURBO_GUIDE).toContain('"slot": "@addon"');
+    expect(TURBO_GUIDE).toContain("bisque.store.get");
   });
 });

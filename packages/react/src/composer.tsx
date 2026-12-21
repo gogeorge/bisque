@@ -33,7 +33,6 @@ import { ArtifactBody } from "./artifact-view";
 import type { ComposerTarget } from "./provider";
 import { useBisque } from "./provider";
 import type { QueryState } from "./run";
-import { slotTakesCode } from "@bisquejs/contract";
 import type { TurboStats } from "@bisquejs/turbo";
 import { bucketCount } from "@bisquejs/core";
 import { t } from "./i18n";
@@ -92,9 +91,13 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const slotId = target.slot ?? target.artifact?.draft.placement.slot;
   const slot = slotId ? manifest.slots[slotId] : undefined;
-  /** Bisque Turbo: any user turns it on for this chat with `/turbo`, wherever the app takes code; it starts on when revising code. */
-  const turboAvailable = b.canTurbo && !!slot && slotTakesCode(slot);
-  const [turbo, setTurbo] = useState(() => turboAvailable && !!target.artifact && isCodeDraft(target.artifact.draft));
+  /**
+   * Bisque Turbo: any user turns it on in any chat with `/turbo`, wherever the
+   * app takes code. Where this slot does not take code, code goes in as an
+   * add-on. It starts on when revising code or when asked ("Convert to code").
+   */
+  const turboAvailable = b.canTurbo;
+  const [turbo, setTurbo] = useState(() => turboAvailable && (!!target.turbo || (!!target.artifact && isCodeDraft(target.artifact.draft))));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls to the newest turn whenever one is added.
   useEffect(() => {
@@ -594,6 +597,11 @@ function CodeProposalCard({
             {d.placed} · {t(locale, "forYou")}
           </dd>
         </dl>
+        {[...d.provides, d.memory].map((l) => (
+          <p key={l} className="bq-small">
+            {l}
+          </p>
+        ))}
         {open && (
           <div className="bq-actions" style={{ marginTop: 4 }}>
             <button type="button" className="bq-btn" onClick={onDiscard}>

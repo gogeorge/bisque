@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CodeDraft } from "@bisquejs/spec";
-import { contractHost, createSurface, loadTurbo, TurboInstance, type Surface, type TurboEnv, type TurboFailure, type TurboStats } from "@bisquejs/turbo";
+import { createSurface, loadTurbo, TurboInstance, type Surface, type TurboEnv, type TurboFailure, type TurboStats } from "@bisquejs/turbo";
 import { useBisque } from "./provider";
+import { codeHost, isBlocked } from "./turbo-host";
 import { t } from "./i18n";
 
 export type TurboViewProps = {
@@ -29,10 +30,13 @@ export function TurboView({ draft, artifactId, context, onSettled }: TurboViewPr
   const [failure, setFailure] = useState<TurboFailure | null>(null);
   const [dropped, setDropped] = useState(0);
   const [ready, setReady] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  // Timers pause while the artifact is off screen or the tab is hidden.
+  const [visible, setVisible] = useState(true);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
 
-  const env = (): TurboEnv => ({ context, locale: b.locale, today: b.today ?? todayIso(), preview: artifactId === null, theme: b.theme });
+  const env = (): TurboEnv => ({ context, locale: b.locale, today: b.today ?? todayIso(), preview: artifactId === null, theme: b.theme, visible });
   const envRef = useRef(env);
   envRef.current = env;
   // The latest host functions, read at call time, so a re-render never restarts the code.
@@ -55,27 +59,20 @@ export function TurboView({ draft, artifactId, context, onSettled }: TurboViewPr
     };
     setFailure(null);
     setReady(false);
+    setBlocked(false);
     surface = createSurface(el, (e) => instRef.current?.dispatch(e.handler, e.event, e.payload, e.trusted));
-    const host = contractHost({
-      manifest: b.manifest,
-      role,
-      reads: draft.manifest.reads,
-      acts: draft.manifest.acts,
-      executor: b.executor,
-      today: b.today,
-      preview: artifactId === null,
-      act: async (intent, calls) => {
-        const out = await bRef.current.runIntent({ artifactId, acts: draft.manifest.acts, intent, calls, artifactTitle: title });
-        return out.ok ? { ok: true } : { ok: false, message: out.message };
-      },
-      navigate: (name, args) => bRef.current.navigate(name, args),
-    });
-    loadTurbo().then(
-      (mod) => {
+    const host = codeHost({ draft, artifactId, title, b: () => bRef.current, surface: () => surface });
+    Promise.all([loadTurbo(), artifactId ? b.memory.load(artifactId).catch(() => undefined) : undefined, isBlocked(b.turboPolicy, artifactId, draft.source)]).then(
+      ([mod, store, off]) => {
         if (!live) return;
+        if (off) {
+          setBlocked(true);
+          return;
+        }
         const inst: TurboInstance = new TurboInstance(mod, {
           host,
-          env: envRef.current(),
+          env: { ...envRef.current(), ...(store ? { store } : {}) },
+          icons: b.turboPolicy.icons,
           onDraw: (d) => {
             if (!live) return;
             surface?.draw(d.tree, d.css);
@@ -102,7 +99,27 @@ export function TurboView({ draft, artifactId, context, onSettled }: TurboViewPr
       instRef.current = null;
       surface?.destroy();
     };
-  }, [draft.source, draft.manifest.reads.join(), draft.manifest.acts.join(), artifactId, b.manifest, role, b.executor]);
+  }, [draft.source, JSON.stringify(draft.manifest), artifactId, b.manifest, role, b.executor, b.turboPolicy]);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    let onScreen = true;
+    const update = () => setVisible(onScreen && globalThis.document?.visibilityState !== "hidden");
+    const io =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((es) => {
+            onScreen = es.some((e) => e.isIntersecting);
+            update();
+          })
+        : null;
+    io?.observe(el);
+    globalThis.document?.addEventListener("visibilitychange", update);
+    return () => {
+      io?.disconnect();
+      globalThis.document?.removeEventListener("visibilitychange", update);
+    };
+  }, []);
 
   // Context, locale and theme pass in without a restart; context changes run load again.
   const envKey = JSON.stringify(env());
@@ -117,7 +134,8 @@ export function TurboView({ draft, artifactId, context, onSettled }: TurboViewPr
 
   return (
     <div data-bisque-turbo="">
-      {!ready && !failure && <p className="bq-muted bq-small">{t(b.locale, "turboLoading")}</p>}
+      {blocked && <p className="bq-muted bq-small">{t(b.locale, "turboBlocked")}</p>}
+      {!ready && !failure && !blocked && <p className="bq-muted bq-small">{t(b.locale, "turboLoading")}</p>}
       {failure && (
         <p className="bq-error" role="alert">
           {t(b.locale, "turboFailed")}: {failure.name}

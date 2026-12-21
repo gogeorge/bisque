@@ -57,3 +57,39 @@ test("Bisque Turbo: code proposal, sandboxed preview, apply, then a real click w
     expect(url.origin === page0.origin || /:(8799|8787)$/.test(url.host) || url.protocol === "data:", u).toBe(true);
   }
 });
+
+test("Bisque Turbo add-on: a column and row colours in the host's own table, a remembered setting, commands in ⌘K", async ({ page }) => {
+  await page.getByRole("button", { name: "✦ Add with AI" }).click();
+  await askComposer(page, "/turbo add a RON per piece column and colour rows below a warning line I can change");
+  const card = page.locator("[data-bisque-code-proposal]").last();
+  await expect(card).toContainText('as an add-on "Month table helper"');
+  await expect(card).toContainText("Adds to the app's own screen: an extra column in the month table");
+  await card.getByRole("button", { name: "Apply" }).click();
+  await expect(page.locator(".bq-sheet")).toHaveCount(0);
+
+  // The host's own table gained a column and row colours, drawn with its own cells.
+  const table = page.locator("table.grid").first();
+  await expect(table.locator("thead th").last()).toHaveText("RON / piece");
+  const warned = await table.locator("tbody tr.tone-warn").count();
+
+  // Commands from the add-on, in the host's command list; running one changes the remembered line.
+  await page.keyboard.press("Control+k");
+  const list = page.getByRole("dialog", { name: "Commands" });
+  await expect(list).toContainText("Raise the warning line");
+  await list.getByRole("button", { name: /Raise the warning line/ }).click();
+  await page.keyboard.press("Control+k");
+  await page
+    .getByRole("dialog", { name: "Commands" })
+    .getByRole("button", { name: /Raise the warning line/ })
+    .click();
+  await expect.poll(() => table.locator("tbody tr.tone-warn").count()).toBeGreaterThanOrEqual(warned);
+
+  // A shortcut swaps the page's sections; the table's place comes from the host's checked layout.
+  await page.keyboard.press("Control+Shift+L");
+  await expect(page.locator("main > .bq-slot + .card, main > [data-bisque-slot] + .card")).toHaveCount(1);
+
+  // Memory survives a reload: the add-on still puts the added views first.
+  await page.reload();
+  await expect(page.locator("table.grid").first().locator("thead th").last()).toHaveText("RON / piece");
+  await expect(page.locator("main > [data-bisque-slot] + .card")).toHaveCount(1);
+});

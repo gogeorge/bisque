@@ -19,7 +19,9 @@ export type ContractManifest = {
   context: Record<string, ContextManifest>;
   slots: Record<string, SlotManifest>;
   components: Record<string, { describe?: string; props: JsonSchema }>;
-  extensionPoints: Record<string, { row: string; returns: string }>;
+  extensionPoints: Record<string, { row: string; returns: string; label?: string; fields?: Record<string, string> }>;
+  /** Present only when the host declares layouts, so older hashes hold. */
+  layouts?: Record<string, { label?: string; sections: Record<string, { label: string; required?: boolean }> }>;
   theme: Record<string, ThemeTokenType>;
   /** Labels and descriptions for theme tokens, when the host gave any. Absent otherwise, so older hashes hold. */
   themeMeta?: Record<string, { label?: string; describe?: string }>;
@@ -200,6 +202,7 @@ export function toManifest(c: Contract): ContractManifest {
     slots,
     components,
     extensionPoints: c.extensionPoints ?? {},
+    ...(c.layouts && Object.keys(c.layouts).length ? { layouts: c.layouts } : {}),
     theme,
     ...(Object.keys(themeMeta).length ? { themeMeta } : {}),
     roles: c.roles,
@@ -263,11 +266,12 @@ export function slotTakesCode(s: SlotManifest): boolean {
 /**
  * Whether users of this app can turn on Bisque Turbo (`/turbo` in the
  * composer). Every user can, in every app, unless the contract says
- * `turbo: false`. A turbo artifact reads and writes only what its user's
+ * `turbo: false` (it needs somewhere for code to go: a slot that takes code,
+ * an extension point or a layout). A turbo artifact reads and writes only what its user's
  * role allows, so no role needs a permission of its own.
  */
 export function canTurbo(m: ContractManifest): boolean {
-  return m.turbo !== false && Object.values(m.slots).some(slotTakesCode);
+  return m.turbo !== false && (Object.values(m.slots).some(slotTakesCode) || Object.keys(m.extensionPoints).length > 0 || Object.keys(m.layouts ?? {}).length > 0);
 }
 
 /** Whether a role may take a view's rows out of the app as a CSV file, or print it. On for every role unless the contract turns it off or names roles. */
@@ -314,4 +318,65 @@ export function themeLabel(m: ContractManifest, token: string): string {
 
 export function resourceLabel(m: ContractManifest, resource: string): string {
   return m.resources[resource]?.label ?? resource.replace(/_/g, " ");
+}
+
+// ── Bisque Turbo: hooks and layouts ─────────────────────────────────────────
+
+/** How an extension point's `returns` reads: the types and words a value may be. */
+export function parseReturns(returns: string): { types: Set<"number" | "string" | "boolean">; words: Set<string> } {
+  const body = /^\s*[A-Za-z_][\w-]*\s*:(?!\/)/.test(returns) ? returns.slice(returns.indexOf(":") + 1) : returns;
+  const types = new Set<"number" | "string" | "boolean">();
+  const words = new Set<string>();
+  for (const part of body
+    .split("|")
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    if (part === "number" || part === "string" || part === "boolean") types.add(part);
+    else if (part !== "null") words.add(part.replace(/^["']|["']$/g, ""));
+  }
+  return { types, words };
+}
+
+/** Longest text a hook may put on the host's screen per row. */
+export const HOOK_TEXT_MAX = 120;
+
+/**
+ * Checks one value a code artifact returned for an extension point: a
+ * finite number, a short string, a boolean or a listed word, as `returns`
+ * says, or null for "nothing here". Anything else becomes null, so the host
+ * draws only what its own type allows.
+ */
+export function checkHookValue(m: ContractManifest, point: string, value: unknown): string | number | boolean | null {
+  const ep = m.extensionPoints[point];
+  if (!ep || value === null || value === undefined) return null;
+  const { types, words } = parseReturns(ep.returns);
+  if (typeof value === "number") return types.has("number") && Number.isFinite(value) ? value : null;
+  if (typeof value === "boolean") return types.has("boolean") ? value : null;
+  if (typeof value === "string") {
+    if (words.has(value)) return value;
+    return types.has("string") ? value.slice(0, HOOK_TEXT_MAX) : null;
+  }
+  return null;
+}
+
+export type LayoutArrangement = { order: string[]; hidden: string[]; labels: Record<string, string> };
+
+/**
+ * Checks an arrangement for one of the host's layouts: known sections only,
+ * each once, the ones left out kept in the host's order at the end; required
+ * sections are never hidden; renamed labels are short plain text.
+ */
+export function checkLayout(m: ContractManifest, id: string, value: unknown): LayoutArrangement | null {
+  const l = m.layouts?.[id];
+  if (!l) return null;
+  const all = Object.keys(l.sections);
+  const v = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const order: string[] = [];
+  for (const s of Array.isArray(v.order) ? v.order : []) if (typeof s === "string" && all.includes(s) && !order.includes(s)) order.push(s);
+  for (const s of all) if (!order.includes(s)) order.push(s);
+  const hidden = (Array.isArray(v.hidden) ? v.hidden : []).filter((s): s is string => typeof s === "string" && all.includes(s) && !l.sections[s].required);
+  const labels: Record<string, string> = {};
+  const raw = v.labels && typeof v.labels === "object" && !Array.isArray(v.labels) ? (v.labels as Record<string, unknown>) : {};
+  for (const [s, t] of Object.entries(raw)) if (all.includes(s) && typeof t === "string" && t.trim() && !/[<>]/.test(t)) labels[s] = t.trim().slice(0, 40);
+  return { order, hidden: [...new Set(hidden)], labels };
 }

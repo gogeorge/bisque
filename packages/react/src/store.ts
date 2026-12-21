@@ -21,6 +21,13 @@ export interface ArtifactStore {
   archive(id: string, by: string): Promise<void>;
   setHidden(id: string, user: string, hidden: boolean): Promise<void>;
   subscribe?(listener: () => void): () => void;
+  /**
+   * A code artifact's memory for one user (`bisque.store` in Bisque Turbo):
+   * at most 64 KB of JSON the code keeps between visits. Optional: without
+   * these the provider keeps memory in this browser's localStorage.
+   */
+  getMemory?(id: string, user: string): Promise<Record<string, unknown> | undefined>;
+  setMemory?(id: string, user: string, memory: Record<string, unknown>): Promise<void>;
 }
 
 export class RevisionConflict extends Error {
@@ -29,15 +36,18 @@ export class RevisionConflict extends Error {
   }
 }
 
-type Persist = { load(): { artifacts: Artifact[]; revisions: ArtifactRevision[] } | null; save(s: { artifacts: Artifact[]; revisions: ArtifactRevision[] }): void };
+type Saved = { artifacts: Artifact[]; revisions: ArtifactRevision[]; memory?: Record<string, Record<string, unknown>> };
+type Persist = { load(): Saved | null; save(s: Saved): void };
 
 export function memoryArtifactStore(persist?: Persist): ArtifactStore {
   const initial = persist?.load();
   const artifacts = new Map<string, Artifact>((initial?.artifacts ?? []).map((a) => [a.id, a]));
   const revisions: ArtifactRevision[] = initial?.revisions ?? [];
+  const memory = new Map<string, Record<string, unknown>>(Object.entries(initial?.memory ?? {}));
   const subs = new Set<() => void>();
+  const save = () => persist?.save({ artifacts: [...artifacts.values()], revisions, memory: Object.fromEntries(memory) });
   const changed = () => {
-    persist?.save({ artifacts: [...artifacts.values()], revisions });
+    save();
     subs.forEach((f) => f());
   };
   return {
@@ -80,6 +90,16 @@ export function memoryArtifactStore(persist?: Persist): ArtifactStore {
     subscribe(f) {
       subs.add(f);
       return () => void subs.delete(f);
+    },
+    async getMemory(id, user) {
+      const m = memory.get(`${id}|${user}`);
+      return m ? structuredClone(m) : undefined;
+    },
+    async setMemory(id, user, m) {
+      // Memory is per user and does not change the artifact: no revision, no re-list.
+      if (Object.keys(m).length) memory.set(`${id}|${user}`, structuredClone(m));
+      else memory.delete(`${id}|${user}`);
+      save();
     },
   };
 }

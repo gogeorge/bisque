@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { contract } from "../../../examples/4caster-fixture/src";
-import { buildReference, canAct, canRead, canWorkspace, contractDiff, contractHash, breakingChanges, defineBisque, ref, sharedFieldKeys, toManifest, z } from "../src";
+import {
+  buildReference,
+  checkHookValue,
+  checkLayout,
+  canAct,
+  canRead,
+  canWorkspace,
+  contractDiff,
+  contractHash,
+  breakingChanges,
+  defineBisque,
+  ref,
+  sharedFieldKeys,
+  toManifest,
+  z,
+} from "../src";
 
 const m = toManifest(contract);
 
@@ -67,7 +82,7 @@ describe("contract diff", () => {
     const next = toManifest(
       defineBisque({
         ...contract,
-        version: "1.4.0",
+        version: "1.5.0",
         resources: {
           ...contract.resources,
           order_lines: {
@@ -86,5 +101,36 @@ describe("contract diff", () => {
     expect(d.changes).toContainEqual({ kind: "field.removed", resource: "products", field: "brand" });
     expect(d.changes).toContainEqual({ kind: "share.added", resource: "products", field: "name" });
     expect(breakingChanges(d).map((c) => c.kind)).toEqual(["field.removed"]);
+  });
+
+  it("checks hook values and layout arrangements the host draws from code", () => {
+    const c = toManifest(
+      defineBisque({
+        app: "h",
+        resources: { items: { fields: { id: z.string(), n: z.number() } } },
+        intents: {},
+        slots: { main: { accepts: ["spec"] } },
+        extensionPoints: {
+          "items.note": { row: "items", returns: "number | string", label: "Note", fields: { n: "number" } },
+          "items.tone": { row: "items", returns: "tone: ok | warn | bad" },
+        },
+        layouts: { home: { label: "Home", sections: { a: { label: "A", required: true }, b: { label: "B" }, c: { label: "C" } } } },
+      }),
+    );
+    expect(checkHookValue(c, "items.note", 3)).toBe(3);
+    expect(checkHookValue(c, "items.note", "x".repeat(500))).toHaveLength(120);
+    expect(checkHookValue(c, "items.note", { html: "<b>" })).toBeNull();
+    expect(checkHookValue(c, "items.note", Number.NaN)).toBeNull();
+    expect(checkHookValue(c, "items.tone", "warn")).toBe("warn");
+    expect(checkHookValue(c, "items.tone", "purple")).toBeNull();
+    expect(checkHookValue(c, "nope", 1)).toBeNull();
+    expect(checkLayout(c, "home", { order: ["c", "zz", "c"], hidden: ["a", "b"], labels: { c: " Later ", b: "<i>" } })).toEqual({
+      order: ["c", "a", "b"],
+      hidden: ["b"],
+      labels: { c: "Later" },
+    });
+    expect(checkLayout(c, "other", {})).toBeNull();
+    expect(buildReference(c)).toContain("layout home (Home)");
+    expect(() => defineBisque({ app: "h", resources: {}, intents: {}, slots: {}, layouts: { x: { sections: { only: { label: "One" } } } } })).toThrow();
   });
 });

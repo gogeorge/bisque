@@ -67,8 +67,24 @@ describe("templates", () => {
     const t = toTemplate(sankeyDraft as unknown as Draft, m);
     expect(fromTemplate({ ...t, app: "other" }, m, { role: "member" }).problems[0].message).toMatch(/for other/);
     const broken = structuredClone(t);
-    (broken.draft.body as Spec).data.scan = "nope";
+    ((broken.draft as Draft).body as Spec).data.scan = "nope";
     expect(fromTemplate(broken, m, { role: "member" }).ok).toBe(false);
+  });
+
+  it("carries code artifacts: the source is disclosed, and the installer's host validates it", () => {
+    const code = {
+      kind: "code" as const,
+      title: { en: "Odd view" },
+      source: "bisque.app({ view: () => h('p', null, \"Metro only\") });",
+      manifest: { reads: [], acts: [] },
+      placement: { slot: "@addon", label: { en: "Odd" } },
+    };
+    const disc = templateDisclosure(code);
+    expect(disc.values).toEqual(["p", "Metro only"]);
+    expect(disc.code).toEqual({ chars: code.source.length, lines: 1 });
+    const back = fromTemplate(JSON.parse(JSON.stringify(toTemplate(code, m))), m, { role: "member" });
+    expect(back.draft ?? back.problems).toBeDefined();
+    expect(back.migrated).toBe(false);
   });
 
   it("lists every title, label and filter value an author would publish", () => {

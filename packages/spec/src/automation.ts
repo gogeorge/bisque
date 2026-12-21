@@ -114,6 +114,14 @@ export const AutomationSchema = z
     /** What a notification shows, in order. */
     columns: z.array(AutoColumn).min(1).max(8),
     then: AutomationThenSchema,
+    /**
+     * Optional JavaScript (Bisque Turbo), run on the host's server after the
+     * query: `function run(rows, { today, memory }) { return rows | { rows, memory } }`.
+     * It chooses which of the found rows to report (and may keep up to 64 KB
+     * of notes for next run: "only when the count went up since last time").
+     * It has no other inputs and can call nothing.
+     */
+    script: z.string().min(1).max(8000).optional(),
     /** The rest of a page, sent in the same message (needs a notify step): a weekly email of a dashboard. */
     sections: z.array(ReportSectionSchema).max(MAX_SECTIONS).optional(),
     manifest: z
@@ -194,6 +202,10 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
     if (a.key && !v.columns[a.key]) P.push(problem("key", "encode", `"${a.key}" is not a column of the query`));
   }
   if (a.repeat === "new" && !a.key) P.push(problem("key", "schema", 'repeat "new" needs key: the column that identifies a row, such as id'));
+  if (a.script !== undefined) {
+    if (m.turbo === false) P.push(problem("script", "deferred", "this app does not take code"));
+    if (!/\bfunction\s+run\s*\(|\b(?:var|let|const)\s+run\s*=/.test(a.script)) P.push(problem("script", "schema", "the script must define function run(rows, ctx)"));
+  }
 
   // Steps: declared channels, and intents the host lets run unattended.
   const steps = automationSteps(a);
@@ -476,6 +488,7 @@ export function describeAutomation(a: Automation, m: ContractManifest, opts: { l
       lines.push(`${localize(x.title, locale, m.defaultLocale)}: ${sd.lines[0].charAt(0).toLowerCase()}${sd.lines[0].slice(1)}`);
     }
   }
+  if (a.script) lines.push("Then runs its own code on the rows it found, on the server, to choose which to report; it can keep notes between runs and can call nothing.");
   if (a.repeat === "new") lines.push("A row is reported once, the first time it matches.");
   const cap = Math.min(MAX_REPORTED_ROWS, ...intents.map((x) => m.intents[x.intent]?.batch ?? 1));
   lines.push(`At most ${cap} ${cap === 1 ? "row" : "rows"} per run.`);
@@ -548,7 +561,12 @@ export type AutomationState = {
   progress?: Record<string, number>;
   /** Runs in a row that ended in "error"; reset by any run that does not. */
   failures?: number;
+  /** What the automation's script kept for its next run (JSON, at most 64 KB). */
+  memory?: unknown;
 };
+
+/** Most JSON an automation's script may keep between runs. */
+export const MAX_SCRIPT_MEMORY = 65_536;
 
 /** Runs in a row that must fail before the owner is told. */
 export const ALERT_AFTER_FAILURES = 3;
@@ -602,6 +620,11 @@ export type RunAutomationOptions = {
   notify?: (message: AutomationMessage) => Promise<void>;
   /** Calls an intent as the owner, through the host's own write path. */
   act?: (intent: string, args: Record<string, unknown>) => Promise<{ ok: boolean; message?: string }>;
+  /**
+   * Runs an automation's script: `runScript` from @bisquejs/turbo. Without
+   * it, an automation with a script fails with an error the owner sees.
+   */
+  script?: (source: string, input: { rows: Row[]; today: string; memory?: unknown }) => Promise<{ rows: unknown[]; memory?: unknown }>;
   /** Run even if not due (a "Run now" button). */
   force?: boolean;
   locale?: string;
@@ -694,7 +717,19 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
     const locale = opts.locale ?? m.defaultLocale;
     const ran = await runView(a, exec, { manifest: m, today, locale, params: {} });
     // Steps can drop or add rows after the query: count what the rule sees.
-    const result = a.steps?.length ? { ...ran, total: ran.rows.length } : ran;
+    let result = a.steps?.length ? { ...ran, total: ran.rows.length } : ran;
+    let memory = state.memory;
+    if (a.script) {
+      if (!opts.script) throw new BisqueError("this host cannot run automation scripts");
+      const out = await opts.script(a.script, { rows: ran.rows, today, ...(state.memory !== undefined ? { memory: state.memory } : {}) });
+      const rows = scriptRows(out.rows, v.columns);
+      if (out.memory !== undefined) {
+        const json = JSON.stringify(out.memory);
+        if (json === undefined || json.length > MAX_SCRIPT_MEMORY) throw new BisqueError(`the script kept more than ${MAX_SCRIPT_MEMORY / 1024} KB`);
+        memory = JSON.parse(json);
+      }
+      result = { ...ran, rows, total: rows.length };
+    }
 
     const keyOf = (row: Row) => (a.key ? String(row[a.key] ?? "") : canonicalJson(row));
     const seen = new Set(state.seen ?? []);
@@ -702,7 +737,7 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
     const report = fresh.slice(0, MAX_REPORTED_ROWS);
     const nextSeen = a.repeat === "new" ? [...(state.seen ?? []), ...report.map(keyOf)].slice(-MAX_SEEN) : state.seen;
 
-    if (!report.length && a.when === "rows") return done({ lastStatus: "quiet", lastCount: 0, lastMessage: undefined, seen: nextSeen });
+    if (!report.length && a.when === "rows") return done({ lastStatus: "quiet", lastCount: 0, lastMessage: undefined, seen: nextSeen, memory });
 
     const steps = automationSteps(a);
     const notify = steps.find(isNotify);
@@ -748,7 +783,7 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
 
     if (!intents.length) {
       await sendTo(report);
-      return done({ lastStatus: "sent", lastCount: report.length, lastMessage: undefined, seen: nextSeen, progress: undefined });
+      return done({ lastStatus: "sent", lastCount: report.length, lastMessage: undefined, seen: nextSeen, progress: undefined, memory });
     }
 
     if (!opts.act) throw new BisqueError("this host cannot run intents from automations");
@@ -787,11 +822,31 @@ async function runOnce(r: RunnableAutomation, opts: RunAutomationOptions): Promi
       lastMessage: failed.length ? `${failed.length} of ${batch.length} failed: ${failed[0]}`.slice(0, 500) : undefined,
       seen: seenAfter,
       progress: Object.keys(progress).length ? progress : undefined,
+      memory,
     });
   } catch (e) {
     const problems = e instanceof BisqueError ? e.problems : [];
     return { ran: true, state: { ...state, lastRunAt: now.toISOString(), lastStatus: "error", lastMessage: (e instanceof Error ? e.message : String(e)).slice(0, 500) }, problems };
   }
+}
+
+/**
+ * What the host keeps of a script's rows: plain objects, only the query's
+ * own columns, only plain values. A script can choose and reorder rows and
+ * recompute a column's value; it cannot add a column the card did not have.
+ */
+function scriptRows(rows: unknown[], columns: Record<string, Column>): Row[] {
+  const out: Row[] = [];
+  for (const r of rows.slice(0, 5000)) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+    const row: Row = {};
+    for (const k of Object.keys(columns)) {
+      const v = (r as Record<string, unknown>)[k];
+      if (v === null || typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) row[k] = v as Row[string];
+    }
+    out.push(row);
+  }
+  return out;
 }
 
 function columnLabel(c: Column | undefined, field: string): string {
@@ -816,6 +871,7 @@ export const AUTOMATION_GUIDE = `## Automation format (propose_automation.automa
   "columns": [{ "field": col, "label"?: {..}, "format"?: "number"|"money"|"percent"|"date"|"month"|"text" }],   // what the message shows, 1-8
   "then": <step> | [<step>, ...],  // one step, or a workflow of up to 4: intents run in order per row, then at most one notify, last
       // <step>: { "notify": "<channel>" } | { "intent": "<automatable intent>", "args": { "<arg>": <argExpr without input/param> } }
+  "script"?: "<JavaScript, ≤8,000 chars; only when turbo is on>",   // function run(rows, { today, memory }) { return rows | { rows, memory } }: picks rows to report after the query, on the server; memory is what it returned last run (≤64 KB JSON). No other API; it calls nothing.
   "sections"?: [{ "title": {..}, "data": <query>, "combine"?, "derive"?, "steps"?, "columns": [...], "rows"?: 1-50 }],   // up to 7 more parts of a page in the same message; needs a notify step
   "manifest": { "reads": [resources every query touches], "acts": [the intents the steps call, in order, no repeats], "channels": [the notify step's channel, if any] }
 }

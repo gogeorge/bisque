@@ -252,7 +252,35 @@ Specs are data, so they can only draw what the catalog knows. **Bisque Turbo** i
 - **Checking and errors.** `validateCodeDraft` checks the placement, title, reads and acts against the contract and role, and `describeCodeDraft` writes the card (what it reads, what it may change and which changes ask first). The user can read the source from the card or the artifact menu. When a preview fails, the conductor gets the phase, an error kind from a fixed list, a line number and, only for syntax errors, the compiler's message; one repair turn follows, as with spec diagnostics.
 - **CSP.** Pages that send one need `'wasm-unsafe-eval'` in `script-src`. `bisqueCsp({ conductorUrl })` adds it unless you pass `turbo: false`; `mergeCsp` leaves a policy that does not restrict scripts unrestricted.
 
-With Turbo on, the 4caster stand-in answers view requests with a product leaderboard (`leaderboardSource` in `examples/4caster-fixture/src/turbo.ts`): SVG bars with search, a click for details, a link to the product and a note form that calls `note.add`.
+### Beyond one box
+
+Code can also remember things, change the host's own screens, and work across the app. Hooks, layouts, context keys, files and exports must be declared in the draft's `manifest.provides`. `validateCodeDraft` checks them against the contract and role, `describeCodeDraft` lists them on the card, and the runtime refuses anything undeclared. Memory, timers and drawing need no declaration; plans use the declared `acts`.
+
+- **Memory.** `bisque.store.get/set/delete/keys/clear` keeps up to 64 KB of JSON per artifact and user: settings, notes, a last choice, a running tally. The provider saves it with `ArtifactStore.getMemory`/`setMemory` when the store has them (`memoryArtifactStore` and `localStorageArtifactStore` do) and in `localStorage` otherwise. Memory is not a revision and never leaves the host. A preview starts empty and saves nothing.
+- **Add-ons.** Placing a draft in the slot `"@addon"` (with a label) makes it run in the background on every page instead of drawing in one slot. An add-on can:
+  - fill the host's **extension points**: `extensionPoints` in the contract now take a `label` and the row's `fields`. The host calls `useBisqueHook(point, rows)` and gets one column of values per add-on, each checked with `checkHookValue` against the point's return type (text up to 120 characters, numbers, booleans or the listed words). Rows are trimmed to the declared fields before the code sees them;
+  - rearrange the host's **layouts**: contracts may declare `layouts: { id: { label, sections: { a: { label, required? } } } }`. `useBisqueLayout(id)` returns an arrangement checked with `checkLayout`: every section once, required sections never hidden, labels of plain text;
+  - offer **commands**: `<BisqueCommandPalette />` lists them under ⌘K/Ctrl+K and runs their own shortcuts. Shortcuts need a modifier, and the keys the host and the browser keep (copy, paste, find, save, reload, close, …) are refused. A command counts as a user gesture;
+  - open its view in a **host dialog** (`bisque.open()`): labelled as Turbo code, with a close button the code cannot cover, never full screen.
+
+  The provider runs add-ons itself, re-validating each against the contract and the user's role before it starts.
+- **Context bus.** `bisque.emit(key, value)` sets a declared page-context key (after a gesture). The value is checked against the contract's type for it. Slots on the page then follow it until the page changes, and so does `useBisque().emitted`.
+- **Timers.** `bisque.every(s, fn)`, `bisque.after(s, fn)` and `bisque.clear(id)`: at least 0.5 s, at most 10 timers. They pause while the artifact is off screen or the tab is hidden (`bisque.visible`).
+- **Files and exports.** `bisque.pickFile({ accept })` lets the user choose a file. CSV/TSV arrive as rows, JSON parsed, anything else as text, and the file never leaves the browser. `bisque.download(name, rows | text)`, `bisque.copy(text)` and `bisque.print()` follow the contract's `exports` and the role. All of them need a gesture.
+- **Plans.** `bisque.actAll([{ intent, args }, …])` checks up to 4 steps as single intents are checked, then shows **one** host confirm that lists every step. The steps run in order, stop at the first failure and offer undo (`runIntent.plan` in `createIntentRunner`).
+- **Drawing.** `h("canvas", { width, height, paint: [[op, ...args], …] })` draws large charts from an allowlist of 2D-context calls, with no images and no pixel reads. `h("icon", { name })` draws built-in icons, or the host's own from `turboPolicy.icons`.
+- **Automations with code.** An automation may carry a `script` (≤ 8,000 characters): `function run(rows, { today, memory })` returns the rows to report, or `{ rows, memory }`. It runs on the host's server after the query, through `runAutomation`'s `script` option. Hosts pass `runScript` from `@bisquejs/turbo`: a fresh interpreter with no host functions at all, 1 s and 32 MB. The runner keeps only the query's own columns of what it returns, and up to 64 KB of memory between runs (`AutomationState.memory`), so _"tell me only when the count went up since last time"_ works.
+- **Editing and sharing.** Code artifacts have "Edit the code" in their menu: an editor with a live preview (writes off) and Apply, which saves a new revision after the same checks. Spec artifacts have "Convert to code", which opens a Turbo chat to rewrite them. Templates may carry code: `templateDisclosure` lists the source's strings for the author, and every installer's host validates the code against its own contract.
+- **Admin policy.** `turboPolicy` on the provider:
+  - `blocked`: artifact ids or `sha256:` source hashes that must not run (a remote off switch);
+  - `addons: false`: add-ons do not run;
+  - `writesPerDay`: a budget of changes per code artifact and user;
+  - `approveShare`: asked before code is shared with the workspace;
+  - `icons`: the host's own icons.
+
+The guide the model reads (`TURBO_GUIDE`) documents all of this, and the conductor's instructions tell it to answer requests for a new column, row colours, a rearranged page or a shortcut with an add-on. Code still runs only in the browser of the user who has it, under that user's role.
+
+With Turbo on, the 4caster stand-in answers view requests with a product leaderboard (`leaderboardSource` in `examples/4caster-fixture/src/turbo.ts`): SVG bars with search, a click for details, a link to the product and a note form that calls `note.add`. Requests for a column, row colours, a shortcut or a remembered setting get the month-table add-on (`monthAddonSource`). It adds a RON-per-piece column and row colours to the demo's own month table, remembers the user's warning line, can put added views above the table, and offers its commands under ⌘K.
 
 ## Not in v1 (C.2)
 

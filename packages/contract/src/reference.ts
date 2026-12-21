@@ -57,6 +57,23 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     for (const [id, s] of Object.entries(m.slots).sort(([a], [b]) => a.localeCompare(b)))
       lines.push(`slot ${id}: accepts ${s.accepts.join("|")}, ${s.size}${s.context.length ? `, context: ${s.context.join(", ")}` : ""}${s.label ? ` (${s.label})` : ""}`);
   }
+  const points = Object.keys(m.extensionPoints).sort();
+  if (points.length) {
+    lines.push("");
+    for (const id of points) {
+      const p = m.extensionPoints[id];
+      const fields = p.fields
+        ? ` {${Object.entries(p.fields)
+            .map(([f, t]) => `${f}: ${t}`)
+            .join(", ")}}`
+        : "";
+      lines.push(`hook ${id}: per row of ${p.row}${fields} -> ${p.returns}${p.label ? ` (${p.label})` : ""}`);
+    }
+  }
+  for (const [id, l] of Object.entries(m.layouts ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    const sections = Object.entries(l.sections).map(([s, d]) => `${s} "${d.label}"${d.required ? " (required)" : ""}`);
+    lines.push(`layout ${id}${l.label ? ` (${l.label})` : ""}: sections ${sections.join(", ")}`);
+  }
   if (Object.keys(m.theme ?? {}).length) {
     lines.push("");
     for (const [n, t] of Object.entries(m.theme).sort(([a], [b]) => a.localeCompare(b))) {
