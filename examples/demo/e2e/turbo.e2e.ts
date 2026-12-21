@@ -11,7 +11,10 @@ test("Bisque Turbo: code proposal, sandboxed preview, apply, then a real click w
   page.on("request", (r) => requests.push(r.url()));
 
   await page.getByRole("button", { name: "✦ Add with AI" }).click();
-  await page.getByRole("checkbox", { name: /Turbo/ }).check();
+  // Any user turns Turbo on for the chat by typing /turbo.
+  await expect(page.getByText("Type /turbo to let me write code")).toBeVisible();
+  await askComposer(page, "/turbo");
+  await expect(page.getByText(/Turbo is on for this chat/)).toBeVisible();
   await askComposer(page, "a product leaderboard I can search and click");
 
   const card = page.locator("[data-bisque-code-proposal]").last();

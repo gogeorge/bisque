@@ -13,8 +13,7 @@ const contract = defineBisque({
     "product.reprice": { args: z.object({ id: z.string(), price: z.number().positive() }), policy: "toast-undo" },
   },
   navigation: { "open.product": { args: z.object({ id: z.string() }) } },
-  slots: { "home.main": { accepts: ["spec", "code"] } },
-  turbo: {},
+  slots: { "home.main": { accepts: ["spec"] } },
 });
 const manifest = toManifest(contract);
 const store = {

@@ -75,10 +75,10 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     for (const [n, ch] of Object.entries(a.channels).sort(([x], [y]) => x.localeCompare(y)))
       lines.push(`channel ${n}${ch.label || ch.describe ? `: ${[ch.label, ch.describe].filter(Boolean).join("; ")}` : ""} (delivers to the automation's owner only)`);
   }
-  if (m.turbo) {
-    lines.push("");
-    lines.push(`turbo: code artifacts allowed in slots that accept code${m.turbo.roles === "*" ? "" : `; roles: ${m.turbo.roles.join(", ")}`}`);
-  }
+  lines.push("");
+  lines.push(
+    m.turbo === false ? "turbo: off for this app (no code artifacts)" : "turbo: code artifacts allowed in any slot that accepts spec, page or code, when the user turns turbo on",
+  );
   if (Object.keys(m.components).length) {
     lines.push("");
     for (const [n, c] of Object.entries(m.components).sort(([a], [b]) => a.localeCompare(b)))

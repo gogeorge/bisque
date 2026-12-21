@@ -44,16 +44,16 @@ export function createTokenRoute(read: (req: Request) => Promise<Omit<MintOption
 
 /**
  * CSP additions for `next.config.ts` headers: the conductor, for the
- * composer. With `turbo: true` (contracts that declare `turbo`), also
- * `'wasm-unsafe-eval'`, which lets the page compile Bisque Turbo's
- * WebAssembly interpreter. It allows WebAssembly only, not `eval` or inline
- * script, and the interpreter is embedded in the bundle, so no new origin
- * is needed.
+ * composer, and `'wasm-unsafe-eval'`, which lets the page compile Bisque
+ * Turbo's WebAssembly interpreter (any user can turn Turbo on with `/turbo`).
+ * It allows WebAssembly only, not `eval` or inline script, and the
+ * interpreter is embedded in the bundle, so no new origin is needed. Pass
+ * `turbo: false` for contracts that say `turbo: false`.
  */
 export function bisqueCsp(opts: { conductorUrl?: string; turbo?: boolean } = {}): Record<string, string[]> {
   return {
     "connect-src": [opts.conductorUrl ?? process.env[ENV.conductorUrl] ?? PRODUCT.conductorUrl],
-    ...(opts.turbo ? { "script-src": ["'wasm-unsafe-eval'"] } : {}),
+    ...(opts.turbo !== false ? { "script-src": ["'wasm-unsafe-eval'"] } : {}),
   };
 }
 
@@ -68,8 +68,12 @@ export function mergeCsp(header: string, add: Record<string, string[]>): string 
     map.set(k, v);
   }
   // A directive the header lacks falls back to default-src; start from it so adding one never narrows the policy.
-  const seed = (k: string) => map.get(k) ?? map.get("default-src") ?? (k === "connect-src" || k === "script-src" ? ["'self'"] : []);
+  const seed = (k: string) => map.get(k) ?? map.get("default-src") ?? (k === "connect-src" ? ["'self'"] : []);
   // 'none' stands alone in a directive, so it goes once something is added.
-  for (const [k, v] of Object.entries(add)) map.set(k, [...new Set([...seed(k).filter((x) => x !== "'none'"), ...v])]);
+  for (const [k, v] of Object.entries(add)) {
+    // With neither script-src nor default-src, scripts and WebAssembly are unrestricted: adding script-src would narrow that.
+    if (k === "script-src" && !map.has(k) && !map.has("default-src")) continue;
+    map.set(k, [...new Set([...seed(k).filter((x) => x !== "'none'"), ...v])]);
+  }
   return [...map.entries()].map(([k, v]) => [k, ...v].join(" ")).join("; ");
 }

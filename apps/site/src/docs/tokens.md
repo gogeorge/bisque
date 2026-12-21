@@ -61,10 +61,6 @@ import { bisqueCsp, mergeCsp } from "{{scope}}/next/server";
 const csp = mergeCsp(existingHeader, bisqueCsp({ conductorUrl: "https://your-conductor.example.com" }));
 ```
 
-If your contract opts in to Bisque Turbo, pass `turbo: true`: the interpreter that runs code artifacts is WebAssembly, so `script-src` needs `'wasm-unsafe-eval'`. Nothing else is loaded; the interpreter ships inside the package.
-
-```ts
-const csp = mergeCsp(existingHeader, bisqueCsp({ conductorUrl: "https://your-conductor.example.com", turbo: true }));
-```
+`bisqueCsp` also adds `'wasm-unsafe-eval'` to `script-src`, because any user can type `/turbo` in the composer to turn on Bisque Turbo, and the interpreter that runs its code is WebAssembly. It allows WebAssembly only, not `eval` or inline scripts, and nothing else is loaded: the interpreter ships inside the package. If your header does not restrict scripts at all, nothing is added. If you cannot allow WebAssembly, set `turbo: false` in your contract and pass `turbo: false` here.
 
 The conductor also has to list your site in its allowed origins.

@@ -160,22 +160,18 @@ export type ContractInput = {
    * `roles` to limit both to some roles.
    */
   exports?: ExportsInput;
-  /** Code artifacts (Bisque Turbo). Absent: turbo is off. */
-  turbo?: TurboInput;
-};
-
-/**
- * Bisque Turbo: users may ask for views and tools written as code, not only
- * as specs. The code runs in Bisque's interpreter in the browser, with no
- * network, storage, cookies or page access; it reads through the same
- * checked queries and writes through the same declared intents and host
- * confirm as a spec. What it draws is up to it, so a turbo artifact can show
- * something wrong; it cannot reach anything a spec could not.
- * Off unless declared; code goes only in slots that accept `"code"`.
- */
-export type TurboInput = {
-  /** Roles allowed to make turbo artifacts. Omit for every role. Anyone who can see a shared one can run it. */
-  roles?: Role[];
+  /**
+   * Bisque Turbo: views and tools written as code, not only as specs. On for
+   * every user, in every slot that takes views; a user turns it on for a chat
+   * by typing `/turbo` in the composer. The code runs in Bisque's interpreter
+   * in the browser, with no network, storage, cookies or page access; it
+   * reads through the same checked queries and writes through the same
+   * declared intents and host confirm as a spec. What it draws is up to it,
+   * so a turbo artifact can show something wrong; it cannot reach anything a
+   * spec could not. `false` turns it off for the whole app, for hosts whose
+   * Content Security Policy cannot allow WebAssembly.
+   */
+  turbo?: false;
 };
 
 export type ExportsInput = { csv?: boolean; print?: boolean; roles?: "*" | Role[] };
@@ -264,7 +260,6 @@ function checkContract(c: Contract): Problem[] {
     for (const k of s.context ?? []) if (!c.context[k]) out.push(problem(`slots.${id}.context`, "context", `context "${k}" is not declared`));
     if (!s.accepts?.length) out.push(problem(`slots.${id}.accepts`, "schema", "a slot accepts at least one kind"));
   }
-  if (c.turbo && !Object.values(c.slots).some((s) => s.accepts?.includes("code"))) out.push(problem("turbo", "schema", 'turbo needs at least one slot that accepts "code"'));
   for (const [name, t] of Object.entries(c.theme)) {
     if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) out.push(problem(`theme.${name}`, "schema", "theme token names are camelCase words, e.g. brand"));
     const type = themeTokenType(t);

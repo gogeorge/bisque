@@ -32,7 +32,7 @@ export const STYLES = `
 .bq-error{color:#b42318;font-size:13px}
 .bq-turbo-host{min-height:24px}
 .bq-code{max-height:320px;overflow:auto;margin:0;padding:8px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bq-soft);border-radius:var(--bq-radius-d);white-space:pre}
-.bq-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+.bq-toggle{display:inline-flex;align-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--bq-accent-d)}
 .bq-table{width:100%;border-collapse:collapse;font-size:13px}
 .bq-table th{text-align:left;font-weight:600;color:var(--bq-muted);border-bottom:1px solid var(--bq-border);padding:6px 8px;white-space:nowrap}
 .bq-table td{border-bottom:1px solid var(--bq-soft);padding:6px 8px;vertical-align:middle}

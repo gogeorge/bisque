@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COUNT_BUCKETS, problem, type Problem, type Role } from "@bisquejs/core";
-import { canAct, canRead, canTurbo, resourceLabel, type ContractManifest } from "@bisquejs/contract";
+import { canAct, canRead, canTurbo, resourceLabel, slotTakesCode, type ContractManifest } from "@bisquejs/contract";
 import { zodProblems } from "@bisquejs/ir";
 import { localize, Title } from "./labels";
 import { Placement, type Draft } from "./schema";
@@ -69,15 +69,14 @@ export function validateCodeDraft(input: unknown, m: ContractManifest, opts: { r
   const d = parsed.data;
   // Titles and labels are shown by the host outside the sandbox: no HTML, CSS or URLs (Invariant 7).
   P.push(...unsafeTextProblems({ title: d.title, placement: d.placement }));
-  if (!m.turbo) P.push(problem("kind", "slot_kind", "this app does not take code artifacts"));
-  else if (!canTurbo(m, opts.role)) P.push(problem("kind", "role_denied", `role ${opts.role} cannot make code artifacts`));
+  if (!canTurbo(m)) P.push(problem("kind", "slot_kind", "this app does not take code artifacts"));
   if (!d.title[m.defaultLocale]) P.push(problem("title", "locale", `title needs ${m.defaultLocale}`));
   const slot = m.slots[d.placement.slot];
   if (!slot) P.push(problem("placement.slot", "unknown_slot", `unknown slot "${d.placement.slot}" (slots: ${Object.keys(m.slots).join(", ")})`));
   else {
-    if (!slot.accepts.includes("code")) {
+    if (!slotTakesCode(slot)) {
       const codeSlots = Object.entries(m.slots)
-        .filter(([, s]) => s.accepts.includes("code"))
+        .filter(([, s]) => slotTakesCode(s))
         .map(([id]) => id);
       P.push(problem("placement.slot", "slot_kind", `slot ${d.placement.slot} does not accept code (slots that do: ${codeSlots.join(", ") || "none"})`));
     }
@@ -191,14 +190,14 @@ export function codeRepairReason(d: CodeDiagnostics): string | null {
 
 export const TURBO_GUIDE = `## Code format (propose_code.draft): Bisque Turbo
 
-Use propose_code when the context says turbo: on and the user asks for a view or tool. Code can draw anything (custom layouts, any chart in SVG, calculators, multi-step tools, games of numbers) where a spec is limited to its catalog. Stay inside the contract: code reads and changes exactly what a spec could.
+Use propose_code when the context says turbo: on (the user typed /turbo to ask for code) and the user asks for a view or tool. Code can draw anything (custom layouts, any chart in SVG, calculators, multi-step tools, games of numbers) where a spec is limited to its catalog. Stay inside the contract: code reads and changes exactly what a spec could.
 
 {
   "kind": "code",
   "title": { "<locale>": "≤80 chars", ... one entry per host locale },
   "source": "<JavaScript, at most 60,000 characters>",
   "manifest": { "reads": [every resource any query touches], "acts": [every intent the code runs] },
-  "placement": { "slot": "<a slot that accepts code>", "label": { "<locale>": "≤40 chars" } }   // label only for page slots
+  "placement": { "slot": "<a slot that accepts spec, page or code>", "label": { "<locale>": "≤40 chars" } }   // label only for page slots
 }
 
 The source is plain JavaScript (ES2023 scripts: no import/export, no TypeScript, no JSX). It runs in an isolated interpreter in the user's browser. There is no window, document, DOM, fetch, setTimeout, storage or network; do not use them. Everything goes through two globals, h and bisque:

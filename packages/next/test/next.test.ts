@@ -32,7 +32,11 @@ describe("@bisquejs/next", () => {
     expect(mergeCsp("script-src 'none'", bisqueCsp({ conductorUrl: "https://c.example", turbo: true }))).toBe(
       "script-src 'wasm-unsafe-eval'; connect-src 'self' https://c.example",
     );
-    expect(bisqueCsp({ conductorUrl: "https://c.example" })["script-src"]).toBeUndefined();
+    // On by default: any user can turn Turbo on with /turbo. Off only for contracts that say turbo: false.
+    expect(bisqueCsp({ conductorUrl: "https://c.example" })["script-src"]).toEqual(["'wasm-unsafe-eval'"]);
+    expect(bisqueCsp({ conductorUrl: "https://c.example", turbo: false })["script-src"]).toBeUndefined();
+    // A header that leaves scripts open stays open: no script-src is added.
+    expect(mergeCsp("img-src *", bisqueCsp({ conductorUrl: "https://c.example" }))).toBe("img-src *; connect-src 'self' https://c.example");
   });
 
   it("re-exports the contract API for bisque.config.ts", () => {

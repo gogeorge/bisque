@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { signToken } from "@bisquejs/core";
-import { contractHash, toManifest } from "@bisquejs/contract";
+import { contractHash, toManifest, type ContractManifest } from "@bisquejs/contract";
 import { contract, leaderboardDraft } from "../../../examples/4caster-fixture/src";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelRequest } from "../src";
 
@@ -8,15 +8,15 @@ const SECRET = "sk_test_4caster";
 const ORIGIN = "http://localhost:5173";
 const manifest = toManifest(contract);
 
-async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[]) {
+async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[], m: ContractManifest = manifest) {
   const model = new ScriptedProvider(respond);
   const usage = memoryUsage();
   const app = createConductorApp({ registry: memoryRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] }]), model, usage });
-  const hash = await contractHash(manifest);
+  const hash = await contractHash(m);
   await app.request("/v1/apps/4caster/contracts", {
     method: "POST",
     headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
-    body: JSON.stringify({ manifest, review: { contractHash: hash, signer: "dev", signedAt: "2026-12-01" } }),
+    body: JSON.stringify({ manifest: m, review: { contractHash: hash, signer: "dev", signedAt: "2026-12-01" } }),
   });
   const token = await signToken({ app: "4caster", tenant: "stv-foods", sub: "ana", role: "member" }, SECRET);
   const post = (path: string, body: unknown) =>
@@ -25,7 +25,7 @@ async function setup(respond: (req: ModelRequest, call: number) => ModelBlock[])
     post("/v1/propose", {
       prompt,
       context: { page: "/", slot: "month.below-table", locale: "en", values: { month: "2026-10-01" } },
-      contract: { app: "4caster", version: "1.5.0", hash },
+      contract: { app: "4caster", version: "1.4.0", hash },
       ...extra,
     });
   return { model, usage, post, propose };
@@ -37,22 +37,25 @@ describe("Bisque Turbo in the conductor", () => {
   it("offers code only when the user turned Turbo on, and tells the model so", async () => {
     const { propose, model } = await setup(() => [toolUse("propose_code", { draft: leaderboardDraft() })]);
     const off = await json(await propose("a leaderboard"));
-    expect(off).toMatchObject({ type: "limit", capability: "turbo" });
+    expect(off).toMatchObject({ type: "limit", capability: "turbo", message: expect.stringContaining("/turbo") });
     expect(JSON.stringify(model.requests[0].messages)).toContain('\\"turbo\\":\\"off\\"');
+    // Requests without Turbo keep the shared system prompt: the guide is sent only in Turbo chats.
+    expect(model.requests[0].system.map((s) => s.text).join("\n")).not.toContain("propose_code.draft");
     const on = await json(await propose("a leaderboard", { turbo: true }));
     expect(on).toMatchObject({ type: "code", repaired: false, draft: { kind: "code", manifest: { reads: ["sales", "products"], acts: ["note.add"] } } });
     expect(JSON.stringify(model.requests[1].messages)).toContain('\\"turbo\\":\\"on\\"');
-    // The guide is in the cached system prompt for hosts that declare turbo.
-    expect(model.requests[1].system.map((s) => s.text).join("\n")).toContain("## Code format (propose_code.draft): Bisque Turbo");
+    // In a Turbo chat the guide is the last cached system block, after the prefix every request shares.
+    expect(model.requests[1].system.at(-1)?.text).toContain("## Code format (propose_code.draft): Bisque Turbo");
+    expect(model.requests[1].system[0].text).toBe(model.requests[0].system[0].text);
   });
 
   it("validates code drafts and spends one repair turn on them", async () => {
-    const bad = { ...leaderboardDraft(), placement: { slot: "forecast.extra" }, manifest: { reads: ["sales", "invoices"], acts: [] } };
+    const bad = { ...leaderboardDraft(), placement: { slot: "nowhere" }, manifest: { reads: ["sales", "invoices"], acts: [] } };
     const { propose, model } = await setup((_, call) => [toolUse("propose_code", { draft: call === 0 ? bad : leaderboardDraft() })]);
     const r = await json(await propose("a leaderboard", { turbo: true }));
     expect(r).toMatchObject({ type: "code", repaired: true });
     const repair = JSON.stringify(model.requests[1].messages.at(-1));
-    expect(repair).toContain("does not accept code");
+    expect(repair).toContain('unknown slot \\"nowhere\\"');
     expect(repair).toContain('unknown resource \\"invoices\\"');
   });
 
@@ -86,9 +89,16 @@ describe("Bisque Turbo in the conductor", () => {
     expect(sent).toContain("view, TypeError at line 3");
   });
 
-  it("refuses Turbo for roles the contract leaves out", async () => {
-    const { propose } = await setup(() => [toolUse("propose_code", { draft: leaderboardDraft() })]);
-    // member is allowed in the fixture; the role check itself is covered by validateCodeDraft in spec tests.
-    expect((await json(await propose("x", { turbo: true }))).type).toBe("code");
+  it("is on for every app that has not turned it off, and refuses code where the contract says turbo: false", async () => {
+    // The 4caster contract says nothing about turbo: any user may turn it on.
+    expect(manifest.turbo).toBeUndefined();
+    const off = toManifest({ ...contract, turbo: false });
+    const { propose, model } = await setup(() => [toolUse("propose_code", { draft: leaderboardDraft() })], off);
+    const r = await json(await propose("x", { turbo: true }));
+    expect(r).toMatchObject({ type: "limit", capability: "turbo", message: "Code artifacts (Bisque Turbo) are turned off in this app." });
+    // The model is told nothing about turbo there, and gets no guide.
+    expect(JSON.stringify(model.requests[0].messages)).not.toContain("turbo");
+    expect(model.requests[0].system.map((s) => s.text).join("\n")).not.toContain("propose_code.draft");
+    expect((await propose("x", { turbo: true, current: leaderboardDraft() })).status).toBe(403);
   });
 });

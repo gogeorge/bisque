@@ -28,8 +28,8 @@ export type ContractManifest = {
   automations?: AutomationsManifest;
   /** Present only when the host narrows exports (they are on for every role by default), so older hashes hold. */
   exports?: { csv: boolean; print: boolean; roles: "*" | Role[] };
-  /** Present only when the host turns on code artifacts (Bisque Turbo), so older hashes hold. */
-  turbo?: { roles: "*" | Role[] };
+  /** Present only when the host turns code artifacts (Bisque Turbo) off, so older hashes hold. */
+  turbo?: false;
 };
 
 export type AutomationsManifest = {
@@ -218,7 +218,7 @@ export function toManifest(c: Contract): ContractManifest {
     ...(c.exports && (c.exports.csv === false || c.exports.print === false || (c.exports.roles && c.exports.roles !== "*"))
       ? { exports: { csv: c.exports.csv !== false, print: c.exports.print !== false, roles: c.exports.roles ?? "*" } }
       : {}),
-    ...(c.turbo ? { turbo: { roles: c.turbo.roles ?? "*" } } : {}),
+    ...(c.turbo === false ? { turbo: false as const } : {}),
   });
 }
 
@@ -255,11 +255,19 @@ export function canAct(m: ContractManifest, role: Role, intent: string): boolean
   return true;
 }
 
-/** Whether a role may make code artifacts (Bisque Turbo). Running a shared one needs no permission beyond its reads and intents. */
-export function canTurbo(m: ContractManifest, role: Role): boolean {
-  const t = m.turbo;
-  if (!t || !Object.values(m.slots).some((s) => s.accepts.includes("code"))) return false;
-  return t.roles === "*" || t.roles.includes(role);
+/** Whether a slot can hold a code artifact: any slot that takes views or pages, or that names `"code"`. */
+export function slotTakesCode(s: SlotManifest): boolean {
+  return s.accepts.includes("code") || s.accepts.includes("spec") || s.accepts.includes("page");
+}
+
+/**
+ * Whether users of this app can turn on Bisque Turbo (`/turbo` in the
+ * composer). Every user can, in every app, unless the contract says
+ * `turbo: false`. A turbo artifact reads and writes only what its user's
+ * role allows, so no role needs a permission of its own.
+ */
+export function canTurbo(m: ContractManifest): boolean {
+  return m.turbo !== false && Object.values(m.slots).some(slotTakesCode);
 }
 
 /** Whether a role may take a view's rows out of the app as a CSV file, or print it. On for every role unless the contract turns it off or names roles. */

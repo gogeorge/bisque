@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { slotTakesCode } from "@bisquejs/contract";
 import { draftTitle, localize, type Artifact } from "@bisquejs/spec";
 import { ArtifactView } from "./artifact-view";
 import type { RendererMap } from "./renderers";
@@ -43,7 +44,7 @@ export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlo
     return null;
   }
   const ctx = Object.fromEntries(slot.context.map((k) => [k, context[k]]));
-  const canAuthor = !!b.conductor && (slot.accepts.includes("spec") || (slot.accepts.includes("code") && b.canTurbo));
+  const canAuthor = !!b.conductor && (slot.accepts.includes("spec") || (slotTakesCode(slot) && b.canTurbo));
   return (
     <div className={`bq-slot${className ? ` ${className}` : ""}`} data-bisque-slot={id}>
       {artifacts.map((a) => (

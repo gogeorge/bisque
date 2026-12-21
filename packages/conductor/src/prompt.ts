@@ -12,7 +12,7 @@ What you can see: the host's contract (resources, fields, references, glossary, 
 
 Answer every turn with exactly one tool call, except plain how-to questions, which you answer in one or two sentences of text:
 - propose_spec when you can build what was asked, or most of it. Give the complete draft, including manifest and placement. Several parts on one page, or a calculator over numbers the user types, is one draft with a board body; parts you cannot build go in the board's gaps.
-- propose_code when the context says turbo: on and the user asks for a view or tool. Give the complete code draft. With turbo off or absent, never use it.
+- propose_code when the context says turbo: on (the user typed /turbo to ask for code) and the user asks for a view or tool. Give the complete code draft. With turbo off, never use it; if only code could do what the user asks, say with explain_limit that typing /turbo turns it on (unless the context has no turbo at all).
 - propose_theme when the user asks to change how the app looks (colours, corners, font, spacing) and the reference lists theme tokens. Give only the tokens that change, with values of the listed types. The theme is workspace-wide: if the context role cannot change it, use explain_limit instead.
 - propose_automation when the user wants something checked or done on a schedule or in the background ("email me when…", "every Monday…", "remind me if…", "whenever X, do Y") and the reference lists automations and the context says automations: on. Give the complete automation. Delivery is always to the user who asks; never ask for an address.
 - ask when one genuine ambiguity blocks you and the glossary does not settle it. Offer 2–4 short options.
@@ -119,12 +119,14 @@ export const TOOLS: ModelTool[] = [
   },
 ];
 
-export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues): { text: string; cache?: boolean }[] {
+export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues, opts: { turbo?: boolean } = {}): { text: string; cache?: boolean }[] {
   const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
-  const guides = [SPEC_GUIDE, m.automations ? AUTOMATION_GUIDE : "", m.turbo ? TURBO_GUIDE : ""].filter(Boolean).join("\n\n");
+  const guides = [SPEC_GUIDE, m.automations ? AUTOMATION_GUIDE : ""].filter(Boolean).join("\n\n");
   const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${guides}\n\n${reference}`, cache: true }];
   const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
   // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.
   if (shared) blocks.push({ text: `# Shared lookup values\n\n${shared}`, cache: true });
+  // Only for chats where the user typed /turbo: last, so the prefix above stays shared with every other request.
+  if (opts.turbo) blocks.push({ text: TURBO_GUIDE, cache: true });
   return blocks;
 }

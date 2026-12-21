@@ -33,6 +33,7 @@ import { ArtifactBody } from "./artifact-view";
 import type { ComposerTarget } from "./provider";
 import { useBisque } from "./provider";
 import type { QueryState } from "./run";
+import { slotTakesCode } from "@bisquejs/contract";
 import type { TurboStats } from "@bisquejs/turbo";
 import { bucketCount } from "@bisquejs/core";
 import { t } from "./i18n";
@@ -91,8 +92,8 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const slotId = target.slot ?? target.artifact?.draft.placement.slot;
   const slot = slotId ? manifest.slots[slotId] : undefined;
-  /** Bisque Turbo is offered where the slot takes code and the role may make it; it starts on when revising code. */
-  const turboAvailable = b.canTurbo && !!slot?.accepts.includes("code");
+  /** Bisque Turbo: any user turns it on for this chat with `/turbo`, wherever the app takes code; it starts on when revising code. */
+  const turboAvailable = b.canTurbo && !!slot && slotTakesCode(slot);
   const [turbo, setTurbo] = useState(() => turboAvailable && !!target.artifact && isCodeDraft(target.artifact.draft));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls to the newest turn whenever one is added.
@@ -194,9 +195,33 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   // biome-ignore lint/correctness/useExhaustiveDependencies: openProposal reads turns, listed below; update only calls setTurns.
   const send = useCallback(
     async (prompt: string) => {
-      const p = prompt.trim();
+      let p = prompt.trim();
       if (!p || busy || !b.conductor) return;
       if (!b.hash) return;
+      // `/turbo` turns Bisque Turbo on for this chat, `/turbo off` turns it off, and `/turbo <request>` turns it on and asks.
+      // The command itself never reaches the conductor.
+      const command = /^\/turbo(?:\s+([\s\S]*))?$/i.exec(p);
+      let turboOn = turbo;
+      if (command) {
+        const rest = (command[1] ?? "").trim();
+        setText("");
+        if (!turboAvailable) {
+          setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboUnavailable") }]);
+          return;
+        }
+        if (/^off$/i.test(rest)) {
+          setTurbo(false);
+          setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboOff") }]);
+          return;
+        }
+        setTurbo(true);
+        turboOn = true;
+        if (!rest) {
+          setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboOn") }]);
+          return;
+        }
+        p = rest;
+      }
       setText("");
       setBusy(true);
       setTurns((ts) => [...ts, { kind: "user", text: p }]);
@@ -219,7 +244,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         theme: b.canTheme ? b.theme : undefined,
         automations: b.canAutomate || undefined,
         currentAutomation: current ? undefined : currentAutomation,
-        turbo: (turbo && turboAvailable) || undefined,
+        turbo: (turboOn && turboAvailable) || undefined,
       };
       history.current.push({ role: "user", text: p });
       try {
@@ -500,13 +525,20 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         </form>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
           <span className="bq-muted bq-small">{t(locale, "runs")}</span>
-          {turboAvailable && (
-            <label className="bq-toggle" title={t(locale, "turboHint")}>
-              <input type="checkbox" checked={turbo} onChange={(e) => setTurbo(e.target.checked)} data-bisque-turbo-toggle="" /> {t(locale, "turbo")}
-            </label>
-          )}
+          {turboAvailable &&
+            (turbo ? (
+              <span className="bq-toggle" title={t(locale, "turboHint")} data-bisque-turbo="on">
+                {t(locale, "turbo")}
+                <button type="button" className="bq-link" onClick={() => setTurbo(false)} aria-label={t(locale, "turboStop")}>
+                  ×
+                </button>
+              </span>
+            ) : (
+              <span className="bq-muted bq-small" data-bisque-turbo="off">
+                {t(locale, "turboSlash")}
+              </span>
+            ))}
         </div>
-        {turbo && turboAvailable && <span className="bq-muted bq-small">{t(locale, "turboHint")}</span>}
       </div>
     </aside>
   );

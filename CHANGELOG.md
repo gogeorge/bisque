@@ -4,13 +4,13 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 
 ## 0.5.0
 
-- **Bisque Turbo** (L3 code artifacts; see the README's "Bisque Turbo"). Contracts may declare `turbo: { roles? }` with at least one slot that accepts `"code"`; `canTurbo` in `@bisquejs/contract`. The conductor gains `propose_code`, accepted only for requests with `turbo: true`, and a repair turn driven by code diagnostics (phase, error kind, line; the compiler's message only for syntax errors).
+- **Bisque Turbo** (L3 code artifacts; see the README's "Bisque Turbo"). Any user can turn it on for a chat by typing `/turbo` in the composer (`/turbo off` turns it off), in every app and every slot that takes views or pages, with no contract change. Contracts that cannot allow WebAssembly say `turbo: false`; `canTurbo(manifest)` and `slotTakesCode` in `@bisquejs/contract`. The conductor gains `propose_code`, accepted only for requests with `turbo: true` (the code guide is sent only then), and a repair turn driven by code diagnostics (phase, error kind, line; the compiler's message only for syntax errors).
 - **`@bisquejs/turbo`** (new): runs code in QuickJS-wasm with no network, DOM, timers or storage. Queries are validated like a spec's, writes go through the host's intent runner only after a real user gesture, and what the code draws is sanitized into a contained shadow root. 1 s per entry, 32 MB, 20 queries per turn, 5,000 nodes.
 - **`@bisquejs/spec`**: `CodeDraft`, `validateCodeDraft`, `describeCodeDraft`, `CodeDiagnostics`, `TURBO_GUIDE`; `Artifact.draft` and the wire protocol take `AnyDraft` (`Draft | CodeDraft`), and `ProposeResponse` gains `type: "code"`.
-- **`@bisquejs/react`**: `TurboView`; the composer has a Turbo switch, a code proposal card with a preview and the source, and sends code diagnostics; saved code artifacts are marked "Turbo · code" and can show their source.
-- **`@bisquejs/next`**: `bisqueCsp({ turbo: true })` adds `'wasm-unsafe-eval'` to `script-src`; `mergeCsp` seeds a directive it adds to from `default-src`.
+- **`@bisquejs/react`**: `TurboView`; the composer takes `/turbo` and shows when Turbo is on, a code proposal card with a preview and the source, and sends code diagnostics; saved code artifacts are marked "Turbo · code" and can show their source.
+- **`@bisquejs/next`**: `bisqueCsp()` adds `'wasm-unsafe-eval'` to `script-src` unless given `turbo: false`; `mergeCsp` seeds a directive it adds to from `default-src`, and adds no `script-src` to a policy that leaves scripts unrestricted.
 - **`bisque check`** validates code artifacts as they are, with no `renamedFrom` migration, and, when the contract renamed fields, warns that code artifacts need a look by hand.
-- The 4caster fixture (contract 1.5.0) opts in, and its stand-in proposes a product leaderboard written as code.
+- The 4caster stand-in proposes a product leaderboard written as code in Turbo chats; its contract needed no change.
 - Breaking for code that reads artifacts: `Artifact.draft` may be a `CodeDraft`; use `isCodeDraft` and `draftTitle`.
 
 ## 0.4.0

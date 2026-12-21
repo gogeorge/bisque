@@ -30,7 +30,7 @@ export const { GET, POST, OPTIONS } = conductorRoute(async () => ({
 }));
 ```
 
-`mintBisqueToken` for your own route, `bisqueCsp`/`mergeCsp` for headers (`turbo: true` allows the code interpreter's WebAssembly), and `defineBisque` re-exported so
+`mintBisqueToken` for your own route, `bisqueCsp`/`mergeCsp` for headers (it allows the code interpreter's WebAssembly unless you pass `turbo: false`), and `defineBisque` re-exported so
 `bisque.config.ts` has one import.
 
 Every Bisque package shares one version; see the [changelog](https://github.com/gogeorge/bisque/blob/main/CHANGELOG.md). Documentation lives in the

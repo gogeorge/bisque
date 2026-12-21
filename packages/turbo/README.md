@@ -10,22 +10,17 @@ runs on the user's data in the browser. The model never sees a record.
 npm i @bisquejs/turbo
 ```
 
-Specs cover what the catalog can draw. Turbo is for everything else: when a contract opts in, the model can write a
+Specs cover what the catalog can draw. Turbo is for everything else: when a user types `/turbo` in the composer, the model can write a
 small JavaScript program instead (`bisque.app({ state, load, view, css })`), and the user can change almost anything
 about how it looks and behaves. The worst a bad program can do is show something wrong inside its own box. It cannot
 reach the network, the page, the user's session or any record outside the contract.
 
-`@bisquejs/react` uses this package for you. Opt in from the contract:
+`@bisquejs/react` uses this package for you, and there is nothing to turn on: any user, in any app Bisque is integrated
+in, types `/turbo` in the composer (`/turbo off` to stop, `/turbo <request>` to turn it on and ask at once). Code
+can go in any slot that takes views or pages. An app that cannot allow WebAssembly turns Turbo off with
+`turbo: false` in its contract.
 
-```ts
-defineBisque({
-  // …
-  slots: { "nav.primary": { accepts: ["page", "code"], label: "pages" } },
-  turbo: { roles: ["owner"] }, // omit roles for every role
-});
-```
-
-The composer then shows a **Turbo** switch. Code proposals are checked (`validateCodeDraft` in `@bisquejs/spec`),
+Code proposals are checked (`validateCodeDraft` in `@bisquejs/spec`),
 described by the host, previewed on local data with writes switched off, and saved only on Apply.
 
 ## What keeps it safe
@@ -61,7 +56,7 @@ const host = contractHost({ manifest, role, reads: draft.manifest.reads, acts: d
 turbo = await runTurbo(draft.source, { host, env, onDraw: surface.draw, onError: console.warn });
 ```
 
-Pages that send a CSP need `'wasm-unsafe-eval'` in `script-src`: `bisqueCsp({ conductorUrl, turbo: true })` from
+Pages that send a CSP need `'wasm-unsafe-eval'` in `script-src`: `bisqueCsp({ conductorUrl })` from
 `@bisquejs/next/server` adds it.
 
 Every Bisque package shares one version; see the [changelog](https://github.com/gogeorge/bisque/blob/main/CHANGELOG.md). Documentation lives in

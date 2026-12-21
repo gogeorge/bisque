@@ -8,8 +8,8 @@ const base = {
   intents: { "item.bump": { args: z.object({ id: z.string() }), policy: "confirm" as const, label: "Bump item" } },
   slots: { main: { accepts: ["spec", "code"] as ("spec" | "code")[] }, side: { accepts: ["spec"] as "spec"[] }, nav: { accepts: ["page", "code"] as ("page" | "code")[] } },
 };
-const on = toManifest(defineBisque({ ...base, turbo: { roles: ["member", "owner"] } }));
-const off = toManifest(defineBisque(base));
+const on = toManifest(defineBisque(base));
+const off = toManifest(defineBisque({ ...base, turbo: false }));
 const draft = (x: Partial<CodeDraft> = {}): CodeDraft => ({
   kind: "code",
   title: { en: "Items" },
@@ -20,14 +20,14 @@ const draft = (x: Partial<CodeDraft> = {}): CodeDraft => ({
 });
 
 describe("code drafts (Bisque Turbo)", () => {
-  it("passes when the contract turns turbo on and the role, slot, reads and acts fit", () => {
+  it("passes in any app that has not turned turbo off, when the slot, reads and acts fit", () => {
     expect(validateCodeDraft(draft(), on, { role: "member" })).toMatchObject({ ok: true, problems: [] });
   });
 
-  it("refuses code where turbo is off, for other roles, in slots that take no code, and pages without a label", () => {
+  it("refuses code where the app turned turbo off, and pages without a label; any role and any view slot may have code", () => {
     expect(validateCodeDraft(draft(), off, { role: "member" }).problems.map((p) => p.message)).toContain("this app does not take code artifacts");
-    expect(validateCodeDraft(draft(), on, { role: "viewer" }).problems[0].code).toBe("role_denied");
-    expect(validateCodeDraft(draft({ placement: { slot: "side" } }), on, { role: "member" }).problems[0].message).toMatch(/does not accept code/);
+    expect(validateCodeDraft(draft({ manifest: { reads: ["items"], acts: [] } }), on, { role: "viewer" }).ok).toBe(true);
+    expect(validateCodeDraft(draft({ placement: { slot: "side" } }), on, { role: "member" }).ok).toBe(true);
     expect(validateCodeDraft(draft({ placement: { slot: "nav" } }), on, { role: "member" }).problems[0].path).toBe("placement.label");
     expect(validateCodeDraft(draft({ placement: { slot: "nav", label: { en: "Items" } } }), on, { role: "member" }).ok).toBe(true);
   });

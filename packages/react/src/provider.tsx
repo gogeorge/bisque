@@ -298,7 +298,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
     }
   }, []);
 
-  const turbo = canTurbo(manifest, identity().role);
+  const turbo = canTurbo(manifest);
 
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();

@@ -170,10 +170,12 @@ describe("Bisque Turbo: code that runs in the sandbox", () => {
   it("proposes code when Turbo is on, previews it on local data, keeps custody, and saves it", async () => {
     const { store, outbound, view, host } = await setup();
     fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
-    // Off by default: the same request gets a spec.
-    const toggle = (await screen.findByRole("checkbox", { name: /Turbo/ })) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    fireEvent.click(toggle);
+    // Off until the user types /turbo; the command itself never reaches the conductor.
+    expect(await screen.findByText("Type /turbo to let me write code")).toBeTruthy();
+    await ask("/turbo");
+    expect(await screen.findByText(/Turbo is on for this chat/)).toBeTruthy();
+    expect(outbound.some((o) => o.url.endsWith("/propose"))).toBe(false);
+    expect(document.querySelector('[data-bisque-turbo="on"]')).toBeTruthy();
     await ask("a product leaderboard I can search and click");
     const card = (await screen.findByText("Product leaderboard")).closest(".bq-proposal") as HTMLElement;
     expect(card.textContent).toContain("Custom code (Bisque Turbo)");
@@ -212,11 +214,24 @@ describe("Bisque Turbo: code that runs in the sandbox", () => {
     expect(host.get().notes).toHaveLength(0);
   });
 
+  it("turns off with /turbo off, and /turbo with a request turns on and asks at once", async () => {
+    const { outbound } = await setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
+    await ask("/turbo");
+    await screen.findByText(/Turbo is on for this chat/);
+    await ask("/TURBO off");
+    expect(await screen.findByText(/Turbo is off/)).toBeTruthy();
+    expect(outbound.filter((o) => o.url.endsWith("/propose"))).toHaveLength(0);
+    await ask("/turbo a product leaderboard");
+    await screen.findByText("Product leaderboard");
+    const req = JSON.parse(outbound.find((o) => o.url.endsWith("/propose"))!.body);
+    expect(req).toMatchObject({ turbo: true, prompt: "a product leaderboard" });
+  });
+
   it("shows the code on request and keeps spec-only menu items off", async () => {
     const { view } = await setup();
     fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Turbo/ }));
-    await ask("leaderboard");
+    await ask("/turbo leaderboard");
     const card = (await screen.findByText("Product leaderboard")).closest(".bq-proposal") as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Show the code" }));
     expect(card.querySelector("pre.bq-code")?.textContent).toContain("bisque.app(");

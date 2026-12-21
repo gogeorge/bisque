@@ -22,8 +22,8 @@ export default defineBisque({
 ```
 
 Also `toManifest` (what the conductor is allowed to see: names and schemas, never records), `contractHash`, and the
-semver diff that `bisque check` reads, including `renamedFrom` migration. `turbo: { roles? }` opts in to code artifacts
-(Bisque Turbo) in slots that accept `"code"`; `canTurbo(manifest, role)` says whether a user may ask for them.
+semver diff that `bisque check` reads, including `renamedFrom` migration. Code artifacts (Bisque Turbo, `/turbo` in the
+composer) are on for every user unless the contract says `turbo: false`; `canTurbo(manifest)` tells you which.
 
 Every Bisque package shares one version; see the [changelog](https://github.com/gogeorge/bisque/blob/main/CHANGELOG.md). Documentation lives in the
 [repository](https://github.com/gogeorge/bisque#readme).
