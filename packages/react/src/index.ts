@@ -2,6 +2,7 @@ export { BisqueProvider, useBisque, type BisqueProviderProps, type ComposerTarge
 export { AutomationCard, useAutomationPreview, type AutomationTurn } from "./automation-view";
 export { BisqueSlot, BisqueNav, BisquePage, useSlotArtifacts, type BisqueSlotProps, type BisqueNavProps } from "./slot";
 export { ArtifactView, ArtifactBody, ParamControls } from "./artifact-view";
+export { TurboView, type TurboViewProps } from "./turbo-view";
 export { Composer } from "./composer";
 export { DEFAULT_RENDERERS, SankeyChart, XYChart, Table, Grid, ActionTable, Kpi, type RendererMap, type RendererProps } from "./renderers";
 export { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome, type IntentRunner } from "./intents";

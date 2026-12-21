@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Identity, IntentHandler, NavigationHandler } from "@bisquejs/core";
-import { canAutomate, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisquejs/contract";
+import { canAutomate, canTurbo, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisquejs/contract";
 import type { Executor } from "@bisquejs/ir";
-import { mergeTheme, type Artifact, type Automation, type Draft } from "@bisquejs/spec";
+import { mergeTheme, type AnyDraft, type Artifact, type Automation } from "@bisquejs/spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
@@ -86,7 +86,7 @@ type Ctx = {
   openComposer: (target: ComposerTarget) => void;
   toast: (text: string, undo?: () => void | Promise<void>) => void;
   sharedValues: () => Promise<SharedValues>;
-  apply: (draft: Draft, opts: { artifact?: Artifact; history?: Artifact["history"] }) => Promise<Artifact>;
+  apply: (draft: AnyDraft, opts: { artifact?: Artifact; history?: Artifact["history"] }) => Promise<Artifact>;
   revert: (a: Artifact) => Promise<void>;
   setVisibility: (a: Artifact, v: Artifact["visibility"]) => Promise<void>;
   remove: (a: Artifact) => Promise<void>;
@@ -101,6 +101,8 @@ type Ctx = {
   /** Whether the host accepts automation proposals and this role may make them. */
   canAutomate: boolean;
   applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
+  /** Whether the contract takes code artifacts (Bisque Turbo) and this role may make them. */
+  canTurbo: boolean;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -188,7 +190,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
   const refresh = useCallback(() => setArtifactsVersion((v) => v + 1), []);
 
   const apply = useCallback(
-    async (draft: Draft, opts: { artifact?: Artifact; history?: Artifact["history"] }) => {
+    async (draft: AnyDraft, opts: { artifact?: Artifact; history?: Artifact["history"] }) => {
       const id = identity();
       const at = new Date().toISOString();
       const base = opts.artifact;
@@ -296,6 +298,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
     }
   }, []);
 
+  const turbo = canTurbo(manifest, identity().role);
+
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: paletteKey is the palette's value.
@@ -334,6 +338,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       previewTheme,
       canAutomate: canAuto,
       applyAutomation,
+      canTurbo: turbo,
     }),
     [
       p.config,
@@ -365,6 +370,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       previewTheme,
       canAuto,
       applyAutomation,
+      turbo,
     ],
   );
 

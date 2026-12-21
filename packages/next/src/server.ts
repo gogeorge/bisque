@@ -43,11 +43,18 @@ export function createTokenRoute(read: (req: Request) => Promise<Omit<MintOption
 }
 
 /**
- * CSP additions for `next.config.ts` headers. v1 needs only the conductor
- * for the composer; the sandbox frame origin is added with L3 code artifacts.
+ * CSP additions for `next.config.ts` headers: the conductor, for the
+ * composer. With `turbo: true` (contracts that declare `turbo`), also
+ * `'wasm-unsafe-eval'`, which lets the page compile Bisque Turbo's
+ * WebAssembly interpreter. It allows WebAssembly only, not `eval` or inline
+ * script, and the interpreter is embedded in the bundle, so no new origin
+ * is needed.
  */
-export function bisqueCsp(opts: { conductorUrl?: string } = {}): Record<string, string[]> {
-  return { "connect-src": [opts.conductorUrl ?? process.env[ENV.conductorUrl] ?? PRODUCT.conductorUrl] };
+export function bisqueCsp(opts: { conductorUrl?: string; turbo?: boolean } = {}): Record<string, string[]> {
+  return {
+    "connect-src": [opts.conductorUrl ?? process.env[ENV.conductorUrl] ?? PRODUCT.conductorUrl],
+    ...(opts.turbo ? { "script-src": ["'wasm-unsafe-eval'"] } : {}),
+  };
 }
 
 /** Merges directives into an existing CSP header value. */
@@ -60,6 +67,9 @@ export function mergeCsp(header: string, add: Record<string, string[]>): string 
     const [k, ...v] = part.split(/\s+/);
     map.set(k, v);
   }
-  for (const [k, v] of Object.entries(add)) map.set(k, [...new Set([...(map.get(k) ?? (k === "connect-src" ? ["'self'"] : [])), ...v])]);
+  // A directive the header lacks falls back to default-src; start from it so adding one never narrows the policy.
+  const seed = (k: string) => map.get(k) ?? map.get("default-src") ?? (k === "connect-src" || k === "script-src" ? ["'self'"] : []);
+  // 'none' stands alone in a directive, so it goes once something is added.
+  for (const [k, v] of Object.entries(add)) map.set(k, [...new Set([...seed(k).filter((x) => x !== "'none'"), ...v])]);
   return [...map.entries()].map(([k, v]) => [k, ...v].join(" ")).join("; ");
 }

@@ -2,6 +2,7 @@ import { toManifest } from "@bisquejs/contract";
 import { reportFromBoard } from "@bisquejs/spec";
 import { contract } from "./contract";
 import { breakEvenDraft, earlyWarningDraft, expiringDraft, salesTrendsDraft, sankeyDraft, sankeyRefinedDraft } from "./drafts";
+import { leaderboardDraft } from "./turbo";
 
 /**
  * A rule-based stand-in for the model, so the demo and the tests can run
@@ -11,6 +12,7 @@ import { breakEvenDraft, earlyWarningDraft, expiringDraft, salesTrendsDraft, san
  */
 export type BrainTurn =
   | { tool: "propose_spec"; input: { draft: unknown; note?: string } }
+  | { tool: "propose_code"; input: { draft: unknown; note?: string } }
   | { tool: "propose_automation"; input: { automation: unknown; note?: string } }
   | { tool: "ask"; input: { question: string; options: string[] } }
   | { tool: "explain_limit"; input: { message: string; capability: string; nearest?: string } }
@@ -99,10 +101,23 @@ export function demoBrain(messages: Msg[]): BrainTurn {
   const result = last?.content.find((b) => b.type === "tool_result");
   if (result?.is_error) return { text: "I could not fix that automatically. Could you describe what you want differently?" };
   const text = last?.content.map((b) => b.text ?? "").join("\n") ?? "";
-  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off" };
+  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off"; turbo?: "on" | "off" };
   const current = /Current draft \(revise this\):\n(.*)$/m.exec(text)?.[1];
   const prompt = (/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase();
   const slot = ctx.slot && ctx.slot !== "nav.primary" ? ctx.slot : "month.below-table";
+
+  // Bisque Turbo: with the toggle on, view and tool requests are answered with code.
+  const currentCode = /Current code draft \(revise this[^)]*\):\n(.*)$/m.exec(text)?.[1];
+  if (ctx.turbo === "on" && !/e-?mail|every (monday|week|day)|schedule|remind me|delete|remove all|wipe|colou?r|theme/.test(prompt)) {
+    const draft = leaderboardDraft(ctx.slot === "nav.primary" ? "nav.primary" : slot === "product.detail" ? slot : "month.below-table");
+    if (currentCode) draft.placement = JSON.parse(currentCode).placement;
+    // A revision the stand-in understands: start on pieces instead of RON.
+    if (/piece|bucă/.test(prompt)) draft.source = draft.source.replace('by: "value"', 'by: "pieces"');
+    return {
+      tool: "propose_code",
+      input: { draft, note: currentCode ? "Revised the code." : "Written as code with Turbo: search, switch RON and pieces, click a bar for details and notes." },
+    };
+  }
 
   const scheduled = /e-?mail|every (monday|week|day)|schedule|remind me/.test(prompt);
   // Like the model, only offer automations when the request says this host takes them.

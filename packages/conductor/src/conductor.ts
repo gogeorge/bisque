@@ -1,13 +1,17 @@
 import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisquejs/core";
-import { contractHash, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
+import { canTurbo, contractHash, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
 import {
+  codeRepairReason,
+  CodeDiagnosticsSchema,
   DiagnosticsSchema,
   isBoard,
+  isCodeDraft,
   pipelineNames,
   PushRequestSchema,
   ProposeRequestSchema,
   repairReason,
   validateAutomation,
+  validateCodeDraft,
   validateDraft,
   validateThemeTokens,
   type DiagnosticsResponse,
@@ -16,7 +20,7 @@ import {
 import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
 import { systemBlocks, TOOLS } from "./prompt";
-import { memoryProposals, type ProposalStore } from "./proposals";
+import { memoryProposals, type OpenProposal, type ProposalStore } from "./proposals";
 import type { ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
 
@@ -59,9 +63,9 @@ function limitMessage(reason: LimitReason, retryAfterSeconds: number): string {
 // Unguessable, so a proposal id alone gives nothing; ownership is still checked.
 const proposalId = () => `p_${crypto.randomUUID()}`;
 
-type Outcome = "proposal" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
+type Outcome = "proposal" | "code" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
 
-type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"]; automations: boolean };
+type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"]; automations: boolean; turbo: boolean };
 
 /**
  * The conductor (Fig. 3). Propose-only: it has no tool that writes host data
@@ -137,6 +141,9 @@ export class Conductor {
 
     const callType: CallType = req.current || req.currentAutomation ? "refine" : "spec";
     const automations = !!req.automations && !!m.automations;
+    // Turbo is the user's choice per request, and only where the host takes code and the role may make it.
+    const turbo = !!req.turbo && canTurbo(m, claims.role);
+    if (req.current?.kind === "code" && !canTurbo(m, claims.role)) throw new ConductorError(403, "this role cannot revise code artifacts");
     const refused = await this.o.admit?.(claims, callType);
     if (refused) return { type: "error", message: refused };
 
@@ -145,16 +152,28 @@ export class Conductor {
     for (const h of req.history) messages.push({ role: h.role, content: [{ type: "text", text: h.text }] });
     if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: [{ type: "text", text: "(earlier conversation)" }] });
     const turn = [
-      `Context: ${JSON.stringify({ page: req.context.page ?? null, slot: req.context.slot ?? null, locale: req.context.locale, role: claims.role, ...(m.automations ? { automations: automations ? "on" : "off" } : {}), ...req.context.values })}`,
+      `Context: ${JSON.stringify({
+        page: req.context.page ?? null,
+        slot: req.context.slot ?? null,
+        locale: req.context.locale,
+        role: claims.role,
+        ...(m.automations ? { automations: automations ? "on" : "off" } : {}),
+        ...(m.turbo ? { turbo: turbo ? "on" : "off" } : {}),
+        ...req.context.values,
+      })}`,
       req.theme ? `Current theme: ${JSON.stringify(req.theme)}` : "",
-      req.current ? `Current draft (revise this):\n${JSON.stringify(req.current)}` : "",
+      req.current
+        ? req.current.kind === "code"
+          ? `Current code draft (revise this; return the whole draft with the complete source):\n${JSON.stringify(req.current)}`
+          : `Current draft (revise this${turbo ? ", or rewrite it as code if the user asks for what a spec cannot do" : ""}):\n${JSON.stringify(req.current)}`
+        : "",
       req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,
     ]
       .filter(Boolean)
       .join("\n\n");
     messages.push({ role: "user", content: [{ type: "text", text: turn }] });
-    return this.turn({ claims, m, hash: stored.hash, system, automations }, messages, callType, 1);
+    return this.turn({ claims, m, hash: stored.hash, system, automations, turbo }, messages, callType, 1);
   }
 
   private async enforceLimits(claims: TokenClaims) {
@@ -220,7 +239,7 @@ export class Conductor {
       ],
     });
     const repaired = await this.turn(c, history, "repair", repairsLeft - 1);
-    return repaired.type === "proposal" || repaired.type === "theme" || repaired.type === "automation" ? { ...repaired, repaired: true } : repaired;
+    return repaired.type === "proposal" || repaired.type === "code" || repaired.type === "theme" || repaired.type === "automation" ? { ...repaired, repaired: true } : repaired;
   }
 
   private async turn(c: TurnCtx, messages: ModelMessage[], callType: CallType, repairsLeft: number): Promise<ProposeResponse> {
@@ -278,6 +297,35 @@ export class Conductor {
         // No render diagnostics: the composer shows what matches today, and nothing else comes back.
         return { type: "automation", proposalId: proposalId(), automation: v.automation, repaired: false, note };
       }
+      case "propose_code": {
+        if (!c.turbo) {
+          await this.log(claims, callType, res, latencyMs, "limit");
+          await this.o.usage?.record({ kind: "ceiling", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, capability: "turbo" });
+          return { type: "limit", message: "Code artifacts (Bisque Turbo) are not turned on here.", capability: "turbo" };
+        }
+        const v = validateCodeDraft(input.draft, m, { role: claims.role });
+        if (!v.ok || !v.draft) {
+          await this.log(claims, callType, res, latencyMs, "invalid");
+          return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
+        }
+        await this.log(claims, callType, res, latencyMs, "code");
+        const id = proposalId();
+        await this.o.proposals.put(
+          id,
+          {
+            claims,
+            contract: { app: m.app, hash: c.hash },
+            system: c.system,
+            messages: history,
+            toolUseId: tool.id,
+            draft: v.draft,
+            repairsLeft,
+            expires: this.o.now() + this.o.proposalTtlMs,
+          },
+          this.o.now(),
+        );
+        return { type: "code", proposalId: id, draft: v.draft, repaired: false, note };
+      }
       case "propose_spec": {
         const v = validateDraft(input.draft, m, { role: claims.role });
         if (!v.ok || !v.draft) {
@@ -316,6 +364,7 @@ export class Conductor {
     const p = await this.o.proposals.get(id);
     if (!p || p.expires < this.o.now()) throw new ConductorError(404, "unknown or expired proposal");
     if (p.claims.app !== claims.app || p.claims.tenant !== claims.tenant || p.claims.sub !== claims.sub) throw new ConductorError(403, "not your proposal");
+    if (isCodeDraft(p.draft)) return this.codeDiagnostics(claims, id, p, body);
     const parsed = DiagnosticsSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "diagnostics must be bucketed counts only");
     const d = parsed.data;
@@ -348,8 +397,48 @@ export class Conductor {
         ],
       },
     ];
-    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false }, messages, "repair", 0);
+    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false, turbo: false }, messages, "repair", 0);
     if (r.type === "proposal") return { ...r, repaired: true };
+    if (r.type === "error") return r;
+    return { type: "ok", note: r.type === "answer" ? r.text : undefined };
+  }
+
+  /**
+   * Diagnostics for a code preview: the kind, phase and line of its first
+   * error and bucketed counts, never an error message raised after data
+   * loaded (see CodeDiagnosticsSchema). May spend the one repair turn.
+   */
+  private async codeDiagnostics(claims: TokenClaims, id: string, p: OpenProposal, body: unknown): Promise<DiagnosticsResponse> {
+    const parsed = CodeDiagnosticsSchema.safeParse(body);
+    if (!parsed.success) throw new ConductorError(400, "code diagnostics must be error kinds and bucketed counts only");
+    const d = parsed.data;
+    if (!isCodeDraft(p.draft)) throw new ConductorError(400, "not a code proposal");
+    const lines = p.draft.source.split("\n").length;
+    if (d.error?.line && d.error.line > lines) throw new ConductorError(400, "error line is outside the source");
+    const reason = codeRepairReason(d);
+    if (!reason) return { type: "ok" };
+    if (p.repairsLeft <= 0) return { type: "ok", note: "repair budget used" };
+    const stored = await this.o.registry.get(p.contract.app, p.contract.hash);
+    if (!stored) return { type: "ok", note: "contract no longer available" };
+    if (!canTurbo(stored.manifest, claims.role)) return { type: "ok", note: "turbo is off" };
+    await this.enforceLimits(claims);
+    await this.o.proposals.delete(id);
+    const messages: ModelMessage[] = [
+      ...p.messages,
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: p.toolUseId,
+            is_error: true,
+            content: `The preview ran, but ${reason}. Rows loaded: ${d.rows}; nodes drawn: ${d.nodes}. Propose the corrected complete code draft, or ask the user if you cannot tell what they meant.`,
+          },
+        ],
+      },
+    ];
+    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false, turbo: true }, messages, "repair", 0);
+    if (r.type === "code") return { ...r, repaired: true };
     if (r.type === "error") return r;
     return { type: "ok", note: r.type === "answer" ? r.text : undefined };
   }

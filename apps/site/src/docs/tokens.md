@@ -61,4 +61,10 @@ import { bisqueCsp, mergeCsp } from "{{scope}}/next/server";
 const csp = mergeCsp(existingHeader, bisqueCsp({ conductorUrl: "https://your-conductor.example.com" }));
 ```
 
+If your contract opts in to Bisque Turbo, pass `turbo: true`: the interpreter that runs code artifacts is WebAssembly, so `script-src` needs `'wasm-unsafe-eval'`. Nothing else is loaded; the interpreter ships inside the package.
+
+```ts
+const csp = mergeCsp(existingHeader, bisqueCsp({ conductorUrl: "https://your-conductor.example.com", turbo: true }));
+```
+
 The conductor also has to list your site in its allowed origins.

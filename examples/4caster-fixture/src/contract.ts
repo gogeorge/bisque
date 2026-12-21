@@ -13,7 +13,7 @@ import { defineBisque, derived, ref, z } from "@bisquejs/contract";
  */
 export const contract = defineBisque({
   app: "4caster",
-  version: "1.4.0",
+  version: "1.5.0",
   locales: ["en", "ro"],
   defaultLocale: "en",
   glossary: {
@@ -134,7 +134,7 @@ export const contract = defineBisque({
     productId: { type: z.string(), pages: ["/"], when: "a product row is open", label: "the open product" },
   },
   slots: {
-    "nav.primary": { accepts: ["page"], label: "in the sidebar" },
+    "nav.primary": { accepts: ["page", "code"], label: "in the sidebar" },
     "month.below-table": {
       accepts: ["spec", "code"],
       size: "wide",
@@ -154,4 +154,6 @@ export const contract = defineBisque({
     "table.month.rowRules": { row: "MonthRow", returns: "tone: ok | warn | bad" },
   },
   theme: { accent: "color", surface: "color", ink: "color", radius: "length", font: ["sans", "mono"] },
+  // Bisque Turbo: users may ask for code in the slots above that accept "code".
+  turbo: {},
 });

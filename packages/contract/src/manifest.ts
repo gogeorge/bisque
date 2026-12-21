@@ -28,6 +28,8 @@ export type ContractManifest = {
   automations?: AutomationsManifest;
   /** Present only when the host narrows exports (they are on for every role by default), so older hashes hold. */
   exports?: { csv: boolean; print: boolean; roles: "*" | Role[] };
+  /** Present only when the host turns on code artifacts (Bisque Turbo), so older hashes hold. */
+  turbo?: { roles: "*" | Role[] };
 };
 
 export type AutomationsManifest = {
@@ -216,6 +218,7 @@ export function toManifest(c: Contract): ContractManifest {
     ...(c.exports && (c.exports.csv === false || c.exports.print === false || (c.exports.roles && c.exports.roles !== "*"))
       ? { exports: { csv: c.exports.csv !== false, print: c.exports.print !== false, roles: c.exports.roles ?? "*" } }
       : {}),
+    ...(c.turbo ? { turbo: { roles: c.turbo.roles ?? "*" } } : {}),
   });
 }
 
@@ -250,6 +253,13 @@ export function canAct(m: ContractManifest, role: Role, intent: string): boolean
   if (m.roles && !rr) return false;
   if (rr?.intents && rr.intents !== "*" && !rr.intents.includes(intent)) return false;
   return true;
+}
+
+/** Whether a role may make code artifacts (Bisque Turbo). Running a shared one needs no permission beyond its reads and intents. */
+export function canTurbo(m: ContractManifest, role: Role): boolean {
+  const t = m.turbo;
+  if (!t || !Object.values(m.slots).some((s) => s.accepts.includes("code"))) return false;
+  return t.roles === "*" || t.roles.includes(role);
 }
 
 /** Whether a role may take a view's rows out of the app as a CSV file, or print it. On for every role unless the contract turns it off or names roles. */

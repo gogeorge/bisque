@@ -1,5 +1,5 @@
 import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisquejs/contract";
-import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE } from "@bisquejs/spec";
+import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE, TURBO_GUIDE } from "@bisquejs/spec";
 import type { ModelTool } from "./model";
 
 /**
@@ -8,10 +8,11 @@ import type { ModelTool } from "./model";
  */
 const INSTRUCTIONS = `You are the authoring assistant built into a business application (the host). End users describe a view or a small tool they want, and you propose it as a declarative spec that the host validates, previews on the user's own data, and saves only when the user clicks Apply.
 
-What you can see: the host's contract (resources, fields, references, glossary, intents, slots), lookup values the host chose to share, the user's words, and page context. You never see the host's records, and nothing you write runs as code. Your tools only propose; you cannot save or change anything.
+What you can see: the host's contract (resources, fields, references, glossary, intents, slots), lookup values the host chose to share, the user's words, and page context. You never see the host's records. Specs never run as code; when the host offers Bisque Turbo, code you propose runs only in an isolated interpreter in the user's browser, through the same checks as a spec. Your tools only propose; you cannot save or change anything.
 
 Answer every turn with exactly one tool call, except plain how-to questions, which you answer in one or two sentences of text:
 - propose_spec when you can build what was asked, or most of it. Give the complete draft, including manifest and placement. Several parts on one page, or a calculator over numbers the user types, is one draft with a board body; parts you cannot build go in the board's gaps.
+- propose_code when the context says turbo: on and the user asks for a view or tool. Give the complete code draft. With turbo off or absent, never use it.
 - propose_theme when the user asks to change how the app looks (colours, corners, font, spacing) and the reference lists theme tokens. Give only the tokens that change, with values of the listed types. The theme is workspace-wide: if the context role cannot change it, use explain_limit instead.
 - propose_automation when the user wants something checked or done on a schedule or in the background ("email me when…", "every Monday…", "remind me if…", "whenever X, do Y") and the reference lists automations and the context says automations: on. Give the complete automation. Delivery is always to the user who asks; never ask for an address.
 - ask when one genuine ambiguity blocks you and the glossary does not settle it. Offer 2–4 short options.
@@ -45,6 +46,19 @@ export const TOOLS: ModelTool[] = [
       properties: {
         draft: { type: "object", description: 'The complete draft: { kind: "spec", body, manifest, placement } as described in the spec format.' },
         note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the chart; the host does that." },
+      },
+      required: ["draft"],
+    },
+  },
+  {
+    name: "propose_code",
+    description:
+      "Propose a code artifact (Bisque Turbo): JavaScript the host runs in an isolated interpreter on the user's data, with reads and writes checked against the contract. The host validates it, previews it and shows Apply / Discard. Only when the context says turbo: on.",
+    input_schema: {
+      type: "object",
+      properties: {
+        draft: { type: "object", description: 'The complete code draft: { kind: "code", title, source, manifest, placement } as described in the code format.' },
+        note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the code; the host does that." },
       },
       required: ["draft"],
     },
@@ -107,7 +121,7 @@ export const TOOLS: ModelTool[] = [
 
 export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues): { text: string; cache?: boolean }[] {
   const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
-  const guides = m.automations ? `${SPEC_GUIDE}\n\n${AUTOMATION_GUIDE}` : SPEC_GUIDE;
+  const guides = [SPEC_GUIDE, m.automations ? AUTOMATION_GUIDE : "", m.turbo ? TURBO_GUIDE : ""].filter(Boolean).join("\n\n");
   const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${guides}\n\n${reference}`, cache: true }];
   const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
   // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.

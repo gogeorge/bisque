@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 
 import { basename, dirname, join, relative } from "node:path";
 import { ENV, PRODUCT, pkg, runtimeOrigin } from "@bisquejs/core";
 import { breakingChanges, contractDiff, describeChange, type ContractManifest } from "@bisquejs/contract";
-import { localize, migrateDraft, validateDraft, type Artifact } from "@bisquejs/spec";
+import { draftTitle, isCodeDraft, migrateDraft, validateCodeDraft, validateDraft, type Artifact } from "@bisquejs/spec";
 import { files, loadConfig, readIntrospected, readJson, readLock, readReview, writeIntrospected, writeLock, writeReview } from "./config";
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";
@@ -202,15 +202,25 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
     const arts = (Array.isArray(list) ? list : (list?.artifacts ?? [])).filter((a) => a.status === "live" || a.status === "broken");
     let migrated = 0;
     const broken: { a: Artifact; why: string }[] = [];
+    let code = 0;
     for (const a of arts) {
+      // Code (Bisque Turbo) is checked for its declared reads, acts and slot; renamed fields inside it cannot be migrated, so it is counted for a person to look at.
+      if (isCodeDraft(a.draft)) {
+        code++;
+        const v = validateCodeDraft(a.draft, m, { role: (opts.role ?? "member") as never });
+        if (!v.ok) broken.push({ a, why: v.problems[0]?.message ?? "invalid" });
+        continue;
+      }
       const next = Object.keys(renames).length ? migrateDraft(a.draft, renames) : a.draft;
       if (next && JSON.stringify(next) !== JSON.stringify(a.draft)) migrated++;
       const v = validateDraft(next ?? a.draft, m, { role: (opts.role ?? "member") as never });
       if (!v.ok) broken.push({ a, why: v.problems[0]?.message ?? "invalid" });
     }
-    out.push(`artifacts ${arts.length} checked${migrated ? `, ${migrated} auto-migrated (renamedFrom)` : ""}${broken.length ? `, ${broken.length} will break` : ", none break"}`);
+    out.push(
+      `artifacts ${arts.length} checked${migrated ? `, ${migrated} auto-migrated (renamedFrom)` : ""}${broken.length ? `, ${broken.length} will break` : ", none break"}${code && Object.keys(renames).length ? `; ⚠ ${code} turbo code artifact(s) may use renamed fields, check them by hand` : ""}`,
+    );
     for (const { a, why } of broken.slice(0, 20))
-      out.push(`      ${a.id} "${localize(a.draft.body.title, m.defaultLocale, m.defaultLocale)}" (${a.visibility}, owner ${a.ownerName ?? a.owner}): ${why}`);
+      out.push(`      ${a.id} "${draftTitle(a.draft, m.defaultLocale, m.defaultLocale)}" (${a.visibility}, owner ${a.ownerName ?? a.owner}): ${why}`);
     if (broken.length && !opts.acceptBreaking) errors.push(`${broken.length} artifact(s) would break. Add renamedFrom, keep the field, or pass --accept-breaking`);
   }
 

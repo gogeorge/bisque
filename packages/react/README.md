@@ -24,7 +24,8 @@ import { BisqueProvider, BisqueSlot, httpConductorClient, localStorageArtifactSt
 ```
 
 The composer's proposal cards, SVG renderers (or pass your own), the host-rendered confirm, the intent runner, theme
-controls, and `ArtifactStore` in memory, `localStorage` or Supabase. Needs React 18 or newer.
+controls, and `ArtifactStore` in memory, `localStorage` or Supabase. Contracts that opt in to Bisque Turbo get a Turbo switch in the
+composer and `TurboView`, which runs code artifacts through `@bisquejs/turbo`. Needs React 18 or newer.
 
 Every Bisque package shares one version; see the [changelog](https://github.com/gogeorge/bisque/blob/main/CHANGELOG.md). Documentation lives in the
 [repository](https://github.com/gogeorge/bisque#readme).

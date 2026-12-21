@@ -1,7 +1,7 @@
 import { signToken, type Identity } from "@bisquejs/core";
 import { contractHash, sharedFieldKeys, toManifest, type SharedValues } from "@bisquejs/contract";
 import { memoryExecutor } from "@bisquejs/ir";
-import { isBoard, localize, renderDiagnostics, runView, validateAutomation, validateDraft, type Draft, type ProposeResponse } from "@bisquejs/spec";
+import { isBoard, localize, renderDiagnostics, runView, validateAutomation, validateCodeDraft, validateDraft, type Draft, type ProposeResponse } from "@bisquejs/spec";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelProvider, type UsageEvent } from "@bisquejs/conductor";
 import { httpConductorClient } from "@bisquejs/react";
 import { contract, demoBrain, derivedResources, DEMO_TODAY, type Store } from "@bisquejs/fixture-4caster";
@@ -115,6 +115,10 @@ export async function runCorpus(opts: { provider: ModelProvider; store: Store; c
       if (c.component && res.component !== c.component) res.expected = false;
       current = v.ok ? v.draft : current;
       history.push({ role: "assistant", text: `Proposed ${res.component}` });
+    } else if (r.type === "code") {
+      res.hostValid = validateCodeDraft(r.draft, manifest, { role: identity.role }).ok;
+      res.message = `code: ${localize(r.draft.title, identity.locale, manifest.defaultLocale)}`;
+      history.push({ role: "assistant", text: res.message });
     } else if (r.type === "automation") {
       res.hostValid = validateAutomation(r.automation, manifest, { role: identity.role }).ok;
       res.message = `automation: ${localize(r.automation.title, identity.locale, manifest.defaultLocale)}`;

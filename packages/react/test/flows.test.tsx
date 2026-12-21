@@ -160,3 +160,72 @@ describe("Flow B: a page that writes through a declared intent", () => {
     await waitFor(() => expect(host.get().campaigns.length).toBe(before));
   });
 });
+
+describe("Bisque Turbo: code that runs in the sandbox", () => {
+  const shadowText = (root: ParentNode) => {
+    const host = root.querySelector(".bq-turbo-host") as HTMLElement | null;
+    return host?.shadowRoot?.textContent ?? "";
+  };
+
+  it("proposes code when Turbo is on, previews it on local data, keeps custody, and saves it", async () => {
+    const { store, outbound, view, host } = await setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
+    // Off by default: the same request gets a spec.
+    const toggle = (await screen.findByRole("checkbox", { name: /Turbo/ })) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    await ask("a product leaderboard I can search and click");
+    const card = (await screen.findByText("Product leaderboard")).closest(".bq-proposal") as HTMLElement;
+    expect(card.textContent).toContain("Custom code (Bisque Turbo)");
+    expect(card.textContent).toContain("Add note");
+    // The code ran on this browser's data and drew into its shadow root.
+    const s = host.get();
+    const top = s.products.map((p) => p.name);
+    await waitFor(() => expect(top.some((n) => shadowText(card).includes(n.slice(0, 15)))).toBe(true));
+    // The request said Turbo; one code diagnostics round went back, shape only.
+    const req = JSON.parse(outbound.find((o) => o.url.endsWith("/propose"))!.body);
+    expect(req.turbo).toBe(true);
+    await waitFor(() => expect(outbound.some((o) => o.url.includes("/diagnostics"))).toBe(true));
+    const diag = JSON.parse(outbound.find((o) => o.url.includes("/diagnostics"))!.body);
+    expect(diag).toMatchObject({ kind: "code", rows: expect.stringMatching(/^(0|1|2-12|13-50|>50)$/) });
+    expect(diag.error).toBeUndefined();
+    // Custody (P1): no product name left the page.
+    for (const o of outbound) for (const name of top) expect(o.body).not.toContain(name);
+
+    fireEvent.click(within(card).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(view.container.querySelector("[data-bisque-artifact]")).toBeTruthy());
+    const saved = await store.list({ tenant: "stv-foods", user: "ana" });
+    expect(saved[0].draft).toMatchObject({ kind: "code", manifest: { reads: ["sales", "products"], acts: ["note.add"] } });
+    const art = view.container.querySelector("[data-bisque-artifact]") as HTMLElement;
+    expect(art.textContent).toContain("Turbo · code");
+    await waitFor(() => expect(top.some((n) => shadowText(art).includes(n.slice(0, 15)))).toBe(true));
+
+    // Clicking a bar changes the code's own state (no gesture needed to redraw)…
+    const root = (art.querySelector(".bq-turbo-host") as HTMLElement).shadowRoot!;
+    fireEvent.click(root.querySelector("g.row") as Element);
+    await waitFor(() => expect(root.querySelector(".detail")).toBeTruthy());
+    // …but a write needs a real person: a scripted submit is refused, and nothing is written.
+    const note = root.querySelector(".detail input") as HTMLInputElement;
+    fireEvent.input(note, { target: { value: "check stock" } });
+    fireEvent.submit(root.querySelector(".detail form") as HTMLFormElement);
+    await waitFor(() => expect(root.textContent).toContain("changes run only when the user clicks or submits something"));
+    expect(host.get().notes).toHaveLength(0);
+  });
+
+  it("shows the code on request and keeps spec-only menu items off", async () => {
+    const { view } = await setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Turbo/ }));
+    await ask("leaderboard");
+    const card = (await screen.findByText("Product leaderboard")).closest(".bq-proposal") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Show the code" }));
+    expect(card.querySelector("pre.bq-code")?.textContent).toContain("bisque.app(");
+    fireEvent.click(within(card).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(view.container.querySelector("[data-bisque-artifact]")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Artifact menu" }));
+    const items = screen.getAllByRole("menuitem").map((b) => b.textContent);
+    expect(items).toContain("Show the code");
+    expect(items.some((x) => x?.startsWith("Send me this every Monday"))).toBe(false);
+    expect(items).not.toContain("Print");
+  });
+});

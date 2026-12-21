@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verifyToken } from "@bisquejs/core";
-import { createTokenRoute, mergeCsp, mintBisqueToken } from "../src/server";
+import { bisqueCsp, createTokenRoute, mergeCsp, mintBisqueToken } from "../src/server";
 import { defineBisque, z } from "../src";
 
 describe("@bisquejs/next", () => {
@@ -23,6 +23,16 @@ describe("@bisquejs/next", () => {
     expect(mergeCsp("default-src 'self'; connect-src 'self' https://x.supabase.co", { "connect-src": ["https://api.bisque.example"] })).toBe(
       "default-src 'self'; connect-src 'self' https://x.supabase.co https://api.bisque.example",
     );
+  });
+
+  it("adds what Bisque Turbo needs without narrowing the policy", () => {
+    expect(mergeCsp("default-src 'self' https://cdn.example; img-src *", bisqueCsp({ conductorUrl: "https://c.example", turbo: true }))).toBe(
+      "default-src 'self' https://cdn.example; img-src *; connect-src 'self' https://cdn.example https://c.example; script-src 'self' https://cdn.example 'wasm-unsafe-eval'",
+    );
+    expect(mergeCsp("script-src 'none'", bisqueCsp({ conductorUrl: "https://c.example", turbo: true }))).toBe(
+      "script-src 'wasm-unsafe-eval'; connect-src 'self' https://c.example",
+    );
+    expect(bisqueCsp({ conductorUrl: "https://c.example" })["script-src"]).toBeUndefined();
   });
 
   it("re-exports the contract API for bisque.config.ts", () => {

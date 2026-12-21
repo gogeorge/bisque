@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/sql",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Runs query IR as parameterised Postgres on the host's server",
   "license": "MIT",
   "author": "Crasi",

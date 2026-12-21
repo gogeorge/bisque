@@ -1,9 +1,10 @@
-import type { Diagnostics, DiagnosticsResponse, ProposeRequest, ProposeResponse } from "@bisquejs/spec";
+import type { CodeDiagnostics, Diagnostics, DiagnosticsResponse, ProposeRequest, ProposeResponse } from "@bisquejs/spec";
 
 /** The composer's view of the conductor. */
 export interface ConductorClient {
   propose(req: ProposeRequest): Promise<ProposeResponse>;
-  diagnostics(proposalId: string, d: Diagnostics): Promise<DiagnosticsResponse>;
+  /** Shape-only feedback on a preview: bucketed for a spec, error kind and line for code. */
+  diagnostics(proposalId: string, d: Diagnostics | CodeDiagnostics): Promise<DiagnosticsResponse>;
 }
 
 export type HttpConductorOptions = {

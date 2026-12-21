@@ -2,8 +2,12 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { canExport, canWorkspace, channelLabel } from "@bisquejs/contract";
 import type { Column, QueryResult, Row } from "@bisquejs/ir";
 import {
+  describeCodeDraft,
   describeDraft,
   evalArgs,
+  isCodeDraft,
+  validateCodeDraft,
+  type AnyDraft,
   evalMetrics,
   GAP_TEXT,
   isBoard,
@@ -23,6 +27,8 @@ import { missingContext, useDraftQuery, useMetricData, useSelectOptions, useView
 import { colLabel } from "./chart-kit";
 import { download, fileName, toCsv } from "./export";
 import { useBisque } from "./provider";
+import { TurboView } from "./turbo-view";
+import type { TurboStats } from "@bisquejs/turbo";
 import { t } from "./i18n";
 
 class RenderBoundary extends Component<{ children: ReactNode; onError?: () => void }, { failed: boolean }> {
@@ -184,17 +190,27 @@ function NumberInput({ label, min, max, step, value, onChange }: { label: string
 }
 
 export type ArtifactBodyProps = {
-  draft: Draft;
+  /** A spec, or code under Bisque Turbo. */
+  draft: AnyDraft;
   /** null for a proposal preview: actions and navigation are off until Apply. */
   artifactId: string | null;
   context: Record<string, unknown>;
   renderers?: RendererMap;
   onQuery?: (q: QueryState) => void;
   onRenderError?: () => void;
+  /** Code drafts: shape-only stats once the preview settles, for diagnostics. */
+  onTurbo?: (stats: TurboStats) => void;
 };
 
+/** Draws a draft: a spec with the vetted renderers, or code in Bisque Turbo's sandbox. */
+export function ArtifactBody(props: ArtifactBodyProps) {
+  const { draft } = props;
+  if (isCodeDraft(draft)) return <TurboView draft={draft} artifactId={props.artifactId} context={props.context} onSettled={props.onTurbo} />;
+  return <SpecBody {...props} draft={draft} />;
+}
+
 /** Runs a draft's query (or a board's cards) and draws it with the vetted renderers. */
-export function ArtifactBody({ draft, artifactId, context, renderers, onQuery, onRenderError }: ArtifactBodyProps) {
+function SpecBody({ draft, artifactId, context, renderers, onQuery, onRenderError }: Omit<ArtifactBodyProps, "draft"> & { draft: Draft }) {
   const { manifest, locale } = useBisque();
   const [overrides, setOverrides] = useState<Record<string, unknown>>({});
   const q = useDraftQuery(draft, context, overrides);
@@ -483,8 +499,12 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   const me = b.identity();
   const [menu, setMenu] = useState(false);
   const [explain, setExplain] = useState(false);
-  const validation = useMemo(() => validateDraft(artifact.draft, manifest, { role: me.role }), [artifact.draft, manifest, me.role]);
-  const d = describeDraft(artifact.draft, manifest, { locale, context });
+  const code = isCodeDraft(artifact.draft);
+  const validation = useMemo(
+    () => (isCodeDraft(artifact.draft) ? validateCodeDraft(artifact.draft, manifest, { role: me.role }) : validateDraft(artifact.draft, manifest, { role: me.role })),
+    [artifact.draft, manifest, me.role],
+  );
+  const d = isCodeDraft(artifact.draft) ? describeCodeDraft(artifact.draft, manifest, { locale }) : describeDraft(artifact.draft, manifest, { locale, context });
   const mine = artifact.owner === me.user;
   const broken = !validation.ok;
 
@@ -497,15 +517,16 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
 
   const items: [string, () => void][] = [];
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
-  items.push([t(locale, "showQuery"), () => setExplain((x) => !x)]);
-  if (!broken && canExport(manifest, me.role, "print")) items.push([t(locale, "print"), () => window.print()]);
+  items.push([code ? (explain ? t(locale, "hideCode") : t(locale, "showCode")) : t(locale, "showQuery"), () => setExplain((x) => !x)]);
+  if (!broken && !code && canExport(manifest, me.role, "print")) items.push([t(locale, "print"), () => window.print()]);
   // A weekly message of this page, on the host's first channel; it can be changed on the host's automations page.
   const channel = Object.keys(manifest.automations?.channels ?? {})[0];
-  if (!broken && b.canAutomate && channel)
+  const specDraft = isCodeDraft(artifact.draft) ? null : artifact.draft;
+  if (!broken && specDraft && b.canAutomate && channel)
     items.push([
       `${t(locale, "sendWeekly")} (${channelLabel(manifest, channel)})`,
       async () => {
-        const { automation, skipped } = reportFromBoard(artifact.draft, manifest, { role: me.role, schedule: { every: "week", on: "mon" }, channel });
+        const { automation, skipped } = reportFromBoard(specDraft, manifest, { role: me.role, schedule: { every: "week", on: "mon" }, channel });
         const res = await b.applyAutomation(automation, {});
         if (res && !res.ok) return b.toast(res.message);
         const left = skipped.map((x) => x.title).join(", ");
@@ -541,6 +562,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
         </h3>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
+          {code && <span className="bq-badge">{t(locale, "turboBadge")}</span>}
           {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}
           <div className="bq-menu">
             <button
@@ -596,7 +618,20 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
       ) : (
         <ArtifactBody draft={artifact.draft} artifactId={artifact.id} context={context} renderers={renderers} />
       )}
-      {explain && (
+      {explain && code && isCodeDraft(artifact.draft) && (
+        <div className="bq-card-foot">
+          {d.lines.map((l, i) => (
+            <p key={i} style={{ margin: "2px 0" }}>
+              {l}
+            </p>
+          ))}
+          <p style={{ margin: "2px 0" }}>
+            {t(locale, "reads")}: {d.reads.join(", ")} · {t(locale, "changes")}: {d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}
+          </p>
+          <pre className="bq-code">{artifact.draft.source}</pre>
+        </div>
+      )}
+      {explain && !code && (
         <div className="bq-card-foot">
           {d.lines.map((l, i) => (
             <p key={i} style={{ margin: "2px 0" }}>

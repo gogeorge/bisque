@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/contract",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Host contract: defineBisque, ref(), derived(), manifest, hashing, diff, reference text",
   "license": "MIT",
   "author": "Crasi",

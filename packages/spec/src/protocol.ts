@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DraftSchema } from "./schema";
 import { AutomationSchema } from "./automation";
+import { CodeDraftSchema, type CodeDraft } from "./code";
 
 /**
  * Wire protocol between the composer (host origin) and the conductor
@@ -28,8 +29,8 @@ export const ProposeRequestSchema = z
       .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(4000) }).strict())
       .max(20)
       .default([]),
-    /** The draft being refined, when the user is revising a proposal or a saved artifact. */
-    current: DraftSchema.optional(),
+    /** The draft being refined, when the user is revising a proposal or a saved artifact: a spec, or code under Bisque Turbo. */
+    current: z.union([DraftSchema, CodeDraftSchema]).optional(),
     /** Values of fields the host marks `values: "share"` (P1 exception a), keyed `resource.field`. */
     sharedValues: z.record(z.string().max(80), z.array(z.string().max(120)).max(500)).optional(),
     /**
@@ -46,6 +47,12 @@ export const ProposeRequestSchema = z
     automations: z.boolean().optional(),
     /** The automation being refined, when the user is revising one. */
     currentAutomation: AutomationSchema.optional(),
+    /**
+     * True when the user turned Bisque Turbo on for this request, the host
+     * takes code here and this role may make it. Absent or false: the
+     * conductor answers with specs only.
+     */
+    turbo: z.boolean().optional(),
   })
   .strict();
 export type ProposeRequest = z.input<typeof ProposeRequestSchema>;
@@ -53,13 +60,14 @@ export type ProposeRequest = z.input<typeof ProposeRequestSchema>;
 export type ProposeResponse =
   | { type: "proposal"; proposalId: string; draft: z.infer<typeof DraftSchema>; repaired: boolean; note?: string }
   | { type: "theme"; proposalId: string; tokens: Record<string, string>; repaired: boolean; note?: string }
+  | { type: "code"; proposalId: string; draft: CodeDraft; repaired: boolean; note?: string }
   | { type: "automation"; proposalId: string; automation: z.infer<typeof AutomationSchema>; repaired: boolean; note?: string }
   | { type: "ask"; question: string; options: string[] }
   | { type: "answer"; text: string }
   | { type: "limit"; message: string; capability: string; nearest?: string }
   | { type: "error"; message: string; problems?: { path: string; message: string }[] };
 
-export type DiagnosticsResponse = { type: "ok"; note?: string } | Extract<ProposeResponse, { type: "proposal" | "error" }>;
+export type DiagnosticsResponse = { type: "ok"; note?: string } | Extract<ProposeResponse, { type: "proposal" | "code" | "error" }>;
 
 export const PushRequestSchema = z
   .object({

@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchResolution } from "@bisquejs/ir";
 import { pickMatch } from "@bisquejs/ir";
 import {
+  CODE_ERROR_NAMES,
+  CodeDiagnosticsSchema,
+  describeCodeDraft,
+  draftTitle,
+  isCodeDraft,
+  validateCodeDraft,
   adjustables,
   applyAdjustment,
   describeDraft,
@@ -14,6 +20,9 @@ import {
   validateAutomation,
   validateDraft,
   validateThemeTokens,
+  type AnyDraft,
+  type CodeDiagnostics,
+  type CodeDraft,
   type Draft,
   type ProposeRequest,
   type ProposeResponse,
@@ -24,6 +33,8 @@ import { ArtifactBody } from "./artifact-view";
 import type { ComposerTarget } from "./provider";
 import { useBisque } from "./provider";
 import type { QueryState } from "./run";
+import type { TurboStats } from "@bisquejs/turbo";
+import { bucketCount } from "@bisquejs/core";
 import { t } from "./i18n";
 
 type Turn =
@@ -36,8 +47,9 @@ type Turn =
       kind: "proposal";
       key: number;
       proposalId: string;
-      draft: Draft;
-      base?: Draft;
+      /** A spec, or code under Bisque Turbo. */
+      draft: AnyDraft;
+      base?: AnyDraft;
       status: "open" | "applied" | "discarded";
       repaired: boolean;
       note?: string;
@@ -79,6 +91,9 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   const slotId = target.slot ?? target.artifact?.draft.placement.slot;
   const slot = slotId ? manifest.slots[slotId] : undefined;
+  /** Bisque Turbo is offered where the slot takes code and the role may make it; it starts on when revising code. */
+  const turboAvailable = b.canTurbo && !!slot?.accepts.includes("code");
+  const [turbo, setTurbo] = useState(() => turboAvailable && !!target.artifact && isCodeDraft(target.artifact.draft));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls to the newest turn whenever one is added.
   useEffect(() => {
@@ -104,7 +119,25 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
 
   /** Host-side checks every proposal passes before the user sees it (P2). */
   const accept = useCallback(
-    (r: ProposeResponse, base: Draft | undefined): Turn => {
+    (r: ProposeResponse, base: AnyDraft | undefined): Turn => {
+      if (r.type === "code") {
+        // Host validation again (P2), with the user's own role.
+        const v = validateCodeDraft(r.draft, manifest, { role: b.identity().role });
+        if (!v.ok || !v.draft) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
+        history.current.push({ role: "assistant", text: `Proposed code: ${localize(v.draft.title, locale, manifest.defaultLocale)}${r.note ? `. ${r.note}` : ""}` });
+        return {
+          kind: "proposal",
+          key: ++keySeq,
+          proposalId: r.proposalId,
+          draft: v.draft,
+          base,
+          status: "open",
+          repaired: r.repaired,
+          note: r.note,
+          adjusted: false,
+          diagnosed: false,
+        };
+      }
       if (r.type === "proposal") {
         const v = validateDraft(r.draft, manifest, { role: b.identity().role });
         if (!v.ok || !v.draft) return { kind: "error", text: t(locale, "rejected"), problems: v.problems };
@@ -186,12 +219,13 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         theme: b.canTheme ? b.theme : undefined,
         automations: b.canAutomate || undefined,
         currentAutomation: current ? undefined : currentAutomation,
+        turbo: (turbo && turboAvailable) || undefined,
       };
       history.current.push({ role: "user", text: p });
       try {
         const r = await b.conductor.propose(req);
-        if ((r.type === "proposal" || r.type === "theme" || r.type === "automation") && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
-        if ((r.type === "proposal" || r.type === "automation") && openAuto) updateAutomation(openAuto.key, (x) => ({ ...x, status: "discarded" }));
+        if ((r.type === "proposal" || r.type === "code" || r.type === "theme" || r.type === "automation") && open) update(open.key, (x) => ({ ...x, status: "discarded" }));
+        if ((r.type === "proposal" || r.type === "code" || r.type === "automation") && openAuto) updateAutomation(openAuto.key, (x) => ({ ...x, status: "discarded" }));
         if (r.type === "theme") setTurns((ts) => ts.map((x) => (x.kind === "theme" && x.status === "open" ? { ...x, status: "discarded" } : x)));
         setTurns((ts) => [...ts, accept(r, current)]);
       } catch (e) {
@@ -200,7 +234,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         setBusy(false);
       }
     },
-    [busy, b, target, manifest, locale, slotId, accept, turns],
+    [busy, b, target, manifest, locale, slotId, accept, turns, turbo, turboAvailable],
   );
 
   useEffect(() => {
@@ -218,7 +252,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   const diagnose = useCallback(
     async (p: Extract<Turn, { kind: "proposal" }>, q: QueryState, renderError: boolean) => {
       // A board's cards run separately; diagnostics describe one view's shape, so boards skip the round.
-      if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result || isBoard(p.draft.body)) return;
+      if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !q.result || isCodeDraft(p.draft) || isBoard(p.draft.body)) return;
       diagnosed.current.add(p.key);
       update(p.key, (x) => ({ ...x, diagnosed: true }));
       const d = renderDiagnostics(p.proposalId, p.draft.body, q.result, { valid: q.validation.ok, renderError });
@@ -235,11 +269,57 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
     [b, manifest],
   );
 
+  /**
+   * The diagnostics round for code: the first error's phase, kind and line,
+   * refused-call codes and bucketed counts (CodeDiagnosticsSchema). An error
+   * message goes only for a compile error, which happens before any data.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: update only calls setTurns.
+  const diagnoseCode = useCallback(
+    async (p: Extract<Turn, { kind: "proposal" }>, stats: TurboStats) => {
+      if (p.diagnosed || diagnosed.current.has(p.key) || !b.conductor || !isCodeDraft(p.draft)) return;
+      diagnosed.current.add(p.key);
+      update(p.key, (x) => ({ ...x, diagnosed: true }));
+      const e = stats.error;
+      const lines = p.draft.source.split("\n").length;
+      const d: CodeDiagnostics = {
+        kind: "code",
+        proposal: p.proposalId,
+        ...(e
+          ? {
+              error: {
+                phase: e.phase,
+                name: (CODE_ERROR_NAMES as readonly string[]).includes(e.name) ? (e.name as (typeof CODE_ERROR_NAMES)[number]) : "Error",
+                ...(e.line && e.line <= lines ? { line: e.line } : {}),
+                ...(e.phase === "compile" && e.message ? { message: e.message.slice(0, 200) } : {}),
+              },
+            }
+          : {}),
+        ...(stats.refused.length ? { refused: stats.refused.slice(0, 5) as CodeDiagnostics["refused"] } : {}),
+        rows: bucketCount(stats.rows),
+        nodes: bucketCount(stats.nodes),
+      };
+      // Checked here too: nothing outside the schema leaves the browser.
+      const checked = CodeDiagnosticsSchema.safeParse(d);
+      if (!checked.success) return;
+      try {
+        const r = await b.conductor.diagnostics(p.proposalId, checked.data);
+        if (r.type === "code") {
+          const v = validateCodeDraft(r.draft, manifest, { role: b.identity().role });
+          if (v.ok && v.draft) update(p.key, (x) => ({ ...x, draft: v.draft!, proposalId: r.proposalId, repaired: true, note: r.note ?? x.note, diagnosed: true }));
+        }
+      } catch {
+        // Best effort, as for specs.
+      }
+    },
+    [b, manifest],
+  );
+
   const apply = async (p: Extract<Turn, { kind: "proposal" }>) => {
     try {
       const saved = await b.apply(p.draft, { artifact: target.artifact, history: history.current.slice(-20) });
       update(p.key, (x) => ({ ...x, status: "applied" }));
-      const title = localize(p.draft.body.title, locale, manifest.defaultLocale);
+      const title = draftTitle(p.draft, locale, manifest.defaultLocale);
       b.toast(`${t(locale, "added")}: ${title}`, () => b.revert(saved));
       onClose();
     } catch (e) {
@@ -274,7 +354,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
   const heading = target.automation
     ? localize(target.automation.automation.title, locale, manifest.defaultLocale)
     : target.artifact
-      ? localize(target.artifact.draft.body.title, locale, manifest.defaultLocale)
+      ? draftTitle(target.artifact.draft, locale, manifest.defaultLocale)
       : slot?.label
         ? `${t(locale, "composerTitle")} · ${slot.label}`
         : t(locale, "composerTitle");
@@ -369,10 +449,19 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
                 <AutomationCard key={`au${x.key}`} p={x} onApply={() => applyAutomation(x)} onDiscard={() => updateAutomation(x.key, (y) => ({ ...y, status: "discarded" }))} />
               );
             case "proposal":
-              return (
+              return isCodeDraft(x.draft) ? (
+                <CodeProposalCard
+                  key={`p${x.key}`}
+                  p={x as CodeTurn}
+                  slotContext={target.context}
+                  onApply={() => apply(x)}
+                  onDiscard={() => update(x.key, (y) => ({ ...y, status: "discarded" }))}
+                  onSettled={(stats) => diagnoseCode(x, stats)}
+                />
+              ) : (
                 <ProposalCard
                   key={`p${x.key}`}
-                  p={x}
+                  p={x as SpecTurn}
                   slotContext={target.context}
                   onApply={() => apply(x)}
                   onDiscard={() => update(x.key, (y) => ({ ...y, status: "discarded" }))}
@@ -409,9 +498,94 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
             {t(locale, "send")}
           </button>
         </form>
-        <span className="bq-muted bq-small">{t(locale, "runs")}</span>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+          <span className="bq-muted bq-small">{t(locale, "runs")}</span>
+          {turboAvailable && (
+            <label className="bq-toggle" title={t(locale, "turboHint")}>
+              <input type="checkbox" checked={turbo} onChange={(e) => setTurbo(e.target.checked)} data-bisque-turbo-toggle="" /> {t(locale, "turbo")}
+            </label>
+          )}
+        </div>
+        {turbo && turboAvailable && <span className="bq-muted bq-small">{t(locale, "turboHint")}</span>}
       </div>
     </aside>
+  );
+}
+
+type ProposalTurn = Extract<Turn, { kind: "proposal" }>;
+type SpecTurn = ProposalTurn & { draft: Draft; base?: AnyDraft };
+type CodeTurn = ProposalTurn & { draft: CodeDraft };
+
+/**
+ * A code proposal (Bisque Turbo). The host cannot describe what code will
+ * draw, so the card says what it may read and change (which the host
+ * enforces), offers the source, and shows the code running on the user's
+ * data with writes and navigation off.
+ */
+function CodeProposalCard({
+  p,
+  slotContext,
+  onApply,
+  onDiscard,
+  onSettled,
+}: {
+  p: CodeTurn;
+  slotContext: Record<string, unknown>;
+  onApply: () => void;
+  onDiscard: () => void;
+  onSettled: (s: TurboStats) => void;
+}) {
+  const b = useBisque();
+  const { manifest, locale } = b;
+  const [showCode, setShowCode] = useState(false);
+  const d = useMemo(() => describeCodeDraft(p.draft, manifest, { locale }), [p.draft, manifest, locale]);
+  const open = p.status === "open";
+  const valid = validateCodeDraft(p.draft, manifest, { role: b.identity().role }).ok;
+  return (
+    <div className={`bq-proposal${open ? "" : " bq-discarded"}`} data-bisque-code-proposal="">
+      <div className="bq-proposal-head">
+        <b>{d.title}</b>
+        <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired ? t(locale, "adjusted") : t(locale, "turboBadge")}</span>
+      </div>
+      <div className="bq-proposal-body">
+        {d.lines.map((l, i) => (
+          <p key={i}>{l}</p>
+        ))}
+        {p.note && <p className="bq-muted">{p.note}</p>}
+        <dl className="bq-meta">
+          <dt>{t(locale, "reads")}</dt>
+          <dd>{d.reads.length ? d.reads.join(", ") : t(locale, "nothing")}</dd>
+          <dt>{t(locale, "changes")}</dt>
+          <dd>{d.changes.length ? d.changes.join("; ") : t(locale, "nothing")}</dd>
+          <dt>{t(locale, "placed")}</dt>
+          <dd>
+            {d.placed} · {t(locale, "forYou")}
+          </dd>
+        </dl>
+        {open && (
+          <div className="bq-actions" style={{ marginTop: 4 }}>
+            <button type="button" className="bq-btn" onClick={onDiscard}>
+              {t(locale, "discard")}
+            </button>
+            <button type="button" className="bq-btn" onClick={() => setShowCode((x) => !x)} aria-expanded={showCode}>
+              {showCode ? t(locale, "hideCode") : t(locale, "showCode")}
+            </button>
+            <button type="button" className="bq-btn bq-primary" onClick={onApply} disabled={!valid}>
+              {t(locale, "apply")}
+            </button>
+          </div>
+        )}
+        {showCode && <pre className="bq-code">{p.draft.source}</pre>}
+        {open && (
+          <div className="bq-preview">
+            <div className="bq-muted bq-small" style={{ marginBottom: 6 }}>
+              {t(locale, "livePreview")}
+            </div>
+            <ArtifactBody draft={p.draft} artifactId={null} context={slotContext} onTurbo={onSettled} />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -423,7 +597,7 @@ function ProposalCard({
   onChange,
   onQuery,
 }: {
-  p: Extract<Turn, { kind: "proposal" }>;
+  p: SpecTurn;
   slotContext: Record<string, unknown>;
   onApply: () => void;
   onDiscard: () => void;
@@ -436,7 +610,8 @@ function ProposalCard({
   const [resolution, setResolution] = useState<MatchResolution[]>([]);
   const renderError = useRef(false);
   const d = useMemo(() => describeDraft(p.draft, manifest, { locale, context: slotContext }), [p.draft, manifest, locale, slotContext]);
-  const diff = useMemo(() => (p.base ? diffDrafts(p.base, p.draft, manifest, { locale }) : []), [p.base, p.draft, manifest, locale]);
+  // A spec that replaces code has no field-by-field diff to show.
+  const diff = useMemo(() => (p.base && !isCodeDraft(p.base) ? diffDrafts(p.base, p.draft, manifest, { locale }) : []), [p.base, p.draft, manifest, locale]);
   const controls = useMemo(() => adjustables(p.draft, manifest), [p.draft, manifest]);
   const open = p.status === "open";
   const valid = validateDraft(p.draft, manifest, { role: b.identity().role }).ok;

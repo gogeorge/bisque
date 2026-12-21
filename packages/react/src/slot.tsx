@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { localize, type Artifact } from "@bisquejs/spec";
+import { draftTitle, localize, type Artifact } from "@bisquejs/spec";
 import { ArtifactView } from "./artifact-view";
 import type { RendererMap } from "./renderers";
 import { useBisque } from "./provider";
@@ -43,7 +43,7 @@ export function BisqueSlot({ id, context = {}, renderers, className }: BisqueSlo
     return null;
   }
   const ctx = Object.fromEntries(slot.context.map((k) => [k, context[k]]));
-  const canAuthor = !!b.conductor && slot.accepts.includes("spec");
+  const canAuthor = !!b.conductor && (slot.accepts.includes("spec") || (slot.accepts.includes("code") && b.canTurbo));
   return (
     <div className={`bq-slot${className ? ` ${className}` : ""}`} data-bisque-slot={id}>
       {artifacts.map((a) => (
@@ -89,7 +89,7 @@ export function BisqueNav({ slot, current, onSelect, renderItem, context = {} }:
   const artifacts = useSlotArtifacts(slot);
   const items = artifacts.map((a) => ({
     id: a.id,
-    label: localize(a.draft.placement.label ?? a.draft.body.title, b.locale, b.manifest.defaultLocale),
+    label: a.draft.placement.label ? localize(a.draft.placement.label, b.locale, b.manifest.defaultLocale) : draftTitle(a.draft, b.locale, b.manifest.defaultLocale),
     active: a.id === current,
     select: () => onSelect(a.id),
   }));

@@ -1,5 +1,5 @@
 import type { ArtifactStatus, Visibility } from "@bisquejs/core";
-import type { Draft } from "./schema";
+import type { AnyDraft } from "./code";
 
 /**
  * A saved artifact revision: a = (k, b, m, p, v) plus scope (Definition 2).
@@ -15,9 +15,10 @@ export type Artifact = {
   ownerName?: string;
   visibility: Visibility;
   status: ArtifactStatus;
-  draft: Draft;
+  /** A spec (L1) or, with Bisque Turbo, code (L3). */
+  draft: AnyDraft;
   contractVersion: string;
-  /** Format of `draft`; independent of SDK versions. */
+  /** Format of `draft`; independent of SDK versions. A code draft is told apart by `draft.kind`. */
   format: 1;
   createdAt: string;
   updatedAt: string;

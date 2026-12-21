@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Role } from "@bisquejs/core";
-import { describeAutomation, describeDraft, validateAutomation, validateDraft, type ProposeRequest, type ProposeResponse } from "@bisquejs/spec";
+import {
+  describeAutomation,
+  describeCodeDraft,
+  describeDraft,
+  validateAutomation,
+  validateCodeDraft,
+  validateDraft,
+  type ProposeRequest,
+  type ProposeResponse,
+} from "@bisquejs/spec";
 import { useBisque } from "@bisquejs/react";
 import { inspector, useInspectorEvents, type ConductorEvent, type InspectorEvent } from "./bus";
 import { scanCustody, type CustodyReport } from "./custody";
@@ -398,6 +407,36 @@ function ProposalCheck({
         </Facts>
       </>
     );
+  if (res.type === "code") {
+    const cv = validateCodeDraft(res.draft, manifest, { role: (role ?? "member") as Role });
+    const cd = describeCodeDraft(res.draft, manifest, { locale });
+    return (
+      <>
+        <h4>Answer: code (Bisque Turbo) {res.repaired && <span className="insp-pill">repaired once</span>}</h4>
+        <Facts>
+          <Fact k="Proposal">{res.proposalId}</Fact>
+          <Fact k="Slot">{res.draft.placement.slot}</Fact>
+          <Fact k="Declares">
+            reads {res.draft.manifest.reads.join(", ") || "nothing"} · acts {res.draft.manifest.acts.join(", ") || "nothing"}
+          </Fact>
+          <Fact k="Host check">
+            {cv.ok ? <span className="insp-ok">passes the host's validator ({role ?? "member"})</span> : <span className="insp-err">rejected by the host</span>}
+          </Fact>
+          {res.note && <Fact k="Model note">{res.note}</Fact>}
+        </Facts>
+        <Problems list={cv.problems} />
+        <h4>What the user is shown (from code, not the model)</h4>
+        <div className="insp-describe">
+          <strong>{cd.title}</strong>
+          {cd.lines.map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
+        <h4>Source (runs in the QuickJS sandbox; every query and write is checked by the host)</h4>
+        <pre className="insp-json">{res.draft.source}</pre>
+      </>
+    );
+  }
   if (res.type === "automation") {
     const av = validateAutomation(res.automation, manifest, { role: (role ?? "member") as Role });
     const ad = describeAutomation(res.automation, manifest, { locale });
