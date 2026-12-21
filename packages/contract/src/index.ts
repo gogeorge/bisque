@@ -2,3 +2,4 @@ export * from "./define";
 export * from "./manifest";
 export * from "./diff";
 export * from "./reference";
+export * from "./features";

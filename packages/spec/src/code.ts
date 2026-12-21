@@ -1,6 +1,19 @@
 import { z } from "zod";
 import { COUNT_BUCKETS, problem, type Problem, type Role } from "@bisquejs/core";
-import { canAct, canExport, canRead, canTurbo, resourceLabel, slotTakesCode, type ContractManifest } from "@bisquejs/contract";
+import {
+  canAct,
+  canExport,
+  canRead,
+  canTurbo,
+  FEATURE_IDS,
+  FEATURES,
+  featureOn,
+  resolveFeatures,
+  resourceLabel,
+  slotTakesCode,
+  type ContractManifest,
+  type Feature,
+} from "@bisquejs/contract";
 import { zodProblems } from "@bisquejs/ir";
 import { localize, Title } from "./labels";
 import { Placement, type Draft } from "./schema";
@@ -90,7 +103,19 @@ export type CodeValidation = { ok: boolean; problems: Problem[]; draft?: CodeDra
  * the role, and that every declared read and act exists and is allowed. The
  * runtime enforces the rest on every call.
  */
-export function validateCodeDraft(input: unknown, m: ContractManifest, opts: { role: Role }): CodeValidation {
+export function validateCodeDraft(
+  input: unknown,
+  m: ContractManifest,
+  opts: {
+    role: Role;
+    /**
+     * For a proposal: whether the chat has Turbo on, so features behind it
+     * are refused when it does not. Leave it out for a saved artifact, which
+     * keeps every feature that is not off.
+     */
+    turbo?: boolean;
+  },
+): CodeValidation {
   const P: Problem[] = [];
   const parsed = CodeDraftSchema.safeParse(input);
   if (!parsed.success) return { ok: false, problems: zodProblems(parsed.error) };
@@ -98,8 +123,15 @@ export function validateCodeDraft(input: unknown, m: ContractManifest, opts: { r
   // Titles and labels are shown by the host outside the sandbox: no HTML, CSS or URLs (Invariant 7).
   P.push(...unsafeTextProblems({ title: d.title, placement: d.placement }));
   if (!canTurbo(m)) P.push(problem("kind", "slot_kind", "this app does not take code artifacts"));
-  else if (d.placement.slot !== ADDON_SLOT && !Object.values(m.slots).some(slotTakesCode))
-    P.push(problem("placement.slot", "slot_kind", `this app takes code only as an add-on: use slot "${ADDON_SLOT}"`));
+  else {
+    const tiers = resolveFeatures(m);
+    for (const f of codeFeatures(d)) {
+      if (tiers[f] === "off") P.push(problem("source", "deferred", `${FEATURES[f].label} is turned off in this app`));
+      else if (opts.turbo !== undefined && !featureOn(tiers, f, opts.turbo)) P.push(problem("source", "deferred", `${FEATURES[f].label} needs /turbo in this chat`));
+    }
+    if (d.placement.slot !== ADDON_SLOT && !Object.values(m.slots).some(slotTakesCode))
+      P.push(problem("placement.slot", "slot_kind", `this app takes code only as an add-on: use slot "${ADDON_SLOT}"`));
+  }
   if (!d.title[m.defaultLocale]) P.push(problem("title", "locale", `title needs ${m.defaultLocale}`));
   const slot = m.slots[d.placement.slot];
   if (d.placement.slot === ADDON_SLOT) {
@@ -252,37 +284,69 @@ export function codeRepairReason(d: CodeDiagnostics): string | null {
 
 // ── The model's guide ──────────────────────────────────────────────────────
 
-export const TURBO_GUIDE = `## Code format (propose_code.draft): Bisque Turbo
+/**
+ * The code format, written for the features a chat may use now (see
+ * `resolveFeatures` and `featuresOn` in @bisquejs/contract): a feature that
+ * is off, or behind `/turbo` in a chat without it, is not mentioned, so the
+ * model does not reach for it. With every feature on it is {@link TURBO_GUIDE}.
+ */
+export function codeGuide(on: readonly Feature[]): string {
+  const has = (f: Feature) => on.includes(f);
+  const addon = has("addons");
+  const provides = [
+    has("hooks") ? '"hooks": [extension points it fills]' : "",
+    has("layouts") ? '"layouts": [layouts it rearranges]' : "",
+    has("context") ? '"context": [context keys it sets]' : "",
+    has("files") ? '"files": true                                // if it calls bisque.pickFile' : "",
+    has("exports") ? '"exports": ["download" | "copy" | "print"]    // the export calls it makes' : "",
+  ].filter(Boolean);
+  const gesture = [
+    has("plans") ? "  bisque.actAll([{ intent, args }, …]) → one confirmation for up to 4 steps in order (stops at the first that fails);" : "",
+    has("context") ? "  bisque.emit(key, value) sets a page-context key the views around it read (a selected month, a filter);" : "",
+    has("files")
+      ? '  bisque.pickFile({ accept: ".csv" }) → Promise<{ name, size, rows?, columns?, json?, text? } | null>; CSV/TSV arrive as rows, JSON parsed, other text as text; the file never leaves the browser;'
+      : "",
+    has("exports") ? '  bisque.download("name.csv", rows | text), bisque.copy(text), bisque.print();' : "",
+    has("dialogs") ? "  bisque.open() shows this artifact's view in a host dialog (for add-ons with a view)." : "",
+  ].filter(Boolean);
+  const parts: string[] = [
+    `## Code format (propose_code.draft)
 
-Use propose_code when the context says turbo: on (the user typed /turbo to ask for code) and the user asks for a view or tool. Code can draw anything (custom layouts, any chart in SVG, calculators, multi-step tools, games of numbers) where a spec is limited to its catalog. Stay inside the contract: code reads and changes exactly what a spec could.
+Use propose_code when the context says code: on and the user asks for a view or tool${addon ? " or a change to the app's own screens" : ""}. Code can draw anything (custom layouts, any chart in SVG, calculators, multi-step tools, games of numbers) where a spec is limited to its catalog. Stay inside the contract: code reads and changes exactly what a spec could.
 
 {
   "kind": "code",
   "title": { "<locale>": "≤80 chars", ... one entry per host locale },
   "source": "<JavaScript, at most 60,000 characters>",
   "manifest": {
-    "reads": [every resource any query touches], "acts": [every intent the code runs],
+    "reads": [every resource any query touches], "acts": [every intent the code runs]${
+      provides.length
+        ? `,
     "provides": {                                   // optional; list only what the code uses
-      "hooks": [extension points it fills], "layouts": [layouts it rearranges], "context": [context keys it sets],
-      "files": true,                                // if it calls bisque.pickFile
-      "exports": ["download" | "copy" | "print"]    // the export calls it makes
+      ${provides.join(",\n      ")}
+    }`
+        : ""
     }
   },
   "placement": { "slot": "<a slot that accepts spec, page or code>", "label": { "<locale>": "≤40 chars" } }   // label only for page slots
-}
-
-For something that changes the app's own screens rather than drawing in one place (a new column, a row colour, a rearranged page, a keyboard shortcut), use the add-on placement: { "slot": "@addon", "label": { "<locale>": "≤40 chars" } }. An add-on runs across the app; its label is how the user finds and removes it.
-
-The source is plain JavaScript (ES2023 scripts: no import/export, no TypeScript, no JSX). It runs in an isolated interpreter in the user's browser. There is no window, document, DOM, fetch, setTimeout, storage or network; do not use them. Everything goes through two globals, h and bisque:
+}`,
+    addon
+      ? `For something that changes the app's own screens rather than drawing in one place${[has("hooks") ? "a new column, a row colour" : "", has("layouts") ? "a rearranged page" : "", has("commands") ? "a keyboard shortcut" : ""].filter(Boolean).length ? ` (${[has("hooks") ? "a new column, a row colour" : "", has("layouts") ? "a rearranged page" : "", has("commands") ? "a keyboard shortcut" : ""].filter(Boolean).join(", ")})` : ""}, use the add-on placement: { "slot": "@addon", "label": { "<locale>": "≤40 chars" } }. An add-on runs across the app; its label is how the user finds and removes it. Where the context's slot does not take code, use it too.`
+      : "",
+    `The source is plain JavaScript (ES2023 scripts: no import/export, no TypeScript, no JSX). It runs in an isolated interpreter in the user's browser. There is no window, document, DOM, fetch, setTimeout, storage or network; do not use them. Everything goes through two globals, h and bisque:
 
 bisque.app({
   state: { ... },                                   // optional initial state
   async load(state) { return { rows: await bisque.query(<query>) }; },   // optional; runs on mount, when page context or the app's data changes, and on bisque.reload(); what it returns is merged into state
-  view(state) { return h("div", { class: "box" }, "…"); },              // synchronous, pure: called after every change; required unless this is an add-on
-  css: ".box { display: grid; gap: 8px }",          // optional stylesheet, scoped to this artifact
-  hooks: { "<point>": { label: "Risk", value(row, index, state) { return row.total > 100 ? "high" : "low"; } } },   // optional; one value per row, of the point's return type
-  layout: { "<layout id>": (state) => ({ order: ["b", "a"], hidden: ["c"], labels: { a: "…" } }) },   // optional
-  commands: { flag: { label: "Flag the top row", keys: "mod+shift+f", run(state) { … } } },        // optional; shown in the host's command list
+  view(state) { return h("div", { class: "box" }, "…"); },              // synchronous, pure: called after every change${addon ? "; required unless this is an add-on" : ""}
+  css: ".box { display: grid; gap: 8px }",          // optional stylesheet, scoped to this artifact${
+    has("hooks")
+      ? `
+  hooks: { "<point>": { label: "Risk", value(row, index, state) { return row.total > 100 ? "high" : "low"; } } },   // optional; one value per row, of the point's return type`
+      : ""
+  }${has("layouts") ? `\n  layout: { "<layout id>": (state) => ({ order: ["b", "a"], hidden: ["c"], labels: { a: "…" } }) },   // optional` : ""}${
+    has("commands") ? `\n  commands: { flag: { label: "Flag the top row", keys: "mod+shift+f", run(state) { … } } },        // optional; shown in the host's command list` : ""
+  }
 });
 
 h(tag, props, ...children) builds a node. Children: strings, numbers, nodes, arrays; null, false and undefined are skipped.
@@ -296,21 +360,61 @@ bisque.act(intent, args | [args, ...]) → Promise<{ ok, message }>. Runs a decl
 bisque.navigate(name, args) → true when the host opened the page (navigation names from the reference). Does nothing while previewing.
 bisque.set(patch | state => patch) merges into state and redraws. bisque.reload() runs load again.
 bisque.context: the slot's page context ({ month: "2026-10-01" }). bisque.locale, bisque.today ("YYYY-MM-DD"), bisque.preview (true while previewing), bisque.theme (the app's theme token values).
-bisque.fmt.number(n, digits?), bisque.fmt.money(n), bisque.fmt.percent(ratio, digits?), bisque.fmt.date("YYYY-MM-DD"), bisque.fmt.month("YYYY-MM-DD").
+bisque.fmt.number(n, digits?), bisque.fmt.money(n), bisque.fmt.percent(ratio, digits?), bisque.fmt.date("YYYY-MM-DD"), bisque.fmt.month("YYYY-MM-DD").`,
+    [
+      has("memory")
+        ? "Memory: bisque.store.get(key), .set(key, json), .delete(key), .keys(), .clear(). Up to 64 KB of JSON kept for this user with this artifact (saved settings, notes, a last choice, a running tally); it survives reloads. Never put rows from queries in memory: query them again. While previewing, memory starts empty and is not saved."
+        : "",
+      has("timers")
+        ? "Time: bisque.every(seconds, fn) and bisque.after(seconds, fn) return an id; bisque.clear(id) stops it. At least 0.5 s, at most 10 timers; they pause while the artifact is off screen (bisque.visible)."
+        : "",
+      has("hooks")
+        ? "Hooks: for each row of the host's own table or list (only the fields the reference lists) the host calls value and draws what it returns: text ≤120 chars, a number, true/false or one of the listed words; anything else shows nothing. value is synchronous: compute from the row and state (load other data in load)."
+        : "",
+      has("layouts") ? "Layouts: return an arrangement of the layout's sections; required sections are never hidden; unknown ids are ignored." : "",
+      gesture.length ? `After a click, keypress${has("commands") ? " or command" : ""} (within 10 seconds), code may also:\n${gesture.join("\n")}` : "",
+      has("canvas")
+        ? 'Canvas: h("canvas", { width, height, paint: [["fillStyle", "#246"], ["fillRect", x, y, w, h], ["beginPath"], ["arc", x, y, r, 0, 6.283], ["fill"], ["fillText", "label", x, y], …] }) for large charts (paint commands are 2D context method names or property assignments; no images).'
+        : "",
+      has("icons")
+        ? 'Icons: h("icon", { name: "check", size: 16, title?: "Done" }) for built-in icons: plus minus x check arrow-up arrow-down arrow-left arrow-right chevron-up chevron-down chevron-left chevron-right search star alert info clock calendar trash edit filter download upload copy dot box truck chart bell user home note (and any the host adds).'
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    `Limits: one second of computation per call, 32 MB of memory, 5,000 nodes per view, 20 queries per load. If the code throws, the user sees "This view could not be drawn"; in the preview you get the error's kind and line, never its message (it could quote the user's data), and you may propose a fix.
 
-Memory: bisque.store.get(key), .set(key, json), .delete(key), .keys(), .clear(). Up to 64 KB of JSON kept for this user with this artifact (saved settings, notes, a last choice, a running tally); it survives reloads. Never put rows from queries in memory: query them again. While previewing, memory starts empty and is not saved.
-Time: bisque.every(seconds, fn) and bisque.after(seconds, fn) return an id; bisque.clear(id) stops it. At least 0.5 s, at most 10 timers; they pause while the artifact is off screen (bisque.visible).
-Hooks: for each row of the host's own table or list (only the fields the reference lists) the host calls value and draws what it returns: text ≤120 chars, a number, true/false or one of the listed words; anything else shows nothing. value is synchronous: compute from the row and state (load other data in load).
-Layouts: return an arrangement of the layout's sections; required sections are never hidden; unknown ids are ignored.
-After a click, keypress or command (within 10 seconds), code may also:
-  bisque.actAll([{ intent, args }, …]) → one confirmation for up to 4 steps in order (stops at the first that fails);
-  bisque.emit(key, value) sets a page-context key the views around it read (a selected month, a filter);
-  bisque.pickFile({ accept: ".csv" }) → Promise<{ name, size, rows?, columns?, json?, text? } | null>; CSV/TSV arrive as rows, JSON parsed, other text as text; the file never leaves the browser;
-  bisque.download("name.csv", rows | text), bisque.copy(text), bisque.print();
-  bisque.open() shows this artifact's view in a host dialog (for add-ons with a view).
-Canvas: h("canvas", { width, height, paint: [["fillStyle", "#246"], ["fillRect", x, y, w, h], ["beginPath"], ["arc", x, y, r, 0, 6.283], ["fill"], ["fillText", "label", x, y], …] }) for large charts (paint commands are 2D context method names or property assignments; no images).
-Icons: h("icon", { name: "check", size: 16, title?: "Done" }) for built-in icons: plus minus x check arrow-up arrow-down arrow-left arrow-right chevron-up chevron-down chevron-left chevron-right search star alert info clock calendar trash edit filter download upload copy dot box truck chart bell user home note (and any the host adds).
+Rules for code: prefer a spec when the catalog can do it; write small, readable code; handle empty results (show a short message); round numbers for display; label everything in the user's locale; never hard-code record values you have not been given in shared lookup values; never try to reach anything outside the bisque API.`,
+  ];
+  return parts.filter(Boolean).join("\n\n");
+}
 
-Limits: one second of computation per call, 32 MB of memory, 5,000 nodes per view, 20 queries per load. If the code throws, the user sees "This view could not be drawn"; in the preview you get the error's kind and line, never its message (it could quote the user's data), and you may propose a fix.
+/** The code format with every feature on. */
+export const TURBO_GUIDE = codeGuide(FEATURE_IDS);
 
-Rules for code: prefer a spec when the catalog can do it; write small, readable code; handle empty results (show a short message); round numbers for display; label everything in the user's locale; never hard-code record values you have not been given in shared lookup values; never try to reach anything outside the bisque API.`;
+const CALL = (name: string) => new RegExp(`\\bbisque\\s*\\.\\s*${name}\\s*\\(`);
+
+/**
+ * The features a code draft uses, read from its placement, its declared
+ * `provides` and its source. Used to hold a chat to its tiers; a feature
+ * that is off is also refused by the runtime, whatever the source spells.
+ */
+export function codeFeatures(d: CodeDraft): Feature[] {
+  const pv = d.manifest.provides ?? {};
+  const src = d.source;
+  const out = new Set<Feature>(["code"]);
+  if (d.placement.slot === ADDON_SLOT) out.add("addons");
+  if (pv.hooks?.length || /\bhooks\s*:/.test(src)) out.add("hooks");
+  if (pv.layouts?.length || /\blayout\s*:/.test(src)) out.add("layouts");
+  if (/\bcommands\s*:/.test(src)) out.add("commands");
+  if (CALL("open").test(src)) out.add("dialogs");
+  if (/\bbisque\s*\.\s*store\b/.test(src)) out.add("memory");
+  if (CALL("every").test(src) || CALL("after").test(src)) out.add("timers");
+  if (CALL("actAll").test(src)) out.add("plans");
+  if (pv.context?.length || CALL("emit").test(src)) out.add("context");
+  if (pv.files || CALL("pickFile").test(src)) out.add("files");
+  if (pv.exports?.length || CALL("download").test(src) || CALL("copy").test(src) || CALL("print").test(src)) out.add("exports");
+  if (/["'`]canvas["'`]/.test(src)) out.add("canvas");
+  if (/\bh\s*\(\s*["'`]icon["'`]/.test(src)) out.add("icons");
+  return [...out];
+}

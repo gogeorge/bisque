@@ -62,6 +62,10 @@ Hooks, layouts, context keys, files and exports are refused unless the draft dec
 - `h("canvas", { paint })` with allowlisted 2D calls, and `h("icon", { name })` with built-in icons or the host's (`icons` option).
 - `runScript(source, { rows, today, memory })` runs an automation's `run(rows, ctx)` on the server, in a fresh interpreter with no host functions. Pass it to `runAutomation`'s `script` option.
 
+Pass `off: ["memory", "canvas", …]` (features from `@bisquejs/contract`) to refuse what the app has turned off: the
+calls throw or return nothing, `canvas` and `icon` elements are dropped, and `hook`, `layout`, `meta` and `runCommand`
+leave out what is off. `@bisquejs/react` passes the app's `featuresOff`.
+
 Errors go back to the conductor only as a phase, a kind from a fixed list, a line number and (for syntax errors) the
 compiler's message, never values.
 

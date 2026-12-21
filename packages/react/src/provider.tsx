@@ -1,6 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PRODUCT, type Identity, type IntentHandler, type NavigationHandler } from "@bisquejs/core";
-import { canAutomate, canTurbo, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisquejs/contract";
+import {
+  canAutomate,
+  canTurbo,
+  canWorkspace,
+  contractHash,
+  FEATURE_IDS,
+  resolveFeatures,
+  type Feature,
+  type FeatureTiers,
+  sharedFieldKeys,
+  toManifest,
+  type Contract,
+  type ContractManifest,
+  type SharedValues,
+} from "@bisquejs/contract";
 import type { Executor } from "@bisquejs/ir";
 import { mergeTheme, type AnyDraft, type Artifact, type Automation } from "@bisquejs/spec";
 import type { ConductorClient } from "./client";
@@ -131,6 +145,14 @@ type Ctx = {
   applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
   /** Whether the contract takes code artifacts (Bisque Turbo) and this role may make them. */
   canTurbo: boolean;
+  /**
+   * Each code feature's tier in this app: `main` (on for everyone), `turbo`
+   * (on in chats where the user typed /turbo) or `off`. From the product's
+   * FEATURE_TIERS and the contract's `features`.
+   */
+  features: FeatureTiers;
+  /** The features that are off in this app: code that runs is refused them. */
+  featuresOff: readonly Feature[];
   /** Several intents under one confirm (`bisque.actAll`). */
   runPlan: (req: { artifactId: string | null; acts: string[]; steps: { intent: string; calls: Record<string, unknown>[] }[]; artifactTitle?: string }) => Promise<IntentOutcome>;
   /** A code artifact's memory for this user (`bisque.store`). */
@@ -350,6 +372,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
   }, []);
 
   const turbo = canTurbo(manifest);
+  const features = useMemo(() => resolveFeatures(manifest), [manifest]);
+  const featuresOff = useMemo(() => FEATURE_IDS.filter((f) => features[f] === "off"), [features]);
   const turboPolicy = useMemo(() => p.turboPolicy ?? {}, [p.turboPolicy]);
 
   // Memory: the store's when it keeps it, else this browser's.
@@ -453,6 +477,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAutomate: canAuto,
       applyAutomation,
       canTurbo: turbo,
+      features,
+      featuresOff,
       runPlan,
       memory,
       emitted,
@@ -491,6 +517,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAuto,
       applyAutomation,
       turbo,
+      features,
+      featuresOff,
       runPlan,
       memory,
       emitted,

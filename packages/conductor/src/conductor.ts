@@ -1,5 +1,5 @@
 import { constantTimeEqual, formatProblems, verifyToken, type Problem, type TokenClaims } from "@bisquejs/core";
-import { canTurbo, contractHash, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
+import { canTurbo, contractHash, sharedFieldKeys, type ContractManifest, resolveFeatures, featuresOn, featuresBehindTurbo, turboMatters } from "@bisquejs/contract";
 import {
   codeRepairReason,
   CodeDiagnosticsSchema,
@@ -65,7 +65,17 @@ const proposalId = () => `p_${crypto.randomUUID()}`;
 
 type Outcome = "proposal" | "code" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
 
-type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"]; automations: boolean; turbo: boolean };
+type TurnCtx = {
+  claims: TokenClaims;
+  m: ContractManifest;
+  hash: string;
+  system: ModelRequest["system"];
+  automations: boolean;
+  /** Whether the user typed /turbo in this chat. */
+  chatTurbo: boolean;
+  /** Whether this turn may propose code: the code feature is in the main product, or behind Turbo and the chat has it. */
+  codeOn: boolean;
+};
 
 /**
  * The conductor (Fig. 3). Propose-only: it has no tool that writes host data
@@ -141,13 +151,17 @@ export class Conductor {
 
     const callType: CallType = req.current || req.currentAutomation ? "refine" : "spec";
     const automations = !!req.automations && !!m.automations;
-    // Turbo is any user's choice per chat (`/turbo` in the composer), in every app that has not turned it off.
-    const turbo = !!req.turbo && canTurbo(m);
+    // Each code feature is in the main product, behind Turbo (any user's choice per chat, `/turbo` in the composer), or off.
+    const tiers = resolveFeatures(m);
+    const chatTurbo = !!req.turbo && turboMatters(tiers);
+    const on = featuresOn(tiers, chatTurbo);
+    const codeOn = on.includes("code");
+    const behind = chatTurbo ? [] : featuresBehindTurbo(tiers);
     if (req.current?.kind === "code" && !canTurbo(m)) throw new ConductorError(403, "this app does not take code artifacts");
     const refused = await this.o.admit?.(claims, callType);
     if (refused) return { type: "error", message: refused };
 
-    const system = systemBlocks(m, req.sharedValues, { turbo });
+    const system = systemBlocks(m, req.sharedValues, { code: codeOn ? on : undefined });
     const messages: ModelMessage[] = [];
     for (const h of req.history) messages.push({ role: h.role, content: [{ type: "text", text: h.text }] });
     if (messages[0]?.role === "assistant") messages.unshift({ role: "user", content: [{ type: "text", text: "(earlier conversation)" }] });
@@ -158,14 +172,21 @@ export class Conductor {
         locale: req.context.locale,
         role: claims.role,
         ...(m.automations ? { automations: automations ? "on" : "off" } : {}),
-        ...(canTurbo(m) ? { turbo: turbo ? "on" : "off" } : {}),
+        ...(canTurbo(m)
+          ? {
+              code: codeOn ? "on" : "off",
+              ...(turboMatters(tiers) ? { turbo: chatTurbo ? "on" : "off" } : {}),
+              features: on,
+              ...(behind.length ? { withTurbo: behind } : {}),
+            }
+          : {}),
         ...req.context.values,
       })}`,
       req.theme ? `Current theme: ${JSON.stringify(req.theme)}` : "",
       req.current
         ? req.current.kind === "code"
           ? `Current code draft (revise this; return the whole draft with the complete source):\n${JSON.stringify(req.current)}`
-          : `Current draft (revise this${turbo ? ", or rewrite it as code if the user asks for what a spec cannot do" : ""}):\n${JSON.stringify(req.current)}`
+          : `Current draft (revise this${codeOn ? ", or rewrite it as code if the user asks for what a spec cannot do" : ""}):\n${JSON.stringify(req.current)}`
         : "",
       req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,
@@ -173,7 +194,7 @@ export class Conductor {
       .filter(Boolean)
       .join("\n\n");
     messages.push({ role: "user", content: [{ type: "text", text: turn }] });
-    return this.turn({ claims, m, hash: stored.hash, system, automations, turbo }, messages, callType, 1);
+    return this.turn({ claims, m, hash: stored.hash, system, automations, chatTurbo, codeOn }, messages, callType, 1);
   }
 
   private async enforceLimits(claims: TokenClaims) {
@@ -288,7 +309,7 @@ export class Conductor {
           await this.o.usage?.record({ kind: "ceiling", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, capability: "automations" });
           return { type: "limit", message: "Automations are not available here.", capability: "automations" };
         }
-        const v = validateAutomation(input.automation, m, { role: claims.role });
+        const v = validateAutomation(input.automation, m, { role: claims.role, turbo: c.chatTurbo });
         if (!v.ok || !v.automation) {
           await this.log(claims, callType, res, latencyMs, "invalid");
           return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
@@ -298,18 +319,19 @@ export class Conductor {
         return { type: "automation", proposalId: proposalId(), automation: v.automation, repaired: false, note };
       }
       case "propose_code": {
-        if (!c.turbo) {
+        if (!c.codeOn) {
           await this.log(claims, callType, res, latencyMs, "limit");
           await this.o.usage?.record({ kind: "ceiling", at: new Date(this.o.now()).toISOString(), app: claims.app, tenant: claims.tenant, capability: "turbo" });
           return {
             type: "limit",
-            message: canTurbo(m)
-              ? "That needs code. Type /turbo to turn on Bisque Turbo for this chat, then ask again."
-              : "Code artifacts (Bisque Turbo) are turned off in this app.",
+            message:
+              resolveFeatures(m).code === "turbo"
+                ? "That needs code. Type /turbo to turn on Bisque Turbo for this chat, then ask again."
+                : "Code artifacts are turned off in this app.",
             capability: "turbo",
           };
         }
-        const v = validateCodeDraft(input.draft, m, { role: claims.role });
+        const v = validateCodeDraft(input.draft, m, { role: claims.role, turbo: c.chatTurbo });
         if (!v.ok || !v.draft) {
           await this.log(claims, callType, res, latencyMs, "invalid");
           return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
@@ -326,6 +348,7 @@ export class Conductor {
             toolUseId: tool.id,
             draft: v.draft,
             repairsLeft,
+            turbo: c.chatTurbo,
             expires: this.o.now() + this.o.proposalTtlMs,
           },
           this.o.now(),
@@ -403,7 +426,7 @@ export class Conductor {
         ],
       },
     ];
-    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false, turbo: false }, messages, "repair", 0);
+    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false, chatTurbo: false, codeOn: false }, messages, "repair", 0);
     if (r.type === "proposal") return { ...r, repaired: true };
     if (r.type === "error") return r;
     return { type: "ok", note: r.type === "answer" ? r.text : undefined };
@@ -443,7 +466,12 @@ export class Conductor {
         ],
       },
     ];
-    const r = await this.turn({ claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false, turbo: true }, messages, "repair", 0);
+    const r = await this.turn(
+      { claims, m: stored.manifest, hash: stored.hash, system: p.system, automations: false, chatTurbo: p.turbo ?? true, codeOn: true },
+      messages,
+      "repair",
+      0,
+    );
     if (r.type === "code") return { ...r, repaired: true };
     if (r.type === "error") return r;
     return { type: "ok", note: r.type === "answer" ? r.text : undefined };

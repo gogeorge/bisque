@@ -101,15 +101,15 @@ export function demoBrain(messages: Msg[]): BrainTurn {
   const result = last?.content.find((b) => b.type === "tool_result");
   if (result?.is_error) return { text: "I could not fix that automatically. Could you describe what you want differently?" };
   const text = last?.content.map((b) => b.text ?? "").join("\n") ?? "";
-  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off"; turbo?: "on" | "off" };
+  const ctx = JSON.parse(/^Context: (.*)$/m.exec(text)?.[1] ?? "{}") as { slot?: string | null; automations?: "on" | "off"; code?: "on" | "off" };
   const current = /Current draft \(revise this\):\n(.*)$/m.exec(text)?.[1];
   const prompt = (/User: ([\s\S]*)$/.exec(text)?.[1] ?? "").toLowerCase();
   const slot = ctx.slot && ctx.slot !== "nav.primary" ? ctx.slot : "month.below-table";
 
-  // Bisque Turbo: with the toggle on, view and tool requests are answered with code.
+  // Code: when the context says code: on (the app's tiers, and /turbo where code is behind it), view and tool requests are answered with code.
   const currentCode = /Current code draft \(revise this[^)]*\):\n(.*)$/m.exec(text)?.[1];
   // An add-on: changes to the host's own month table and page, remembered settings, shortcuts.
-  if (ctx.turbo === "on" && /column|per piece|colou?r (the )?rows|highlight rows|shortcut|command|rearrange|layout|added views first|remember|add-on/.test(prompt))
+  if (ctx.code === "on" && /column|per piece|colou?r (the )?rows|highlight rows|shortcut|command|rearrange|layout|added views first|remember|add-on/.test(prompt))
     return {
       tool: "propose_code",
       input: {
@@ -117,7 +117,7 @@ export function demoBrain(messages: Msg[]): BrainTurn {
         note: "An add-on for the month table: a RON-per-piece column, rows coloured against a warning line it remembers for you, and commands (⌘K) to move the line or put your added views first.",
       },
     };
-  if (ctx.turbo === "on" && !/e-?mail|every (monday|week|day)|schedule|remind me|delete|remove all|wipe|colou?r|theme/.test(prompt)) {
+  if (ctx.code === "on" && !/e-?mail|every (monday|week|day)|schedule|remind me|delete|remove all|wipe|colou?r|theme/.test(prompt)) {
     const draft = leaderboardDraft(ctx.slot === "nav.primary" ? "nav.primary" : slot === "product.detail" ? slot : "month.below-table");
     if (currentCode) draft.placement = JSON.parse(currentCode).placement;
     // A revision the stand-in understands: start on pieces instead of RON.

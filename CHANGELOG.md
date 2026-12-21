@@ -38,6 +38,19 @@ Bisque Turbo grows past one box: code can remember, change the host's own screen
 - **Editing**: "Edit the code" (editor with live preview and Apply; `changedLines`), and "Convert to code" for spec artifacts (`ComposerTarget.turbo`). The composer offers `/turbo` in every chat. Where the slot takes no code, the code goes in as an add-on.
 - **Admin policy**: the `turboPolicy` prop, with `blocked`, `addons`, `writesPerDay`, `approveShare` and `icons`.
 - The conductor's instructions and `TURBO_GUIDE` cover add-ons, memory, timers, files, exports, plans, canvas and icons. The 4caster stand-in answers column, row-colour, shortcut and memory requests with `monthAddonDraft`. The demo's month table uses `useBisqueHook` and `useBisqueLayout` and mounts the command palette.
+- **Feature tiers** (see the README's "Feature tiers"): every code capability is `main`, `turbo` or `off`. The parts:
+  - `FEATURES`, `FEATURE_IDS` and `FEATURE_TIERS`, Bisque's own table and the lever for moving features out of Turbo (today all `turbo`);
+  - `resolveFeatures`, `featureOn`, `featuresOn`, `featuresBehindTurbo`, `turboMatters` and `featureProblems` in `@bisquejs/contract`;
+  - a contract-level `features` override, kept out of the manifest when unset, so hashes hold.
+
+  `canTurbo` now means "code is not off". In `@bisquejs/spec`:
+  - `codeFeatures(draft)` and `codeGuide(features)`, with `TURBO_GUIDE = codeGuide(FEATURE_IDS)`;
+  - `validateCodeDraft` and `validateAutomation` take `turbo` and refuse features that are off or behind `/turbo`;
+  - `fromTemplate` refuses code when `codeTemplates` is off.
+
+  The conductor sends `code`, `features` and `withTurbo` in the context, and `turbo` only while `/turbo` matters. It accepts `propose_code` whenever code is on, and keeps a code proposal's Turbo state for its repair turn. `systemBlocks` takes `{ code: features }`. `TurboOptions.off` makes the runtime refuse what is off.
+
+  `useBisque()` gains `features` and `featuresOff`. The composer hides `/turbo` once nothing is behind it. The badge reads "Code" when code is in the main product. The 4caster stand-in answers with code when the context says `code: on`.
 - Breaking:
   - `TemplateImport.draft` and `toTemplate`/`templateDisclosure` take `AnyDraft`;
   - `createIntentRunner` returns a function with a `plan` property;

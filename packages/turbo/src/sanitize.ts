@@ -128,6 +128,10 @@ export type SanitizeResult = { root: SafeChild[]; nodes: number; dropped: number
 export type SanitizeOptions = {
   /** The host's own icons, by name: SVG path data on a 24×24 grid. They add to (or replace) the built-in set. */
   icons?: Record<string, string>;
+  /** Drop `canvas` elements (the app turned canvas drawing off). */
+  noCanvas?: boolean;
+  /** Drop `icon` elements (the app turned icons off). */
+  noIcons?: boolean;
 };
 
 // ── Canvas ───────────────────────────────────────────────────────────────────
@@ -383,12 +387,12 @@ function attrValue(name: string, v: unknown): string | null {
 }
 
 export function sanitizeTree(input: unknown, opts: SanitizeOptions = {}): SanitizeResult {
-  const state: State = { nodes: 0, dropped: { n: 0 }, paint: 0, icons: { ...ICONS, ...safeIcons(opts.icons) } };
+  const state: State = { nodes: 0, dropped: { n: 0 }, paint: 0, icons: { ...ICONS, ...safeIcons(opts.icons) }, noCanvas: opts.noCanvas, noIcons: opts.noIcons };
   const root = children(input, false, 0, state);
   return { root, nodes: state.nodes, dropped: state.dropped.n };
 }
 
-type State = { nodes: number; dropped: { n: number }; paint: number; icons: Record<string, string> };
+type State = { nodes: number; dropped: { n: number }; paint: number; icons: Record<string, string>; noCanvas?: boolean; noIcons?: boolean };
 
 /** `h("icon", { name, size, title })`: one of the icons, as an SVG the code could not have shaped itself. */
 function icon(props: Record<string, unknown>, s: State): SafeElement | null {
@@ -446,6 +450,10 @@ function element(n: RawNode, parentSvg: boolean, depth: number, s: State): SafeE
     return null;
   }
   const lower = n.t.toLowerCase();
+  if ((lower === "icon" && s.noIcons) || (lower === "canvas" && s.noCanvas)) {
+    s.dropped.n++;
+    return null;
+  }
   if (lower === "icon") return icon(n.p && typeof n.p === "object" && !Array.isArray(n.p) ? (n.p as Record<string, unknown>) : {}, s);
   // SVG elements only inside <svg>; HTML only outside it (there is no foreignObject).
   const svg = lower === "svg" || parentSvg;

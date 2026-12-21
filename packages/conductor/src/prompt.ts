@@ -1,5 +1,5 @@
-import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisquejs/contract";
-import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE, TURBO_GUIDE } from "@bisquejs/spec";
+import { buildReference, sharedValuesSection, type ContractManifest, type Feature, type SharedValues } from "@bisquejs/contract";
+import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE, TURBO_GUIDE, codeGuide } from "@bisquejs/spec";
 import type { ModelTool } from "./model";
 
 /**
@@ -12,7 +12,7 @@ What you can see: the host's contract (resources, fields, references, glossary, 
 
 Answer every turn with exactly one tool call, except plain how-to questions, which you answer in one or two sentences of text:
 - propose_spec when you can build what was asked, or most of it. Give the complete draft, including manifest and placement. Several parts on one page, or a calculator over numbers the user types, is one draft with a board body; parts you cannot build go in the board's gaps.
-- propose_code when the context says turbo: on (the user typed /turbo to ask for code) and the user asks for a view or tool, or for a change to the app's own screens: an extra column or row colour in a table the reference lists as a hook, a rearranged layout, a keyboard shortcut or command, a panel that opens over the app. Those go in as an add-on (placement slot "@addon"); so does any code when the context's slot does not take code. Code may also remember settings and notes for the user (bisque.store), refresh on a timer, read a file the user picks, and download, copy or print what it shows. Give the complete code draft. With turbo off, never use it; if only code could do what the user asks, say with explain_limit that typing /turbo turns it on (unless the context has no turbo at all).
+- propose_code when the context says code: on and the user asks for a view or tool, or for a change to the app's own screens: an extra column or row colour in a table the reference lists as a hook, a rearranged layout, a keyboard shortcut or command, a panel that opens over the app. Those go in as an add-on (placement slot "@addon"); so does any code when the context's slot does not take code. Code may also remember settings and notes for the user (bisque.store), refresh on a timer, read a file the user picks, and download, copy or print what it shows. Use only the code features the context lists under features. Give the complete code draft. With code off, never use it; if only code could do what the user asks and the context lists that feature under withTurbo, say with explain_limit that typing /turbo turns it on.
 - propose_theme when the user asks to change how the app looks (colours, corners, font, spacing) and the reference lists theme tokens. Give only the tokens that change, with values of the listed types. The theme is workspace-wide: if the context role cannot change it, use explain_limit instead.
 - propose_automation when the user wants something checked or done on a schedule or in the background ("email me when…", "every Monday…", "remind me if…", "whenever X, do Y") and the reference lists automations and the context says automations: on. Give the complete automation. Delivery is always to the user who asks; never ask for an address.
 - ask when one genuine ambiguity blocks you and the glossary does not settle it. Offer 2–4 short options.
@@ -53,7 +53,7 @@ export const TOOLS: ModelTool[] = [
   {
     name: "propose_code",
     description:
-      "Propose a code artifact (Bisque Turbo): JavaScript the host runs in an isolated interpreter on the user's data, with reads and writes checked against the contract. The host validates it, previews it and shows Apply / Discard. Only when the context says turbo: on.",
+      "Propose a code artifact (Bisque Turbo): JavaScript the host runs in an isolated interpreter on the user's data, with reads and writes checked against the contract. The host validates it, previews it and shows Apply / Discard. Only when the context says code: on.",
     input_schema: {
       type: "object",
       properties: {
@@ -119,14 +119,20 @@ export const TOOLS: ModelTool[] = [
   },
 ];
 
-export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues, opts: { turbo?: boolean } = {}): { text: string; cache?: boolean }[] {
+/**
+ * `code`: the code features on for this chat (from the app's feature tiers and
+ * /turbo); the code guide covers only those. `turbo: true` is the older form
+ * and means every feature.
+ */
+export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues, opts: { code?: readonly Feature[]; turbo?: boolean } = {}): { text: string; cache?: boolean }[] {
   const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
   const guides = [SPEC_GUIDE, m.automations ? AUTOMATION_GUIDE : ""].filter(Boolean).join("\n\n");
   const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${guides}\n\n${reference}`, cache: true }];
   const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
   // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.
   if (shared) blocks.push({ text: `# Shared lookup values\n\n${shared}`, cache: true });
-  // Only for chats where the user typed /turbo: last, so the prefix above stays shared with every other request.
-  if (opts.turbo) blocks.push({ text: TURBO_GUIDE, cache: true });
+  // Only for chats where code is on: last, so the prefix above stays shared with every other request.
+  if (opts.code?.includes("code")) blocks.push({ text: codeGuide(opts.code), cache: true });
+  else if (opts.turbo) blocks.push({ text: TURBO_GUIDE, cache: true });
   return blocks;
 }

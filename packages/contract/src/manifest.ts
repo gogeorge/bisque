@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalJson, sha256Hex, type LocalizedText, type Role } from "@bisquejs/core";
+import { resolveFeatures, type FeatureTiers } from "./features";
 import { findMeta, REF_META, themeTokenType, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
 
 /**
@@ -32,6 +33,8 @@ export type ContractManifest = {
   exports?: { csv: boolean; print: boolean; roles: "*" | Role[] };
   /** Present only when the host turns code artifacts (Bisque Turbo) off, so older hashes hold. */
   turbo?: false;
+  /** Present only when the host overrides Bisque's feature tiers, so older hashes hold. */
+  features?: Partial<FeatureTiers>;
 };
 
 export type AutomationsManifest = {
@@ -222,6 +225,7 @@ export function toManifest(c: Contract): ContractManifest {
       ? { exports: { csv: c.exports.csv !== false, print: c.exports.print !== false, roles: c.exports.roles ?? "*" } }
       : {}),
     ...(c.turbo === false ? { turbo: false as const } : {}),
+    ...(c.features && Object.keys(c.features).length ? { features: Object.fromEntries(Object.entries(c.features).sort(([a], [b]) => a.localeCompare(b))) } : {}),
   });
 }
 
@@ -264,14 +268,13 @@ export function slotTakesCode(s: SlotManifest): boolean {
 }
 
 /**
- * Whether users of this app can turn on Bisque Turbo (`/turbo` in the
- * composer). Every user can, in every app, unless the contract says
- * `turbo: false` (it needs somewhere for code to go: a slot that takes code,
- * an extension point or a layout). A turbo artifact reads and writes only what its user's
- * role allows, so no role needs a permission of its own.
+ * Whether this app takes code artifacts at all: the `code` feature is not
+ * off (see `resolveFeatures`). Whether a chat needs `/turbo` for them is the
+ * feature's tier. Code reads and writes only what its user's role allows,
+ * so no role needs a permission of its own.
  */
 export function canTurbo(m: ContractManifest): boolean {
-  return m.turbo !== false && (Object.values(m.slots).some(slotTakesCode) || Object.keys(m.extensionPoints).length > 0 || Object.keys(m.layouts ?? {}).length > 0);
+  return resolveFeatures(m).code !== "off";
 }
 
 /** Whether a role may take a view's rows out of the app as a CSV file, or print it. On for every role unless the contract turns it off or names roles. */

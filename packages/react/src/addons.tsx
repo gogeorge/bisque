@@ -89,7 +89,7 @@ export function AddonProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<string | null>(null);
   const live = useRef(new Map<string, Live>());
   const { tenant, user, role } = b.identity();
-  const on = b.canTurbo && b.turboPolicy.addons !== false;
+  const on = b.canTurbo && b.features.addons !== "off" && b.turboPolicy.addons !== false;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: artifactsVersion is the signal to list again.
   useEffect(() => {
@@ -157,6 +157,7 @@ export function AddonProvider({ children }: { children: ReactNode }) {
             ...(store ? { store } : {}),
           },
           icons: b.turboPolicy.icons,
+          off: b.featuresOff,
           onDraw: () => {
             entry.meta = entry.inst.meta();
             bump();
@@ -271,7 +272,7 @@ function AddonDialog({ addon, context, onClose }: { addon: Live; context: Record
       <div className="bq-dialog bq-addon-dialog" role="dialog" aria-modal="true" aria-labelledby="bq-addon-title" onClick={(e) => e.stopPropagation()}>
         <div className="bq-addon-head">
           <h2 id="bq-addon-title" className="bq-dialog-title">
-            {addon.label} <span className="bq-badge">{t(b.locale, "turboBadge")}</span>
+            {addon.label} <span className="bq-badge">{t(b.locale, b.features.code === "main" ? "codeBadge" : "turboBadge")}</span>
           </h2>
           <button type="button" className="bq-btn" onClick={onClose} aria-label={t(b.locale, "close")}>
             ×
@@ -407,7 +408,7 @@ export function BisqueCommandPalette({ shortcut = "mod+k" }: BisqueCommandPalett
             ))}
           </ul>
         ) : (
-          <p className="bq-muted bq-small">{t(b.locale, "commandsNone")}</p>
+          <p className="bq-muted bq-small">{t(b.locale, b.features.addons === "main" ? "commandsNoneMain" : "commandsNone")}</p>
         )}
       </div>
     </div>

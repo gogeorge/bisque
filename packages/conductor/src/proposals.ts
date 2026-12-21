@@ -19,6 +19,8 @@ export type OpenProposal = {
   /** A spec, or code under Bisque Turbo. */
   draft: AnyDraft;
   repairsLeft: number;
+  /** Whether the chat had /turbo on when this code proposal was made: the repair turn keeps the same features. */
+  turbo?: boolean;
   /** Epoch milliseconds. */
   expires: number;
 };

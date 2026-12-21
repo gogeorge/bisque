@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defineBisque, toManifest, z } from "@bisquejs/contract";
-import { ADDON_SLOT, CodeDiagnosticsSchema, describeCodeDraft, isAddon, TURBO_GUIDE, validateCodeDraft, type CodeDraft } from "../src";
+import { defineBisque, FEATURE_IDS, FEATURES, toManifest, z } from "@bisquejs/contract";
+import { ADDON_SLOT, CodeDiagnosticsSchema, codeFeatures, codeGuide, describeCodeDraft, isAddon, TURBO_GUIDE, validateCodeDraft, type CodeDraft } from "../src";
 
 const base = {
   app: "t",
@@ -95,5 +95,38 @@ describe("code drafts (Bisque Turbo)", () => {
     expect(validateCodeDraft(idle, m, { role: "member" }).problems.map((p) => p.path)).toContain("manifest.provides");
     expect(TURBO_GUIDE).toContain('"slot": "@addon"');
     expect(TURBO_GUIDE).toContain("bisque.store.get");
+  });
+});
+
+describe("feature tiers in code drafts", () => {
+  const remembers = draft({ source: "bisque.store.set('a', 1); bisque.every(60, () => {}); bisque.app({ view: () => h('p', null, 'x') });" });
+
+  it("finds the features a draft uses", () => {
+    expect(codeFeatures(remembers)).toEqual(["code", "memory", "timers"]);
+    expect(codeFeatures(draft())).toEqual(["code"]);
+  });
+
+  it("refuses features that are off, and features behind /turbo in a chat without it", () => {
+    const tiered = toManifest(defineBisque({ ...base, features: { code: "main", memory: "off" } }));
+    const msgs = (v: ReturnType<typeof validateCodeDraft>) => v.problems.map((p) => p.message);
+    expect(msgs(validateCodeDraft(remembers, tiered, { role: "member", turbo: true }))).toEqual([`${FEATURES.memory.label} is turned off in this app`]);
+    expect(msgs(validateCodeDraft(remembers, tiered, { role: "member", turbo: false }))).toEqual([
+      `${FEATURES.memory.label} is turned off in this app`,
+      `${FEATURES.timers.label} needs /turbo in this chat`,
+    ]);
+    // Code itself is main there: a plain view passes without /turbo.
+    expect(validateCodeDraft(draft(), tiered, { role: "member", turbo: false }).ok).toBe(true);
+    // A saved artifact (turbo left out) runs wherever its features are not off.
+    expect(msgs(validateCodeDraft(remembers, tiered, { role: "member" }))).toEqual([`${FEATURES.memory.label} is turned off in this app`]);
+  });
+
+  it("writes the guide for the features that are on, and only those", () => {
+    expect(TURBO_GUIDE).toBe(codeGuide(FEATURE_IDS));
+    const plain = codeGuide(["code"]);
+    expect(plain).toContain("## Code format (propose_code.draft)");
+    expect(plain).not.toContain("bisque.store");
+    expect(plain).not.toContain("bisque.pickFile");
+    expect(plain).not.toContain("@addon");
+    expect(TURBO_GUIDE).toContain("bisque.store");
   });
 });

@@ -116,7 +116,7 @@ export const PRELUDE = String.raw`
   function persist() {
     var json = JSON.stringify(memory);
     if (json.length > MAX_MEMORY) throw new RangeError("bisque.store holds at most " + MAX_MEMORY + " characters of JSON");
-    hostStore(json);
+    if (hostStore(json) === "off") throw new Error("memory is turned off in this app");
   }
   var store = Object.freeze({
     get: function (key, fallback) { var v = memory[String(key)]; return v === undefined ? fallback : plain(v); },
@@ -133,7 +133,9 @@ export const PRELUDE = String.raw`
   function timer(seconds, fn, repeat) {
     if (typeof fn !== "function") throw new TypeError("a timer needs a function");
     var id = ++timerSeq;
-    if (hostTimer(id, Number(seconds) * 1000, repeat ? 1 : 0) !== "1") throw new RangeError("too many timers, or too short an interval (at least 0.5 seconds; at most 10 timers)");
+    var ok = hostTimer(id, Number(seconds) * 1000, repeat ? 1 : 0);
+    if (ok === "off") throw new Error("timers are turned off in this app");
+    if (ok !== "1") throw new RangeError("too many timers, or too short an interval (at least 0.5 seconds; at most 10 timers)");
     timers[id] = { fn: fn, repeat: repeat };
     return id;
   }

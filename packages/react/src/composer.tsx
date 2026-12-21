@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MatchResolution } from "@bisquejs/ir";
 import { pickMatch } from "@bisquejs/ir";
+import { turboMatters } from "@bisquejs/contract";
 import {
   CODE_ERROR_NAMES,
   CodeDiagnosticsSchema,
@@ -96,7 +97,10 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
    * app takes code. Where this slot does not take code, code goes in as an
    * add-on. It starts on when revising code or when asked ("Convert to code").
    */
-  const turboAvailable = b.canTurbo;
+  // With feature tiers, /turbo matters only while some feature is still behind it;
+  // once the app moves them all to main (or off), the toggle and hint go away.
+  const turboAvailable = b.canTurbo && turboMatters(b.features);
+  const codeMain = b.features.code === "main";
   const [turbo, setTurbo] = useState(() => turboAvailable && (!!target.turbo || (!!target.artifact && isCodeDraft(target.artifact.draft))));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls to the newest turn whenever one is added.
@@ -209,21 +213,26 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
         const rest = (command[1] ?? "").trim();
         setText("");
         if (!turboAvailable) {
-          setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboUnavailable") }]);
-          return;
+          // Everything is already on (no feature left behind Turbo): a request after /turbo is still sent.
+          if (b.canTurbo && rest && !/^off$/i.test(rest)) p = rest;
+          else {
+            setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, b.canTurbo ? "turboEverythingOn" : "turboUnavailable") }]);
+            return;
+          }
+        } else {
+          if (/^off$/i.test(rest)) {
+            setTurbo(false);
+            setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboOff") }]);
+            return;
+          }
+          setTurbo(true);
+          turboOn = true;
+          if (!rest) {
+            setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, codeMain ? "turboOnMore" : "turboOn") }]);
+            return;
+          }
+          p = rest;
         }
-        if (/^off$/i.test(rest)) {
-          setTurbo(false);
-          setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboOff") }]);
-          return;
-        }
-        setTurbo(true);
-        turboOn = true;
-        if (!rest) {
-          setTurns((ts) => [...ts, { kind: "user", text: p }, { kind: "bot", text: t(locale, "turboOn") }]);
-          return;
-        }
-        p = rest;
       }
       setText("");
       setBusy(true);
@@ -538,7 +547,7 @@ export function Composer({ target, onClose }: { target: ComposerTarget; onClose:
               </span>
             ) : (
               <span className="bq-muted bq-small" data-bisque-turbo="off">
-                {t(locale, "turboSlash")}
+                {t(locale, codeMain ? "turboSlashMore" : "turboSlash")}
               </span>
             ))}
         </div>
@@ -580,7 +589,9 @@ function CodeProposalCard({
     <div className={`bq-proposal${open ? "" : " bq-discarded"}`} data-bisque-code-proposal="">
       <div className="bq-proposal-head">
         <b>{d.title}</b>
-        <span className="bq-muted bq-small">{p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired ? t(locale, "adjusted") : t(locale, "turboBadge")}</span>
+        <span className="bq-muted bq-small">
+          {p.status === "applied" ? `${t(locale, "added")} ✓` : p.repaired ? t(locale, "adjusted") : t(locale, b.features.code === "main" ? "codeBadge" : "turboBadge")}
+        </span>
       </div>
       <div className="bq-proposal-body">
         {d.lines.map((l, i) => (

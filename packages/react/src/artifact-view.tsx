@@ -520,7 +520,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
   const items: [string, () => void][] = [];
   if (b.conductor && mine) items.push([t(locale, "edit"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact })]);
   items.push([code ? (explain ? t(locale, "hideCode") : t(locale, "showCode")) : t(locale, "showQuery"), () => setExplain((x) => !x)]);
-  if (code && mine) items.push([t(locale, "editCode"), () => setEditing(true)]);
+  if (code && mine && b.features.codeEditing !== "off") items.push([t(locale, "editCode"), () => setEditing(true)]);
   if (!code && mine && b.conductor && b.canTurbo)
     items.push([t(locale, "convertToCode"), () => b.openComposer({ slot: artifact.draft.placement.slot, context, artifact, prompt: t(locale, "convertPrompt"), turbo: true })]);
   if (!broken && !code && canExport(manifest, me.role, "print")) items.push([t(locale, "print"), () => window.print()]);
@@ -567,7 +567,7 @@ export function ArtifactView({ artifact, context, renderers }: { artifact: Artif
         </h3>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           {artifact.visibility === "workspace" && <span className="bq-badge">{mine ? t(locale, "workspace") : `${t(locale, "by")} ${artifact.ownerName ?? artifact.owner}`}</span>}
-          {code && <span className="bq-badge">{t(locale, "turboBadge")}</span>}
+          {code && <span className="bq-badge">{t(locale, b.features.code === "main" ? "codeBadge" : "turboBadge")}</span>}
           {broken && <span className="bq-badge">{t(locale, "needsAttention")}</span>}
           <div className="bq-menu">
             <button

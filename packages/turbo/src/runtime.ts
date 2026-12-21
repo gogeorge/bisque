@@ -6,6 +6,7 @@ import {
   type QuickJSRuntime,
   type QuickJSWASMModule,
 } from "quickjs-emscripten-core";
+import type { Feature } from "@bisquejs/contract";
 import { PRELUDE } from "./prelude";
 import { sanitizeStylesheet, sanitizeTree, type SafeChild, type TurboEventName } from "./sanitize";
 
@@ -104,6 +105,8 @@ export type TurboOptions = {
   now?: () => number;
   /** The host's own icons for `h("icon", { name })`, as 24×24 path data. */
   icons?: Record<string, string>;
+  /** Features that are off in this app (`resolveFeatures` in @bisquejs/contract): their calls are refused, whatever the source spells. */
+  off?: readonly Feature[];
 };
 
 /** Timers: the shortest interval, and how many an artifact may hold. */
@@ -148,7 +151,7 @@ export class TurboInstance {
   private queriesThisTurn = 0;
   private gesture = { until: 0, acts: 0 };
   readonly stats: TurboStats = { refused: [], rows: 0, nodes: 0, draws: 0 };
-  private readonly o: Required<Omit<TurboOptions, "host" | "env" | "onDraw" | "onError" | "icons">> & Pick<TurboOptions, "host" | "onDraw" | "onError" | "icons">;
+  private readonly o: Required<Omit<TurboOptions, "host" | "env" | "onDraw" | "onError" | "icons" | "off">> & Pick<TurboOptions, "host" | "onDraw" | "onError" | "icons" | "off">;
 
   constructor(mod: QuickJSWASMModule, opts: TurboOptions) {
     this.o = {
@@ -170,6 +173,10 @@ export class TurboInstance {
   }
 
   /** True within a short window after a real click, submit, change or Enter/Space. */
+  private isOff(f: Feature): boolean {
+    return !!this.o.off?.includes(f);
+  }
+
   private inGesture() {
     return this.o.now() <= this.gesture.until;
   }
@@ -307,7 +314,8 @@ export class TurboInstance {
         plan.length <= 4 &&
         plan.every((s) => s && typeof s.intent === "string" && Array.isArray(s.calls) && s.calls.every((c: unknown) => c && typeof c === "object" && !Array.isArray(c)));
       // One plan is one write: it takes one of the gesture's acts, and needs the gesture like any write.
-      if (!this.inGesture() || this.gesture.acts <= 0) d.later(true, JSON.stringify({ ok: false, message: "changes run only when the user clicks or submits something" }));
+      if (this.isOff("plans")) d.later(true, JSON.stringify({ ok: false, message: "several changes at once are turned off in this app" }));
+      else if (!this.inGesture() || this.gesture.acts <= 0) d.later(true, JSON.stringify({ ok: false, message: "changes run only when the user clicks or submits something" }));
       else if (!valid) d.later(true, JSON.stringify({ ok: false, message: "actAll takes one to four { intent, args } steps" }));
       else if (!this.o.host.actAll) d.later(true, JSON.stringify({ ok: false, message: "this app runs one change at a time" }));
       else {
@@ -318,6 +326,7 @@ export class TurboInstance {
     });
 
     fn("__host_store", (jsonH) => {
+      if (this.isOff("memory")) return vm.newString("off");
       const json = vm.getString(jsonH);
       if (json.length > MAX_MEMORY) return vm.newString("0");
       try {
@@ -342,6 +351,7 @@ export class TurboInstance {
         this.timers.delete(id);
         return vm.newString("1");
       }
+      if (this.isOff("timers")) return vm.newString("off");
       if (!Number.isFinite(ms) || ms < MIN_TIMER_MS || ms > 86_400_000 || this.timers.size >= MAX_TIMERS) return vm.newString("0");
       const fire = () => {
         if (repeat !== 1) this.timers.delete(id);
@@ -364,14 +374,15 @@ export class TurboInstance {
       } catch {
         return vm.newString("0");
       }
-      return vm.newString(this.inGesture() && this.o.host.emit?.(key, value) ? "1" : "0");
+      return vm.newString(!this.isOff("context") && this.inGesture() && this.o.host.emit?.(key, value) ? "1" : "0");
     });
 
     fn("__host_file", (acceptH) => {
       const accept = vm.getString(acceptH);
       const d = this.deferred();
       // Choosing a file is the user's act: only after a gesture, one at a time.
-      if (!this.inGesture() || !this.o.host.pickFile || this.filePending) d.later(false, "a file can be chosen only when the user clicks something");
+      if (this.isOff("files")) d.later(false, "reading files is turned off in this app");
+      else if (!this.inGesture() || !this.o.host.pickFile || this.filePending) d.later(false, "a file can be chosen only when the user clicks something");
       else {
         this.filePending = true;
         this.o.host.pickFile(accept).then(
@@ -396,7 +407,7 @@ export class TurboInstance {
       } catch {
         return vm.newString("0");
       }
-      if (!this.inGesture() || !this.o.host.exportData || !["download", "copy", "print"].includes(kind)) return vm.newString("0");
+      if (this.isOff("exports") || !this.inGesture() || !this.o.host.exportData || !["download", "copy", "print"].includes(kind)) return vm.newString("0");
       const rows = Array.isArray(payload.body?.rows) ? (payload.body.rows as unknown[]).filter((r) => r && typeof r === "object" && !Array.isArray(r)) : undefined;
       const text = typeof payload.body?.text === "string" ? payload.body.text : typeof payload.text === "string" ? payload.text : undefined;
       const ok = this.o.host.exportData(kind, {
@@ -407,7 +418,7 @@ export class TurboInstance {
       return vm.newString(ok ? "1" : "0");
     });
 
-    fn("__host_open", () => vm.newString(this.inGesture() && this.o.host.open?.() ? "1" : "0"));
+    fn("__host_open", () => vm.newString(!this.isOff("dialogs") && this.inGesture() && this.o.host.open?.() ? "1" : "0"));
 
     fn("__host_navigate", (nameH, argsH) => {
       const name = vm.getString(nameH);
@@ -428,7 +439,7 @@ export class TurboInstance {
         this.fail({ phase: "view", name: "TooLarge", message: "The view is too large to draw." });
         return undefined;
       }
-      const s = sanitizeTree(JSON.parse(json), { icons: this.o.icons });
+      const s = sanitizeTree(JSON.parse(json), { icons: this.o.icons, noCanvas: this.isOff("canvas"), noIcons: this.isOff("icons") });
       const sheet = sanitizeStylesheet(css);
       this.stats.nodes = s.nodes;
       this.stats.draws++;
@@ -528,7 +539,7 @@ export class TurboInstance {
    * it failed; the host checks every value against the point's type.
    */
   hook(point: string, rows: unknown[]): unknown[] | null {
-    if (this.disposed || !this.api || rows.length > MAX_HOOK_ROWS) return null;
+    if (this.disposed || !this.api || rows.length > MAX_HOOK_ROWS || this.isOff("hooks")) return null;
     const out = this.callString(this.api.hook, "hook", point, JSON.stringify(rows));
     try {
       const v = out === null ? null : JSON.parse(out);
@@ -540,7 +551,7 @@ export class TurboInstance {
 
   /** The code's arrangement for a host layout: data the host checks against the layout's sections. */
   layout(id: string): unknown {
-    if (this.disposed || !this.api) return null;
+    if (this.disposed || !this.api || this.isOff("layouts")) return null;
     const out = this.callString(this.api.layout, "hook", id);
     try {
       return out === null ? null : JSON.parse(out);
@@ -554,7 +565,14 @@ export class TurboInstance {
     if (this.disposed || !this.api) return null;
     const out = this.callString(this.api.meta, "hook");
     try {
-      return out === null ? null : (JSON.parse(out) as TurboMeta);
+      if (out === null) return null;
+      const m = JSON.parse(out) as TurboMeta;
+      return {
+        view: m.view,
+        hooks: this.isOff("hooks") ? {} : m.hooks,
+        layouts: this.isOff("layouts") ? [] : m.layouts,
+        commands: this.isOff("commands") ? [] : m.commands,
+      };
     } catch {
       return null;
     }
@@ -562,7 +580,7 @@ export class TurboInstance {
 
   /** Runs one of the code's commands. A command the user chose in the host's palette, or by its shortcut, is a gesture. */
   runCommand(id: string, trusted: boolean): void {
-    if (this.disposed || !this.api) return;
+    if (this.disposed || !this.api || this.isOff("commands")) return;
     if (trusted) this.gesture = { until: this.o.now() + this.o.gestureMs, acts: this.o.actsPerGesture };
     this.turn();
     const h = this.vm.newString(id);

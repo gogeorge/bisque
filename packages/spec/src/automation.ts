@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BisqueError, canonicalJson, problem, type Problem, type Role } from "@bisquejs/core";
-import { canAutomate, canAutomateIntent, channelLabel, type ContractManifest } from "@bisquejs/contract";
+import { canAutomate, canAutomateIntent, channelLabel, featureOn, resolveFeatures, type ContractManifest } from "@bisquejs/contract";
 import { IRSchema, isLeaf, runIR, zodProblems, type Column, type Executor, type IR, type IRCondition, type QueryResult, type Row } from "@bisquejs/ir";
 import { evalArgs } from "./args";
 import { runView } from "./compute";
@@ -146,7 +146,12 @@ export const MAX_REPORTED_ROWS = 50;
  * the composer runs it before Apply; the host's runner runs it again before
  * every run, against the contract and the owner's role as they are then.
  */
-export function validateAutomation(input: unknown, m: ContractManifest, opts: { role: Role }): AutomationValidation {
+export function validateAutomation(
+  input: unknown,
+  m: ContractManifest,
+  /** `turbo`: for a proposal, whether the chat has Turbo on (scripts may be behind it). Leave it out for a saved automation. */
+  opts: { role: Role; turbo?: boolean },
+): AutomationValidation {
   const out: AutomationValidation = { ok: false, problems: [], columns: {} };
   const P = out.problems;
   if (!m.automations) {
@@ -203,7 +208,10 @@ export function validateAutomation(input: unknown, m: ContractManifest, opts: { 
   }
   if (a.repeat === "new" && !a.key) P.push(problem("key", "schema", 'repeat "new" needs key: the column that identifies a row, such as id'));
   if (a.script !== undefined) {
-    if (m.turbo === false) P.push(problem("script", "deferred", "this app does not take code"));
+    const tier = resolveFeatures(m).automationScripts;
+    if (tier === "off") P.push(problem("script", "deferred", "code in automations is turned off in this app"));
+    else if (opts.turbo !== undefined && !featureOn(resolveFeatures(m), "automationScripts", opts.turbo))
+      P.push(problem("script", "deferred", "code in automations needs /turbo in this chat"));
     if (!/\bfunction\s+run\s*\(|\b(?:var|let|const)\s+run\s*=/.test(a.script)) P.push(problem("script", "schema", "the script must define function run(rows, ctx)"));
   }
 
@@ -871,7 +879,7 @@ export const AUTOMATION_GUIDE = `## Automation format (propose_automation.automa
   "columns": [{ "field": col, "label"?: {..}, "format"?: "number"|"money"|"percent"|"date"|"month"|"text" }],   // what the message shows, 1-8
   "then": <step> | [<step>, ...],  // one step, or a workflow of up to 4: intents run in order per row, then at most one notify, last
       // <step>: { "notify": "<channel>" } | { "intent": "<automatable intent>", "args": { "<arg>": <argExpr without input/param> } }
-  "script"?: "<JavaScript, ≤8,000 chars; only when turbo is on>",   // function run(rows, { today, memory }) { return rows | { rows, memory } }: picks rows to report after the query, on the server; memory is what it returned last run (≤64 KB JSON). No other API; it calls nothing.
+  "script"?: "<JavaScript, ≤8,000 chars; only when the context's features include automationScripts>",   // function run(rows, { today, memory }) { return rows | { rows, memory } }: picks rows to report after the query, on the server; memory is what it returned last run (≤64 KB JSON). No other API; it calls nothing.
   "sections"?: [{ "title": {..}, "data": <query>, "combine"?, "derive"?, "steps"?, "columns": [...], "rows"?: 1-50 }],   // up to 7 more parts of a page in the same message; needs a notify step
   "manifest": { "reads": [resources every query touches], "acts": [the intents the steps call, in order, no repeats], "channels": [the notify step's channel, if any] }
 }

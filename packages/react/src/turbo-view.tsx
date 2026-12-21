@@ -73,6 +73,7 @@ export function TurboView({ draft, artifactId, context, onSettled }: TurboViewPr
           host,
           env: { ...envRef.current(), ...(store ? { store } : {}) },
           icons: b.turboPolicy.icons,
+          off: b.featuresOff,
           onDraw: (d) => {
             if (!live) return;
             surface?.draw(d.tree, d.css);

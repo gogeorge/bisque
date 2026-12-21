@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { problem, type Problem, type Role } from "@bisquejs/core";
-import type { ContractDiff, ContractManifest } from "@bisquejs/contract";
+import { resolveFeatures, type ContractDiff, type ContractManifest } from "@bisquejs/contract";
 import { COMPARE_OPS, MATCH_OP, SET_OPS, TEXT_OPS } from "@bisquejs/ir";
 import { DraftSchema } from "./schema";
 import { migrateDraft } from "./migrate";
@@ -109,6 +109,7 @@ export function fromTemplate(input: unknown, m: ContractManifest, opts: { role: 
   const t = parsed.data;
   if (t.app !== m.app) return { ok: false, migrated: false, problems: [problem("app", "schema", `this template is for ${t.app}, not ${m.app}`)] };
   if (isCodeDraft(t.draft)) {
+    if (resolveFeatures(m).codeTemplates === "off") return { ok: false, migrated: false, problems: [problem("draft", "deferred", "this app does not take code templates")] };
     // Code is not rewritten for renames: a renamed field shows as a refused query in the preview, and the user can ask for a fix.
     const v = validateCodeDraft(t.draft, m, { role: opts.role });
     return { ok: v.ok, problems: v.problems, draft: v.draft, migrated: false };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defineBisque, toManifest, z } from "@bisquejs/contract";
+import { defineBisque, toManifest, z, type Feature } from "@bisquejs/contract";
 import { memoryExecutor } from "@bisquejs/ir";
 import {
   contractHost,
@@ -41,7 +41,7 @@ type Run = {
 
 async function run(
   source: string,
-  o: { preview?: boolean; store?: Record<string, unknown>; visible?: boolean; host?: Partial<ContractHostOptions>; m?: typeof manifest } = {},
+  o: { preview?: boolean; store?: Record<string, unknown>; visible?: boolean; host?: Partial<ContractHostOptions>; m?: typeof manifest; off?: Feature[] } = {},
 ): Promise<Run> {
   const mod = await loadTurbo();
   const r: Run = { inst: null as unknown as TurboInstance, draws: [], errors: [], saved: [], emitted: [], plans: [], exported: [] };
@@ -76,6 +76,7 @@ async function run(
     env: { context: {}, locale: "en", today: "2026-12-21", preview: o.preview ?? false, theme: {}, store: o.store, visible: o.visible },
     onDraw: (d) => r.draws.push(d),
     onError: (f) => r.errors.push(f),
+    off: o.off,
   });
   r.inst.start(source);
   await settle();
@@ -353,5 +354,24 @@ describe("automation scripts", () => {
     await expect(runScript("function run() { for (;;) {} }", { rows: [], today: "x" }, { timeoutMs: 50 })).rejects.toThrow(/interrupted|ScriptError|Error/);
     await expect(runScript("var x = 1;", { rows: [], today: "x" })).rejects.toThrow("the script must define function run(rows, ctx)");
     await expect(runScript("function run() { return Promise.resolve([]); }", { rows: [], today: "x" })).rejects.toThrow("not a promise");
+  });
+});
+
+describe("features the app turned off", () => {
+  it("are refused at run time, whatever the code says", async () => {
+    const r = await run(
+      `
+      const tried = [];
+      try { bisque.store.set("a", 1); } catch (e) { tried.push(e.message); }
+      try { bisque.every(60, () => {}); } catch (e) { tried.push(e.message); }
+      bisque.app({ view: () => h("div", null, h("p", null, tried.join(" | ")), h("icon", { name: "star" }), h("canvas", { width: 10, height: 10 })) });
+    `,
+      { off: ["memory", "timers", "icons", "canvas"] },
+    );
+    expect(shown(r)).toBe("memory is turned off in this app | timers are turned off in this app");
+    expect(r.saved).toEqual([]);
+    expect(r.draws.at(-1)!.dropped).toBeGreaterThanOrEqual(2);
+    const emit = await run(`bisque.app({ view: () => h("p", null, String(bisque.emit("productId", "p1"))) });`, { off: ["context"] });
+    expect(emit.emitted).toEqual([]);
   });
 });

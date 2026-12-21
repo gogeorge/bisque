@@ -383,7 +383,7 @@ describe("automation scripts (Bisque Turbo)", () => {
     expect(describeAutomation(scripted, m).lines.join(" ")).toContain("runs its own code on the rows it found");
     expect(validateAutomation({ ...scripted, script: "rows.filter(Boolean)" }, m, { role: "member" }).problems[0].message).toBe("the script must define function run(rows, ctx)");
     const off = toManifest(defineBisque({ ...base, turbo: false, automations: { cadence: "day", channels: { email: { label: "email" } } } }));
-    expect(validateAutomation(scripted, off, { role: "member" }).problems.map((p) => p.message)).toContain("this app does not take code");
+    expect(validateAutomation(scripted, off, { role: "member" }).problems.map((p) => p.message)).toContain("code in automations is turned off in this app");
   });
 
   it("keeps the script's memory between runs and only the query's own columns of what it returns", async () => {

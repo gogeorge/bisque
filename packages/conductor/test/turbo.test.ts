@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { signToken } from "@bisquejs/core";
-import { contractHash, toManifest, type ContractManifest } from "@bisquejs/contract";
-import { contract, leaderboardDraft } from "../../../examples/4caster-fixture/src";
+import { contractHash, FEATURE_IDS, FEATURES, toManifest, type ContractManifest } from "@bisquejs/contract";
+import { contract, leaderboardDraft, monthAddonDraft } from "../../../examples/4caster-fixture/src";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock, type ModelRequest } from "../src";
 
 const SECRET = "sk_test_4caster";
@@ -45,7 +45,7 @@ describe("Bisque Turbo in the conductor", () => {
     expect(on).toMatchObject({ type: "code", repaired: false, draft: { kind: "code", manifest: { reads: ["sales", "products"], acts: ["note.add"] } } });
     expect(JSON.stringify(model.requests[1].messages)).toContain('\\"turbo\\":\\"on\\"');
     // In a Turbo chat the guide is the last cached system block, after the prefix every request shares.
-    expect(model.requests[1].system.at(-1)?.text).toContain("## Code format (propose_code.draft): Bisque Turbo");
+    expect(model.requests[1].system.at(-1)?.text).toContain("## Code format (propose_code.draft)");
     expect(model.requests[1].system[0].text).toBe(model.requests[0].system[0].text);
   });
 
@@ -95,10 +95,51 @@ describe("Bisque Turbo in the conductor", () => {
     const off = toManifest({ ...contract, turbo: false });
     const { propose, model } = await setup(() => [toolUse("propose_code", { draft: leaderboardDraft() })], off);
     const r = await json(await propose("x", { turbo: true }));
-    expect(r).toMatchObject({ type: "limit", capability: "turbo", message: "Code artifacts (Bisque Turbo) are turned off in this app." });
+    expect(r).toMatchObject({ type: "limit", capability: "turbo", message: "Code artifacts are turned off in this app." });
     // The model is told nothing about turbo there, and gets no guide.
     expect(JSON.stringify(model.requests[0].messages)).not.toContain("turbo");
     expect(model.requests[0].system.map((s) => s.text).join("\n")).not.toContain("propose_code.draft");
     expect((await propose("x", { turbo: true, current: leaderboardDraft() })).status).toBe(403);
+  });
+
+  describe("feature tiers", () => {
+    it("takes code without /turbo once the app moves code to main, and keeps /turbo for what stays behind it", async () => {
+      const m = toManifest({ ...contract, features: { code: "main", addons: "main", hooks: "main", layouts: "main", commands: "main" } });
+      const { propose, model } = await setup(() => [toolUse("propose_code", { draft: monthAddonDraft() })], m);
+      // Memory is still behind Turbo: the add-on uses bisque.store, so it needs /turbo.
+      const without = await json(await propose("tone rows"));
+      expect(without.type).not.toBe("code");
+      const sent = JSON.stringify(model.requests[0].messages);
+      expect(sent).toContain('\\"code\\":\\"on\\"');
+      expect(sent).toContain('\\"turbo\\":\\"off\\"');
+      expect(sent).toContain("withTurbo");
+      expect(JSON.stringify(model.requests[1].messages.at(-1))).toContain(`${FEATURES.memory.label} needs /turbo in this chat`);
+      // The guide covers only what this chat may use: no bisque.store without /turbo.
+      expect(model.requests[0].system.at(-1)?.text).toContain("## Code format (propose_code.draft)");
+      expect(model.requests[0].system.at(-1)?.text).not.toContain("bisque.store");
+      const withTurbo = await json(await propose("tone rows", { turbo: true }));
+      expect(withTurbo).toMatchObject({ type: "code" });
+    });
+
+    it("retires Turbo when every feature is main: no turbo in the context, code on for everyone", async () => {
+      const all = Object.fromEntries(FEATURE_IDS.map((f) => [f, "main"]));
+      const m = toManifest({ ...contract, features: all });
+      const { propose, model } = await setup(() => [toolUse("propose_code", { draft: monthAddonDraft() })], m);
+      const r = await json(await propose("tone rows"));
+      expect(r).toMatchObject({ type: "code" });
+      const sent = JSON.stringify(model.requests[0].messages);
+      expect(sent).toContain('\\"code\\":\\"on\\"');
+      expect(sent).not.toContain('\\"turbo\\"');
+      expect(sent).not.toContain("withTurbo");
+    });
+
+    it("refuses a feature the app turned off, even in a Turbo chat", async () => {
+      const m = toManifest({ ...contract, features: { memory: "off" } });
+      const { propose, model } = await setup(() => [toolUse("propose_code", { draft: monthAddonDraft() })], m);
+      const r = await json(await propose("tone rows", { turbo: true }));
+      expect(r.type).not.toBe("code");
+      expect(JSON.stringify(model.requests[1].messages.at(-1))).toContain(`${FEATURES.memory.label} is turned off in this app`);
+      expect(model.requests[0].system.at(-1)?.text).not.toContain("bisque.store");
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { featureProblems, type Feature, type Tier } from "./features";
 import { BisqueError, problem, type LocalizedText, type Problem, type Role } from "@bisquejs/core";
 
 export { z };
@@ -200,6 +201,13 @@ export type ContractInput = {
    * Content Security Policy cannot allow WebAssembly.
    */
   turbo?: false;
+  /**
+   * Per app, which code features are in the main product, behind `/turbo`,
+   * or off, over Bisque's own choice (`FEATURE_TIERS`): `{ memory: "main",
+   * addons: "off" }`. A feature is never more available than the one it
+   * depends on (add-ons need code, hooks need add-ons).
+   */
+  features?: Partial<Record<Feature, Tier>>;
 };
 
 export type ExportsInput = { csv?: boolean; print?: boolean; roles?: "*" | Role[] };
@@ -296,6 +304,7 @@ function checkContract(c: Contract): Problem[] {
     if (!words.filter(Boolean).length || !words.every((w) => /^[A-Za-z0-9_-]{1,32}$/.test(w)))
       out.push(problem(`extensionPoints.${id}.returns`, "schema", 'returns is types or words joined by "|", e.g. "number | string" or "tone: ok | warn | bad"'));
   }
+  for (const m of featureProblems(c.features)) out.push(problem("features", "schema", m));
   for (const [id, l] of Object.entries(c.layouts ?? {})) {
     const sections = Object.entries(l.sections ?? {});
     if (sections.length < 2) out.push(problem(`layouts.${id}.sections`, "schema", "a layout has at least two sections"));

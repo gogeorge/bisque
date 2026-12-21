@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { signToken, type Identity } from "@bisquejs/core";
-import { contractHash, toManifest } from "@bisquejs/contract";
+import { contractHash, defineBisque, FEATURE_IDS, toManifest } from "@bisquejs/contract";
 import { memoryExecutor } from "@bisquejs/ir";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider, toolUse, type ModelBlock } from "@bisquejs/conductor";
 import { contract, createActions, createHostState, demoBrain, derivedResources, seedStore, DEMO_TODAY } from "../../../examples/4caster-fixture/src";
@@ -12,7 +12,7 @@ const SECRET = "sk_test_4caster";
 const ORIGIN = "http://localhost:5173";
 const ana: Identity = { tenant: "stv-foods", user: "ana", role: "member", locale: "en", name: "Ana" };
 
-async function setup() {
+async function setup(c: typeof contract = contract) {
   const host = createHostState(seedStore({ today: DEMO_TODAY }));
   const executor = memoryExecutor(host.get, derivedResources, { subscribe: host.subscribe });
   const model = new ScriptedProvider((req): ModelBlock[] => {
@@ -20,7 +20,7 @@ async function setup() {
     return "text" in turn ? [{ type: "text", text: turn.text }] : [toolUse(turn.tool, turn.input)];
   });
   const app = createConductorApp({ registry: memoryRegistry([{ app: "4caster", secretKey: SECRET, allowedOrigins: [ORIGIN] }]), model, usage: memoryUsage() });
-  const manifest = toManifest(contract);
+  const manifest = toManifest(c);
   await app.request("/v1/apps/4caster/contracts", {
     method: "POST",
     headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
@@ -46,7 +46,7 @@ async function setup() {
     const [page, setPage] = useState<string | null>(null);
     return (
       <BisqueProvider
-        config={contract}
+        config={c}
         executor={executor}
         store={store}
         conductor={conductor}
@@ -212,6 +212,25 @@ describe("Bisque Turbo: code that runs in the sandbox", () => {
     fireEvent.submit(root.querySelector(".detail form") as HTMLFormElement);
     await waitFor(() => expect(root.textContent).toContain("changes run only when the user clicks or submits something"));
     expect(host.get().notes).toHaveLength(0);
+  });
+
+  it("needs no /turbo once the app moves every feature to main: code for everyone, and the toggle is gone", async () => {
+    const allMain = defineBisque({ ...contract, features: Object.fromEntries(FEATURE_IDS.map((f) => [f, "main" as const])) });
+    const { outbound, view } = await setup(allMain);
+    fireEvent.click(await screen.findByRole("button", { name: /Add a view/ }));
+    await ask("a product leaderboard");
+    const card = (await screen.findByText("Product leaderboard")).closest(".bq-proposal") as HTMLElement;
+    expect(card.textContent).toContain("Code");
+    expect(screen.queryByText("Type /turbo to let me write code")).toBeNull();
+    expect(document.querySelector('[data-bisque-turbo="on"], [data-bisque-turbo="off"]')).toBeNull();
+    const req = JSON.parse(outbound.find((o) => o.url.endsWith("/propose"))!.body);
+    expect(req.turbo).toBeUndefined();
+    await ask("/turbo");
+    expect(await screen.findByText(/no need for \/turbo here/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(view.container.querySelector("[data-bisque-artifact]")).toBeTruthy());
+    const art = view.container.querySelector("[data-bisque-artifact]") as HTMLElement;
+    expect(art.querySelector(".bq-badge")?.textContent).toBe("Code");
   });
 
   it("turns off with /turbo off, and /turbo with a request turns on and asks at once", async () => {
