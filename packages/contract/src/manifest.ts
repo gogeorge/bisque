@@ -1,6 +1,20 @@
 import { z } from "zod";
 import { canonicalJson, sha256Hex, type LocalizedText, type Role } from "@bisquejs/core";
-import { findMeta, REF_META, themeTokenType, type Contract, type Policy, type SlotKind, type ThemeTokenType, type ArgFieldDisplay, type RoleInput } from "./define";
+import {
+  EXTENSION_RETURNS,
+  findMeta,
+  REF_META,
+  SURFACE_OPS,
+  themeTokenType,
+  type Contract,
+  type ExtensionReturns,
+  type SurfaceOp,
+  type Policy,
+  type SlotKind,
+  type ThemeTokenType,
+  type ArgFieldDisplay,
+  type RoleInput,
+} from "./define";
 
 /**
  * The declarative part of H: what `bisque push` publishes and the conductor
@@ -19,7 +33,9 @@ export type ContractManifest = {
   context: Record<string, ContextManifest>;
   slots: Record<string, SlotManifest>;
   components: Record<string, { describe?: string; props: JsonSchema }>;
-  extensionPoints: Record<string, { row: string; returns: string }>;
+  extensionPoints: Record<string, { row: string; returns: string; label?: string; describe?: string }>;
+  /** Present only when the host declares surfaces, so older hashes hold. */
+  surfaces?: Record<string, SurfaceManifest>;
   theme: Record<string, ThemeTokenType>;
   /** Labels and descriptions for theme tokens, when the host gave any. Absent otherwise, so older hashes hold. */
   themeMeta?: Record<string, { label?: string; describe?: string }>;
@@ -38,6 +54,16 @@ export type AutomationsManifest = {
   roles: "*" | Role[];
   maxPerUser: number;
   timeZone: string;
+};
+
+export type SurfaceManifest = {
+  label?: string;
+  describe?: string;
+  /** In the host's own order. */
+  items: Record<string, { label: string | LocalizedText; required?: true }>;
+  /** The host's order of item ids: object keys lose their order in a canonical hash or a JSON column. */
+  order: string[];
+  allow: SurfaceOp[];
 };
 
 export type JsonSchema = Record<string, unknown>;
@@ -210,6 +236,22 @@ export function toManifest(c: Contract): ContractManifest {
     slots,
     components,
     extensionPoints: c.extensionPoints ?? {},
+    ...(Object.keys(c.surfaces ?? {}).length
+      ? {
+          surfaces: Object.fromEntries(
+            Object.entries(c.surfaces!).map(([id, s]) => [
+              id,
+              {
+                label: s.label,
+                describe: s.describe,
+                items: Object.fromEntries(Object.entries(s.items).map(([k, i]) => [k, { label: i.label, ...(i.required ? { required: true as const } : {}) }])),
+                order: Object.keys(s.items),
+                allow: SURFACE_OPS.filter((op) => !s.allow || s.allow.includes(op)),
+              } satisfies SurfaceManifest,
+            ]),
+          ),
+        }
+      : {}),
     theme,
     ...(Object.keys(themeMeta).length ? { themeMeta } : {}),
     roles: c.roles,
@@ -263,6 +305,12 @@ export function canAct(m: ContractManifest, role: Role, intent: string): boolean
   if (m.roles && !rr) return false;
   if (rr?.intents && rr.intents !== "*" && !rr.intents.includes(intent)) return false;
   return true;
+}
+
+/** An extension point users can fill: its rows are a declared resource and it returns a number, a text or a tone. */
+export function extensionPoint(m: ContractManifest, id: string): { row: string; returns: ExtensionReturns; label?: string; describe?: string } | undefined {
+  const p = Object.hasOwn(m.extensionPoints ?? {}, id) ? m.extensionPoints[id] : undefined;
+  return p && m.resources[p.row] && (EXTENSION_RETURNS as readonly string[]).includes(p.returns) ? (p as { row: string; returns: ExtensionReturns }) : undefined;
 }
 
 /** Whether a slot can hold a code artifact: any slot that takes views or pages, or that names `"code"`. */

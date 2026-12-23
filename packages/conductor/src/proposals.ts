@@ -1,7 +1,7 @@
 import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TokenClaims } from "@bisquejs/core";
-import type { AnyDraft } from "@bisquejs/spec";
+import type { CodeDraft, Draft } from "@bisquejs/spec";
 import type { ModelMessage, ModelRequest } from "./model";
 
 /**
@@ -17,7 +17,7 @@ export type OpenProposal = {
   messages: ModelMessage[];
   toolUseId: string;
   /** A spec, or code under Bisque Turbo. */
-  draft: AnyDraft;
+  draft: Draft | CodeDraft;
   repairsLeft: number;
   /** Epoch milliseconds. */
   expires: number;

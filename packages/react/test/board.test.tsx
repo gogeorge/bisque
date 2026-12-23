@@ -89,7 +89,7 @@ describe("a calculator board", () => {
 
     fireEvent.click(within(card).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Break-even" })).toBeTruthy());
-    expect((await store.list({ tenant: "stv-foods", user: "ana" }))[0].draft.manifest).toEqual({ reads: [], acts: [] });
+    expect((await store.list({ tenant: "stv-foods", user: "ana" }))[0].draft).toMatchObject({ manifest: { reads: [], acts: [] } });
     fireEvent.click(screen.getByRole("button", { name: "Break-even" }));
     const page = await found(view.container, "[data-bisque-page]");
     await waitFor(() => expect(metric(page, "margin").textContent).toContain("20"));

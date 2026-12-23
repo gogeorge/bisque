@@ -1,5 +1,5 @@
 import { buildReference, sharedValuesSection, type ContractManifest, type SharedValues } from "@bisquejs/contract";
-import { AUTOMATION_GUIDE, CATALOG_LINE, SPEC_GUIDE, TURBO_GUIDE } from "@bisquejs/spec";
+import { AUTOMATION_GUIDE, canPatch, CATALOG_LINE, PATCH_GUIDE, SPEC_GUIDE, TURBO_GUIDE } from "@bisquejs/spec";
 import type { ModelTool } from "./model";
 
 /**
@@ -119,9 +119,26 @@ export const TOOLS: ModelTool[] = [
   },
 ];
 
+/** Offered only by contracts with a surface or an extension point, so every other host's request stays as it was. */
+export const PATCH_TOOL: ModelTool = {
+  name: "propose_patch",
+  description:
+    "Propose a change to the app's own screens where the reference lists a surface or an extension point: hide, rename or reorder a surface's items, or add one computed value per row of a host table. The host validates it, previews it and shows Apply / Discard.",
+  input_schema: {
+    type: "object",
+    properties: {
+      draft: { type: "object", description: 'The complete patch: { kind: "patch", title, placement, change | cell } as described in the patch format.' },
+      note: { type: "string", description: "Optional, at most one short sentence to the user, e.g. what you assumed. Do not describe the change; the host does that." },
+    },
+    required: ["draft"],
+  },
+};
+
+export const toolsFor = (m: ContractManifest): ModelTool[] => (canPatch(m) ? [...TOOLS, PATCH_TOOL] : TOOLS);
+
 export function systemBlocks(m: ContractManifest, sharedValues?: SharedValues, opts: { turbo?: boolean } = {}): { text: string; cache?: boolean }[] {
   const reference = `# Host reference\n\n${buildReference(m)}\n\n${CATALOG_LINE}`;
-  const guides = [SPEC_GUIDE, m.automations ? AUTOMATION_GUIDE : ""].filter(Boolean).join("\n\n");
+  const guides = [SPEC_GUIDE, m.automations ? AUTOMATION_GUIDE : "", canPatch(m) ? PATCH_GUIDE : ""].filter(Boolean).join("\n\n");
   const blocks: { text: string; cache?: boolean }[] = [{ text: `${INSTRUCTIONS}\n\n${guides}\n\n${reference}`, cache: true }];
   const shared = sharedValues ? sharedValuesSection(sharedValues) : "";
   // Per-tenant but stable across turns: its own breakpoint keeps the shared prefix reusable across tenants.

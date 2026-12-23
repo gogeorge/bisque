@@ -155,6 +155,28 @@ slots: {
 
 `label` finishes the sentence shown to users, as in "Placed below the month table". `starters` are suggested prompts for an empty composer.
 
+## Your own screens
+
+Slots add something new to a page. Surfaces and extension points let people change what's already there, by asking.
+
+```ts
+surfaces: {
+  "nav.main": {
+    label: "in the main menu",
+    items: { home: { label: "Home", required: true }, bills: { label: "Bills" }, history: { label: "History" } },
+    allow: ["hide", "rename", "reorder"], // the default
+  },
+},
+extensionPoints: {
+  "invoices.extra": { row: "invoices", returns: "number", label: "in the invoice list" }, // or "text" or "tone"
+},
+```
+
+- A **surface** is a list you draw, such as a menu, dashboard cards or table columns. People can hide, rename and reorder its items. Mark the ones that must stay with `required`.
+- An **extension point** is the rows of one of your tables. People can add a computed number, a label or a row colour. `row` names a resource, and `returns` is `"number"`, `"text"` or `"tone"`.
+
+Hiding an item only tidies the list. It never takes access away, so keep your own checks. See [drawing them in React](/docs/react#surfaces-and-extension-points).
+
 ## Roles
 
 `roles` narrows what each role may read and do. The role comes from your session token, and your app applies it when it validates each proposal.

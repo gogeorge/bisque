@@ -6,6 +6,7 @@ import {
   DiagnosticsSchema,
   isBoard,
   isCodeDraft,
+  patchTargets,
   pipelineNames,
   PushRequestSchema,
   ProposeRequestSchema,
@@ -13,13 +14,14 @@ import {
   validateAutomation,
   validateCodeDraft,
   validateDraft,
+  validatePatchDraft,
   validateThemeTokens,
   type DiagnosticsResponse,
   type ProposeResponse,
 } from "@bisquejs/spec";
 import { memoryLimiter, type LimitReason, type Limiter } from "./limits";
 import type { CallType, Effort, ModelBlock, ModelMessage, ModelProvider, ModelRequest, ModelResponse } from "./model";
-import { systemBlocks, TOOLS } from "./prompt";
+import { systemBlocks, toolsFor } from "./prompt";
 import { memoryProposals, type OpenProposal, type ProposalStore } from "./proposals";
 import type { ContractRegistry } from "./registry";
 import type { UsageSink } from "./usage";
@@ -63,7 +65,7 @@ function limitMessage(reason: LimitReason, retryAfterSeconds: number): string {
 // Unguessable, so a proposal id alone gives nothing; ownership is still checked.
 const proposalId = () => `p_${crypto.randomUUID()}`;
 
-type Outcome = "proposal" | "code" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
+type Outcome = "proposal" | "code" | "patch" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
 
 type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system: ModelRequest["system"]; automations: boolean; turbo: boolean };
 
@@ -137,7 +139,7 @@ export class Conductor {
     const shareable = new Set(sharedFieldKeys(m));
     for (const k of Object.keys(req.sharedValues ?? {})) if (!shareable.has(k)) throw new ConductorError(400, `${k} is not a shared field`);
     for (const k of Object.keys(req.theme ?? {})) if (!m.theme?.[k]) throw new ConductorError(400, `theme token "${k}" is not declared by the contract`);
-    if (req.context.slot && !m.slots[req.context.slot]) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
+    if (req.context.slot && !m.slots[req.context.slot] && !patchTargets(m).includes(req.context.slot)) throw new ConductorError(400, `unknown slot ${req.context.slot}`);
 
     const callType: CallType = req.current || req.currentAutomation ? "refine" : "spec";
     const automations = !!req.automations && !!m.automations;
@@ -165,7 +167,9 @@ export class Conductor {
       req.current
         ? req.current.kind === "code"
           ? `Current code draft (revise this; return the whole draft with the complete source):\n${JSON.stringify(req.current)}`
-          : `Current draft (revise this${turbo ? ", or rewrite it as code if the user asks for what a spec cannot do" : ""}):\n${JSON.stringify(req.current)}`
+          : req.current.kind === "patch"
+            ? `Current patch (revise this; return the whole patch):\n${JSON.stringify(req.current)}`
+            : `Current draft (revise this${turbo ? ", or rewrite it as code if the user asks for what a spec cannot do" : ""}):\n${JSON.stringify(req.current)}`
         : "",
       req.currentAutomation ? `Current automation (revise this):\n${JSON.stringify(req.currentAutomation)}` : "",
       `User: ${req.prompt}`,
@@ -184,11 +188,11 @@ export class Conductor {
     throw new ConductorError(429, limitMessage(d.reason, d.retryAfterSeconds), undefined, d.retryAfterSeconds);
   }
 
-  private async call(claims: TokenClaims, system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
+  private async call(claims: TokenClaims, m: ContractManifest, system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
     const t0 = this.o.now();
     let res: ModelResponse;
     try {
-      res = await this.o.model.complete({ system, messages, tools: TOOLS, effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
+      res = await this.o.model.complete({ system, messages, tools: toolsFor(m), effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
     } catch (e) {
       // Status and class only: a provider's error text can echo the request.
       const status = (e as { status?: unknown }).status;
@@ -239,12 +243,14 @@ export class Conductor {
       ],
     });
     const repaired = await this.turn(c, history, "repair", repairsLeft - 1);
-    return repaired.type === "proposal" || repaired.type === "code" || repaired.type === "theme" || repaired.type === "automation" ? { ...repaired, repaired: true } : repaired;
+    return repaired.type === "proposal" || repaired.type === "code" || repaired.type === "patch" || repaired.type === "theme" || repaired.type === "automation"
+      ? { ...repaired, repaired: true }
+      : repaired;
   }
 
   private async turn(c: TurnCtx, messages: ModelMessage[], callType: CallType, repairsLeft: number): Promise<ProposeResponse> {
     const { claims, m } = c;
-    const { res, latencyMs } = await this.call(claims, c.system, messages, callType);
+    const { res, latencyMs } = await this.call(claims, m, c.system, messages, callType);
     if (res.stopReason === "refusal") {
       await this.log(claims, callType, res, latencyMs, "error");
       return { type: "error", message: "The assistant declined this request." };
@@ -281,6 +287,16 @@ export class Conductor {
         await this.log(claims, callType, res, latencyMs, "theme");
         // Nothing to diagnose for a theme: the host previews it on its own chrome.
         return { type: "theme", proposalId: proposalId(), tokens: v.tokens, repaired: false, note };
+      }
+      case "propose_patch": {
+        const v = validatePatchDraft(input.draft, m, { role: claims.role });
+        if (!v.ok || !v.draft) {
+          await this.log(claims, callType, res, latencyMs, "invalid");
+          return this.repair(c, history, tool.id, tool.name, v.problems, repairsLeft);
+        }
+        await this.log(claims, callType, res, latencyMs, "patch");
+        // Nothing to diagnose: the host previews it on its own screen, and nothing comes back.
+        return { type: "patch", proposalId: proposalId(), draft: v.draft, repaired: false, note };
       }
       case "propose_automation": {
         if (!c.automations) {

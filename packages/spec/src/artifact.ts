@@ -15,10 +15,10 @@ export type Artifact = {
   ownerName?: string;
   visibility: Visibility;
   status: ArtifactStatus;
-  /** A spec (L1) or, with Bisque Turbo, code (L3). */
+  /** A spec (L1), a patch to the host's own screens (L2) or, with Bisque Turbo, code (L3). */
   draft: AnyDraft;
   contractVersion: string;
-  /** Format of `draft`; independent of SDK versions. A code draft is told apart by `draft.kind`. */
+  /** Format of `draft`; independent of SDK versions. The layers are told apart by `draft.kind`. */
   format: 1;
   createdAt: string;
   updatedAt: string;

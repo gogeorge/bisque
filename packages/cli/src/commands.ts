@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 
 import { basename, dirname, join, relative } from "node:path";
 import { ENV, PRODUCT, pkg, runtimeOrigin } from "@bisquejs/core";
 import { breakingChanges, contractDiff, describeChange, type ContractManifest } from "@bisquejs/contract";
-import { draftTitle, isCodeDraft, migrateDraft, validateCodeDraft, validateDraft, type Artifact } from "@bisquejs/spec";
+import { draftTitle, isCodeDraft, isPatchDraft, migrateDraft, migratePatchDraft, validateCodeDraft, validateDraft, validatePatchDraft, type Artifact } from "@bisquejs/spec";
 import { files, loadConfig, readIntrospected, readJson, readLock, readReview, writeIntrospected, writeLock, writeReview } from "./config";
 import { emitContract, formatIntrospection, planTables, scorePlans } from "./introspect";
 import { buildReview, contractQuality, formatReview, runDerivedChecks, signReview, unacknowledged } from "./review";
@@ -208,6 +208,13 @@ export async function check(root: string, opts: CheckOptions = {}): Promise<Resu
       if (isCodeDraft(a.draft)) {
         code++;
         const v = validateCodeDraft(a.draft, m, { role: (opts.role ?? "member") as never });
+        if (!v.ok) broken.push({ a, why: v.problems[0]?.message ?? "invalid" });
+        continue;
+      }
+      if (isPatchDraft(a.draft)) {
+        const next = migratePatchDraft(a.draft, m, renames);
+        if (JSON.stringify(next) !== JSON.stringify(a.draft)) migrated++;
+        const v = validatePatchDraft(next, m, { role: (opts.role ?? "member") as never });
         if (!v.ok) broken.push({ a, why: v.problems[0]?.message ?? "invalid" });
         continue;
       }

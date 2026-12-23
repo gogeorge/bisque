@@ -20,7 +20,7 @@ export type UsageEvent =
       /** Set when a fallback chain answered: which provider it was. */
       provider?: string;
       latencyMs: number;
-      outcome: "proposal" | "code" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
+      outcome: "proposal" | "code" | "patch" | "theme" | "automation" | "ask" | "answer" | "limit" | "invalid" | "error";
     } & ModelUsage)
   | { kind: "ceiling"; at: string; app: string; tenant: string; capability: string }
   | { kind: "limited"; at: string; app: string; tenant: string; reason: LimitReason }

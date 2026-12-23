@@ -1,4 +1,4 @@
-import type { ContractManifest, FieldDescriptor } from "./manifest";
+import { extensionPoint, type ContractManifest, type FieldDescriptor } from "./manifest";
 
 export type ContractChange =
   | { kind: "resource.added"; resource: string }
@@ -16,7 +16,13 @@ export type ContractChange =
   | { kind: "share.added"; resource: string; field: string }
   | { kind: "disclose.added"; resource: string; field: string }
   | { kind: "disclose.removed"; resource: string; field: string }
-  | { kind: "disclose.changed"; resource: string };
+  | { kind: "disclose.changed"; resource: string }
+  | { kind: "surface.added"; surface: string }
+  | { kind: "surface.removed"; surface: string }
+  | { kind: "surface.narrowed"; surface: string; what: string }
+  | { kind: "point.added"; point: string }
+  | { kind: "point.removed"; point: string }
+  | { kind: "point.changed"; point: string };
 
 export type ContractDiff = {
   from: string;
@@ -74,6 +80,28 @@ export function contractDiff(prev: ContractManifest, next: ContractManifest): Co
   for (const s of Object.keys(prev.slots)) if (!next.slots[s]) changes.push({ kind: "slot.removed", slot: s });
   for (const s of Object.keys(next.slots)) if (!prev.slots[s]) changes.push({ kind: "slot.added", slot: s });
   for (const k of Object.keys(prev.context)) if (!next.context[k]) changes.push({ kind: "context.removed", key: k });
+  for (const [id, ps] of Object.entries(prev.surfaces ?? {})) {
+    const ns = next.surfaces?.[id];
+    if (!ns) {
+      changes.push({ kind: "surface.removed", surface: id });
+      continue;
+    }
+    const narrow = (what: string) => changes.push({ kind: "surface.narrowed", surface: id, what });
+    for (const [item, i] of Object.entries(ps.items)) {
+      if (!ns.items[item]) narrow(`item ${item} removed`);
+      else if (ns.items[item].required && !i.required) narrow(`item ${item} can no longer be hidden`);
+    }
+    for (const op of ps.allow) if (!ns.allow.includes(op)) narrow(`users can no longer ${op} items`);
+  }
+  for (const id of Object.keys(next.surfaces ?? {})) if (!prev.surfaces?.[id]) changes.push({ kind: "surface.added", surface: id });
+  // Points that were never offered to users (see extensionPoint) hold no patches, so they cannot break any.
+  for (const id of Object.keys(prev.extensionPoints)) {
+    const pp = extensionPoint(prev, id);
+    const np = extensionPoint(next, id);
+    if (pp && !np) changes.push({ kind: "point.removed", point: id });
+    else if (pp && np && (pp.row !== np.row || pp.returns !== np.returns)) changes.push({ kind: "point.changed", point: id });
+  }
+  for (const id of Object.keys(next.extensionPoints)) if (extensionPoint(next, id) && !extensionPoint(prev, id)) changes.push({ kind: "point.added", point: id });
   return { from: prev.version, to: next.version, changes, renames };
 }
 
@@ -81,7 +109,19 @@ export function contractDiff(prev: ContractManifest, next: ContractManifest): Co
 export function breakingChanges(d: ContractDiff): ContractChange[] {
   return d.changes.filter(
     (c) =>
-      ["resource.removed", "field.removed", "field.retyped", "intent.removed", "slot.removed", "context.removed", "disclose.added"].includes(c.kind) ||
+      [
+        "resource.removed",
+        "field.removed",
+        "field.retyped",
+        "intent.removed",
+        "slot.removed",
+        "context.removed",
+        "disclose.added",
+        "surface.removed",
+        "surface.narrowed",
+        "point.removed",
+        "point.changed",
+      ].includes(c.kind) ||
       (c.kind === "intent.changed" && c.what === "args"),
   );
 }
@@ -120,5 +160,17 @@ export function describeChange(c: ContractChange): string {
       return `! ${c.resource}.${c.field} is no longer aggregate only: single values can be read`;
     case "disclose.changed":
       return `! ${c.resource}: how many records an aggregate-only result needs has changed`;
+    case "surface.added":
+      return `+ surface ${c.surface}`;
+    case "surface.removed":
+      return `- surface ${c.surface} removed`;
+    case "surface.narrowed":
+      return `~ surface ${c.surface}: ${c.what}`;
+    case "point.added":
+      return `+ extension point ${c.point}`;
+    case "point.removed":
+      return `- extension point ${c.point} removed`;
+    case "point.changed":
+      return `~ extension point ${c.point} takes different rows or values`;
   }
 }

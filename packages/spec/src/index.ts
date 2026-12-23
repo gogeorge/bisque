@@ -16,3 +16,4 @@ export * from "./compute";
 export * from "./pipeline";
 export * from "./forecast";
 export * from "./code";
+export * from "./patch";

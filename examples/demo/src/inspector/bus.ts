@@ -147,7 +147,7 @@ export function recordStore(store: ArtifactStore): ArtifactStore {
     subscribe: store.subscribe?.bind(store),
     saveRevision: (a, expected) =>
       run(
-        { op: "save", artifactId: a.id, title: Object.values(a.draft.kind === "code" ? a.draft.title : a.draft.body.title)[0] },
+        { op: "save", artifactId: a.id, title: Object.values(a.draft.kind === "spec" ? a.draft.body.title : a.draft.title)[0] },
         () => store.saveRevision(a, expected),
         (r) => ({ rev: r.rev }),
       ),

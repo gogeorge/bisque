@@ -105,6 +105,21 @@ const values = await serveSqlDistinct(resource, field, { ...db, manifest, role: 
 - **Tables.** A resource reads the table of its own name unless `tables` names another table or view, or gives a subquery. Derived resources need one of these. Rename columns in a view; the query uses the contract's field names.
 - **Dates** come back as `YYYY-MM-DD` text, and `numeric` and `bigint` come back as numbers.
 
+## Surfaces and extension points
+
+If your contract declares [surfaces or extension points](/docs/contract#your-own-screens), you keep drawing your screen and ask {{name}} what the user changed:
+
+```tsx
+const items = useSurface("nav.main"); // [{ id, label, original, hidden }] in the user's order
+const { columns, tone } = useExtension("invoices.extra"); // columns: [{ id, title, value(row), text(row) }]
+
+<BisqueCustomize target="nav.main" /> // the "Customize" button and the changes in force
+```
+
+Pass `useExtension` rows that use the contract's field names. A row without a field the change reads gets an empty cell. `tone(row)` returns `"bad"`, `"warn"`, `"good"` or nothing, and your styles decide what each looks like.
+
+While a proposal is open, both hooks show it as if it were applied, so people see the change on your real screen before they accept it.
+
 ## Artifact stores
 
 ```ts

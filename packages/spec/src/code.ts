@@ -4,6 +4,7 @@ import { canAct, canRead, canTurbo, resourceLabel, slotTakesCode, type ContractM
 import { zodProblems } from "@bisquejs/ir";
 import { localize, Title } from "./labels";
 import { Placement, type Draft } from "./schema";
+import type { PatchDraft } from "./patch";
 import { unsafeTextProblems } from "./validate";
 
 /**
@@ -44,14 +45,14 @@ export const CodeDraftSchema = z
   .strict();
 export type CodeDraft = z.infer<typeof CodeDraftSchema>;
 
-/** What an artifact holds: a spec (L1) or code (L3, Bisque Turbo). */
-export type AnyDraft = Draft | CodeDraft;
+/** What an artifact holds: a spec (L1), a patch to the host's own screens (L2) or code (L3, Bisque Turbo). */
+export type AnyDraft = Draft | PatchDraft | CodeDraft;
 
 export const isCodeDraft = (d: AnyDraft | { kind?: unknown }): d is CodeDraft => (d as { kind?: unknown }).kind === "code";
 
 /** An artifact's title in a locale, whichever layer it is. */
 export function draftTitle(d: AnyDraft, locale: string, fallback: string): string {
-  return localize(isCodeDraft(d) ? d.title : d.body.title, locale, fallback);
+  return localize(d.kind === "spec" ? d.body.title : d.title, locale, fallback);
 }
 
 export type CodeValidation = { ok: boolean; problems: Problem[]; draft?: CodeDraft };

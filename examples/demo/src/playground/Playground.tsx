@@ -563,6 +563,14 @@ function TurnView({ t, onOption, busy }: { t: Turn; onOption: (o: string) => voi
         {r.note && <p className="pg-muted">{r.note}</p>}
       </div>
     );
+  if (r.type === "patch")
+    return (
+      <div className="pg-turn">
+        <span className="pg-tag model">patch</span> {localize(r.draft.title, locale, manifest.defaultLocale)} {r.repaired && <span className="pg-tag">repaired</span>}
+        {ms}
+        {r.note && <p className="pg-muted">{r.note}</p>}
+      </div>
+    );
   if (r.type === "code")
     return (
       <div className="pg-turn">

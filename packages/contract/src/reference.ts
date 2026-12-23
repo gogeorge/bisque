@@ -1,5 +1,5 @@
 import type { Role } from "@bisquejs/core";
-import { canAct, canRead, discloseOverText, type ContractManifest, type FieldDescriptor, type JsonSchema } from "./manifest";
+import { canAct, canRead, discloseOverText, extensionPoint, type ContractManifest, type FieldDescriptor, type JsonSchema } from "./manifest";
 
 /**
  * The text the model sees about the host (Fig. 3, §6.8). Generated from the
@@ -62,6 +62,24 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     for (const [id, s] of Object.entries(m.slots).sort(([a], [b]) => a.localeCompare(b)))
       lines.push(`slot ${id}: accepts ${s.accepts.join("|")}, ${s.size}${s.context.length ? `, context: ${s.context.join(", ")}` : ""}${s.label ? ` (${s.label})` : ""}`);
   }
+  const points = Object.keys(m.extensionPoints ?? {})
+    .filter((p) => extensionPoint(m, p))
+    .sort();
+  if (Object.keys(m.surfaces ?? {}).length || points.length) {
+    lines.push("");
+    for (const [id, s] of Object.entries(m.surfaces ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+      const items = s.order.map((k) => {
+        const i = s.items[k];
+        const label = typeof i.label === "string" ? i.label : i.label[m.defaultLocale];
+        return `${k} "${label}"${i.required ? " (always shown)" : ""}`;
+      });
+      lines.push(`surface ${id}: users may ${s.allow.join(", ")}${note(s)}; items in order: ${items.join(", ")}`);
+    }
+    for (const id of points) {
+      const p = extensionPoint(m, id)!;
+      lines.push(`extension point ${id}: one ${p.returns} for each ${p.row} row${note(p)}`);
+    }
+  }
   if (Object.keys(m.theme ?? {}).length) {
     lines.push("");
     for (const [n, t] of Object.entries(m.theme).sort(([a], [b]) => a.localeCompare(b))) {
@@ -90,6 +108,11 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
       lines.push(`host component ${n}(${schemaLine(c.props)})${c.describe ? `: ${c.describe}` : ""}`);
   }
   return lines.join("\n");
+}
+
+function note(x: { label?: string; describe?: string }): string {
+  const words = [x.label, x.describe].filter(Boolean).join("; ");
+  return words ? ` (${words})` : "";
 }
 
 function fieldLine(f: string, d: FieldDescriptor): string {

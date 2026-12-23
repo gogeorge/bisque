@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Identity, IntentHandler, NavigationHandler } from "@bisquejs/core";
 import { canAutomate, canTurbo, canWorkspace, contractHash, sharedFieldKeys, toManifest, type Contract, type ContractManifest, type SharedValues } from "@bisquejs/contract";
 import type { Executor } from "@bisquejs/ir";
-import { mergeTheme, type AnyDraft, type Artifact, type Automation } from "@bisquejs/spec";
+import { mergeTheme, type AnyDraft, type Artifact, type Automation, type PatchDraft } from "@bisquejs/spec";
 import type { ConductorClient } from "./client";
 import { createIntentRunner, createNavigator, type ConfirmRequest, type IntentOutcome } from "./intents";
 import { RevisionConflict, type ArtifactStore } from "./store";
@@ -20,7 +20,17 @@ export type AutomationApplyResult = void | { ok: true; id?: string } | { ok: fal
 /** A saved automation the composer is revising. */
 export type AutomationRef = { id: string; automation: Automation };
 
-export type ComposerTarget = { slot?: string; context: Record<string, unknown>; artifact?: Artifact; automation?: AutomationRef; prompt?: string };
+/** A patch being previewed on the host's own screen, and the saved one it would replace. */
+export type PatchPreview = { draft: PatchDraft; replaces?: string };
+
+export type ComposerTarget = {
+  /** A slot, a surface or an extension point. */
+  slot?: string;
+  context: Record<string, unknown>;
+  artifact?: Artifact;
+  automation?: AutomationRef;
+  prompt?: string;
+};
 
 export type BisqueProviderProps = {
   config: Contract;
@@ -103,6 +113,9 @@ type Ctx = {
   applyAutomation: (automation: Automation, opts: { replaces?: string }) => Promise<AutomationApplyResult>;
   /** Whether the contract takes code artifacts (Bisque Turbo) and this role may make them. */
   canTurbo: boolean;
+  /** The patch a proposal is previewing, which `useSurface` and `useExtension` show as if it were applied. */
+  patchPreview: PatchPreview | null;
+  previewPatch: (p: PatchPreview | null) => void;
 };
 
 const BisqueContext = createContext<Ctx | null>(null);
@@ -299,6 +312,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
   }, []);
 
   const turbo = canTurbo(manifest);
+  const [patchPreview, previewPatch] = useState<PatchPreview | null>(null);
 
   // Compared by value: hosts usually write the palette inline, a new array on every render.
   const paletteKey = p.palette?.join();
@@ -339,6 +353,8 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAutomate: canAuto,
       applyAutomation,
       canTurbo: turbo,
+      patchPreview,
+      previewPatch,
     }),
     [
       p.config,
@@ -371,6 +387,7 @@ export function BisqueProvider(p: BisqueProviderProps) {
       canAuto,
       applyAutomation,
       turbo,
+      patchPreview,
     ],
   );
 

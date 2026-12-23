@@ -6,6 +6,7 @@ import {
   describeDraft,
   evalArgs,
   isCodeDraft,
+  isPatchDraft,
   validateCodeDraft,
   type AnyDraft,
   evalMetrics,
@@ -17,6 +18,7 @@ import {
   toneOf,
   validateDraft,
   type Artifact,
+  type CodeDraft,
   type BoardSpec,
   type Draft,
   type Param,
@@ -205,6 +207,8 @@ export type ArtifactBodyProps = {
 /** Draws a draft: a spec with the vetted renderers, or code in Bisque Turbo's sandbox. */
 export function ArtifactBody(props: ArtifactBodyProps) {
   const { draft } = props;
+  // A patch changes the host's own screen; it has nothing of its own to draw.
+  if (isPatchDraft(draft)) return null;
   if (isCodeDraft(draft)) return <TurboView draft={draft} artifactId={props.artifactId} context={props.context} onSettled={props.onTurbo} />;
   return <SpecBody {...props} draft={draft} />;
 }
@@ -493,7 +497,12 @@ function BoardBody({
 }
 
 /** A saved artifact on a host page: card, menu, footer text (Fig. 3). */
-export function ArtifactView({ artifact, context, renderers }: { artifact: Artifact; context: Record<string, unknown>; renderers?: RendererMap }) {
+export function ArtifactView(props: { artifact: Artifact; context: Record<string, unknown>; renderers?: RendererMap }) {
+  const { draft } = props.artifact;
+  return isPatchDraft(draft) ? null : <ArtifactCard {...props} artifact={{ ...props.artifact, draft }} />;
+}
+
+function ArtifactCard({ artifact, context, renderers }: { artifact: Artifact & { draft: Draft | CodeDraft }; context: Record<string, unknown>; renderers?: RendererMap }) {
   const b = useBisque();
   const { manifest, locale } = b;
   const me = b.identity();

@@ -6,6 +6,8 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 
 - **Model options.** `BISQUE_MODEL` (and `AnthropicProvider`'s `model`) takes `haiku`, `sonnet`, `opus` or `fable`, one per price, as well as any model id. `MODEL_OPTIONS`, `resolveModel` and `modelCost` in `@bisquejs/core`. The default is now `claude-opus-5-6`, which needs 30-day data retention at Anthropic; hosts that promised zero retention should set `claude-opus-5-5`.
 - **Aggregate-only fields.** `disclose: { salary: "aggregate" }` and `discloseOver: { min, per }` on a resource: the field may only be a sum, average or count over a minimum number of records. Enforced by the validator, the in-memory executor and `@bisquejs/sql`; listed on the review sheet.
+- **Patches to the host's own screens (L2).** Contracts may declare `surfaces` (lists whose items users hide, rename or reorder) and use `extensionPoints` (a computed number, label or tone per row of a host table). `propose_patch` in the conductor; `PatchDraft`, `validatePatchDraft`, `describePatchDraft` in `@bisquejs/spec`; `useSurface`, `useExtension` and `BisqueCustomize` in `@bisquejs/react`; checked by `bisque check`, listed on the review sheet.
+- Breaking for code that reads artifacts: `Artifact.draft` may also be a `PatchDraft`. Tell the layers apart by `draft.kind`; `draftTitle` works for all three.
 - **`@bisquejs/sql` runs on MySQL and SQLite** with `dialect: "mysql"` or `"sqlite"`, tested on real servers against the in-memory executor. Postgres statements return what they did.
 - The nightly corpus shows as skipped, with a warning, while the repository has no API key, and can run on a chosen model.
 - Updated Vite, Hono and `@hono/node-server` past published vulnerabilities.

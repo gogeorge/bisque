@@ -140,7 +140,36 @@ export type SlotInput = {
 };
 
 export type ComponentInput = { props: z.ZodObject; describe?: string };
-export type ExtensionPointInput = { row: string; returns: string };
+/**
+ * Rows of a host table that may take one extra computed cell each (layer L2).
+ * `row` is a declared resource; `returns` is `"number"`, `"text"` or
+ * `"tone"` (a row colour). The host draws the result with `useExtension`.
+ * Any other `returns` is published but not offered to users, as in v1.
+ */
+export type ExtensionPointInput = { row: string; returns: string; label?: string; describe?: string };
+export const EXTENSION_RETURNS = ["number", "text", "tone"] as const;
+export type ExtensionReturns = (typeof EXTENSION_RETURNS)[number];
+
+export type SurfaceItemInput = {
+  label: string | LocalizedText;
+  /** Always shown: users cannot hide it. */
+  required?: boolean;
+};
+export const SURFACE_OPS = ["hide", "rename", "reorder"] as const;
+export type SurfaceOp = (typeof SURFACE_OPS)[number];
+/**
+ * A list on the host's own screens that users may arrange by asking (layer
+ * L2): menu entries, dashboard cards, table columns. The host draws it with
+ * `useSurface`. Hiding is tidying, never access control.
+ */
+export type SurfaceInput = {
+  /** Where it is, in words, for proposal cards ("in the sidebar menu"). */
+  label?: string;
+  describe?: string;
+  items: Record<string, SurfaceItemInput>;
+  /** What users may do. Omit for all three. */
+  allow?: SurfaceOp[];
+};
 export type RoleInput = { reads?: "*" | string[]; intents?: "*" | string[]; workspace?: boolean };
 
 export type ContractInput = {
@@ -156,8 +185,10 @@ export type ContractInput = {
   context?: Record<string, ContextInput>;
   slots?: Record<string, SlotInput>;
   components?: Record<string, ComponentInput>;
-  /** Deferred after v1 (Appendix C); accepted, published, and ignored by the validator. */
+  /** Host table rows users may add a computed number, label or row colour to by asking. */
   extensionPoints?: Record<string, ExtensionPointInput>;
+  /** Lists on the host's own screens that users may hide items from, rename or reorder by asking. */
+  surfaces?: Record<string, SurfaceInput>;
   /**
    * Typed tokens users may change by asking ("use our company colours").
    * Values only, never CSS text; the host turns them into styles (P6).
@@ -274,6 +305,26 @@ function checkContract(c: Contract): Problem[] {
   for (const [id, s] of Object.entries(c.slots)) {
     for (const k of s.context ?? []) if (!c.context[k]) out.push(problem(`slots.${id}.context`, "context", `context "${k}" is not declared`));
     if (!s.accepts?.length) out.push(problem(`slots.${id}.accepts`, "schema", "a slot accepts at least one kind"));
+  }
+  for (const [id, s] of Object.entries(c.surfaces ?? {})) {
+    const at = `surfaces.${id}`;
+    if (!DOTTED.test(id)) out.push(problem(at, "schema", "surface names look like nav.main"));
+    if (c.slots[id]) out.push(problem(at, "schema", "a name cannot be both a slot and a surface"));
+    if (!Object.keys(s.items ?? {}).length) out.push(problem(`${at}.items`, "schema", "a surface lists at least one item"));
+    for (const [item, i] of Object.entries(s.items ?? {})) {
+      if (!DOTTED.test(item)) out.push(problem(`${at}.items.${item}`, "schema", "item ids look like history or month.price"));
+      if (!i.label || (typeof i.label !== "string" && !i.label[c.defaultLocale]))
+        out.push(problem(`${at}.items.${item}.label`, "locale", `an item needs a label in ${c.defaultLocale}`));
+    }
+    if (s.allow && (!s.allow.length || s.allow.some((op) => !SURFACE_OPS.includes(op))))
+      out.push(problem(`${at}.allow`, "schema", `allow lists some of ${SURFACE_OPS.join(", ")}`));
+  }
+  for (const [id, p] of Object.entries(c.extensionPoints ?? {})) {
+    if (!(EXTENSION_RETURNS as readonly string[]).includes(p.returns)) continue;
+    const at = `extensionPoints.${id}`;
+    if (!DOTTED.test(id)) out.push(problem(at, "schema", "extension point names look like invoices.table.extra"));
+    if (!c.resources[p.row]) out.push(problem(`${at}.row`, "unknown_resource", `row must name a resource; "${p.row}" is not one`));
+    if (c.slots[id] || c.surfaces?.[id]) out.push(problem(at, "schema", "a name cannot be both an extension point and a slot or surface"));
   }
   for (const [name, t] of Object.entries(c.theme)) {
     if (!/^[a-z][a-zA-Z0-9]*$/.test(name)) out.push(problem(`theme.${name}`, "schema", "theme token names are camelCase words, e.g. brand"));

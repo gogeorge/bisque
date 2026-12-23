@@ -128,8 +128,8 @@ Any other model id works too. For customers promised zero data retention, use on
 | `packages/sql`             | `compileSql`, `runSql`, `serveSqlQuery`/`serveSqlDistinct`: the same queries as one parameterised statement in the host's Postgres, MySQL or SQLite database, scoped per tenant, with the in-memory executor's answers                                                                                                                                                                                               |
 | `packages/spec`            | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params, boards with metrics and series cards), formulas (`expr`), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol, automation schema and runner, theme-token validation and describer, templates (specs shared across tenants)                                                                       |
 | `packages/turbo`           | Bisque Turbo: the QuickJS interpreter for code artifacts, the contract-checked bridge (`contractHost`), the tree and CSS sanitizer, and the shadow-root surface they draw into                                                                                                                                                                                                                                       |
-| `packages/conductor`       | Hono service: propose-only tools (`propose_spec`, `propose_code`, `propose_theme`, `propose_automation`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; `Limiter` and `ProposalStore` seams; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
-| `packages/react`           | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, Composer with spec, theme and automation proposal cards, `ThemeControls`, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1), `remoteExecutor`                                                                                                                                                               |
+| `packages/conductor`       | Hono service: propose-only tools (`propose_spec`, `propose_patch`, `propose_code`, `propose_theme`, `propose_automation`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; `Limiter` and `ProposalStore` seams; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
+| `packages/react`           | `BisqueProvider`, `BisqueSlot`, `BisqueNav`/`BisquePage`, `useSurface`/`useExtension`/`BisqueCustomize`, Composer with spec, patch, theme and automation proposal cards, `ThemeControls`, SVG renderers, host confirm, intent runner, `ArtifactStore` (memory, localStorage, Supabase; D1), `remoteExecutor`                                                                                                                                                               |
 | `packages/next`            | `defineBisque` re-export for `bisque.config.ts`; `@bisquejs/next/server`: `mintBisqueToken`, `createTokenRoute`, CSP helpers; `@bisquejs/next/conductor`: `conductorRoute()` mounts the conductor as route handlers                                                                                                                                                                                                  |
 | `packages/cli`             | `bisque init [--agent]`, `introspect --from supabase`, `review [--sign]`, `check`, `push`                                                                                                                                                                                                                                                                                                                            |
 | `packages/agent-kit`       | `agents.md` + `SKILL.md`: the coding-agent playbook that stops at the review sheet                                                                                                                                                                                                                                                                                                                                   |
@@ -269,6 +269,40 @@ people: {
 
 Contracts that declare none keep the same hash. Adding `disclose` to a field is a breaking change in `bisque check`, because saved views may show its values.
 
+## Patches to the host's own screens (L2)
+
+Where the contract offers it, users can change the app's own screens by asking: _"hide History and put Bills first"_, _"add a column with what is still to pay"_, _"mark overdue invoices red"_.
+
+```ts
+surfaces: {
+  "nav.main": {
+    label: "in the main menu",
+    items: { home: { label: "Home", required: true }, bills: { label: "Bills" }, history: { label: "History" } },
+    allow: ["hide", "rename", "reorder"], // the default
+  },
+},
+extensionPoints: {
+  "invoices.extra": { row: "invoices", returns: "number", label: "in the invoice list" }, // or "text" or "tone"
+},
+```
+
+The host draws its screen as before and asks Bisque what the user changed:
+
+```tsx
+const items = useSurface("nav.main"); // [{ id, label, original, hidden }] in the user's order
+const { columns, tone } = useExtension("invoices.extra"); // columns: [{ id, title, value(row), text(row) }]
+
+<BisqueCustomize target="nav.main" /> // the "Customize" button and the changes in force
+```
+
+- **A patch is data.** It hides, shows, renames or reorders a surface's items, or computes one number, label or tone per row with the same formulas and conditions as a view. It cannot add markup, reach another part of the page or change records.
+- **It is an artifact like any other:** checked by the host, described by code, previewed live on the real screen, private until shared, revised and undone as revisions. The team's patches apply first, then the user's own.
+- **Hiding is not access control.** Items marked `required` cannot be hidden. Keep your own checks on what each item opens.
+- **Aggregate-only fields** cannot be used in a cell, and a role needs read access to the rows.
+- `bisque check` reports patches that a contract change breaks, follows `renamedFrom` in cells, and treats narrowing a surface as breaking.
+
+Contracts that offer neither keep the same hash, and the model gets the `propose_patch` tool only for contracts that do. An extension point whose `returns` is anything else is published but not offered to users, as before.
+
 ## Bisque Turbo (code artifacts)
 
 Specs are data, so they can only draw what the catalog knows. **Bisque Turbo** is the L3 layer: any user, in any app Bisque is integrated in, can type `/turbo` in the composer, and the model then answers with a small JavaScript program instead, and the user can change almost anything about how a view looks and behaves (_"make the bars horizontal, add a search box, and let me click one to add a note"_). The trade is deliberate: a bad program can show something wrong inside its own box, but it never gets more access than a spec has.
@@ -288,8 +322,6 @@ With Turbo on, the 4caster stand-in answers view requests with a product leaderb
 
 Not yet built:
 
-- L2 patches (L3 code artifacts are Bisque Turbo, above);
-- extension points;
 - billing.
 
 Views still run only while open: the spec validator rejects `schedule`, `channel`, `cron` and `notify` in a view and points at automations instead. No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.

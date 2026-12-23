@@ -5,7 +5,9 @@ import {
   describeCodeDraft,
   describeDraft,
   validateAutomation,
+  describePatchDraft,
   validateCodeDraft,
+  validatePatchDraft,
   validateDraft,
   type ProposeRequest,
   type ProposeResponse,
@@ -434,6 +436,31 @@ function ProposalCheck({
         </div>
         <h4>Source (runs in the QuickJS sandbox; every query and write is checked by the host)</h4>
         <pre className="insp-json">{res.draft.source}</pre>
+      </>
+    );
+  }
+  if (res.type === "patch") {
+    const pv = validatePatchDraft(res.draft, manifest, { role: (role ?? "member") as Role });
+    const pd = describePatchDraft(res.draft, manifest, { locale });
+    return (
+      <>
+        <h4>Answer: a change to the app {res.repaired && <span className="insp-pill">repaired once</span>}</h4>
+        <Facts>
+          <Fact k="Proposal">{res.proposalId}</Fact>
+          <Fact k="Changes">{pd.placed}</Fact>
+          <Fact k="Host check">
+            {pv.ok ? <span className="insp-ok">passes the host's validator ({role ?? "member"})</span> : <span className="insp-err">rejected by the host</span>}
+          </Fact>
+          {res.note && <Fact k="Model note">{res.note}</Fact>}
+        </Facts>
+        <Problems list={pv.problems} />
+        <h4>What the user is shown (from code, not the model)</h4>
+        <div className="insp-describe">
+          <strong>{pd.title}</strong>
+          {pd.lines.map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+        </div>
       </>
     );
   }
