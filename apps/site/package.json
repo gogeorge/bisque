@@ -4,6 +4,9 @@
   "private": true,
   "description": "The website for teams adding Bisque to their app: homepage, sign up, dashboard and documentation",
   "type": "module",
+  "exports": {
+    "./rules": "./src/rules.ts"
+  },
   "scripts": {
     "dev": "vite --configLoader runner --port 5180 --strictPort",
     "build": "vite build --configLoader runner && pnpm --filter @bisquejs/demo build:hosted",

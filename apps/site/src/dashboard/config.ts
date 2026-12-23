@@ -23,8 +23,17 @@ export const appContractCode = (app: HostApp) => (app.contract ? contractCode(ap
 
 const provider = (p: AppSettings["providers"][number]) => PROVIDERS.find((x) => x.value === p) ?? PROVIDERS[0];
 
-export function envFile(app: HostApp): string {
+/** `conductorUrl` is set for an app on the hosted service, which holds the model keys and the limits itself. */
+export function envFile(app: HostApp, conductorUrl?: string): string {
   const s = app.settings;
+  if (conductorUrl)
+    return `${[
+      `# ${app.name} (${s.environment})`,
+      `${PRODUCT.envPrefix}APP=${app.id}`,
+      `${ENV.conductorUrl}=${conductorUrl}`,
+      `${ENV.publishableKey}=${app.publishableKey}`,
+      `${ENV.secretKey}=${app.secretKey || "your-secret-key"}`,
+    ].join("\n")}\n`;
   const L = [
     `# ${app.name} (${s.environment})`,
     `${PRODUCT.envPrefix}APP=${app.id}`,

@@ -23,7 +23,15 @@ jobs:
           MYSQL_ROOT_PASSWORD: test
         ports: ["33306:3306"]
         options: --health-cmd "mysqladmin ping -h127.0.0.1 -ptest" --health-interval 5s --health-timeout 5s --health-retries 20
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["35432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
+      # Without it, apps/hosted runs its tests on Postgres inside the process.
+      BISQUE_TEST_POSTGRES_URL: postgres://postgres:test@127.0.0.1:35432/postgres
       # Without it, packages/sql skips its MySQL tests.
       BISQUE_TEST_MYSQL_URL: mysql://root:test@127.0.0.1:33306
     steps:
@@ -64,4 +72,5 @@ jobs:
             examples/demo/test-results
             apps/site/playwright-report
             apps/site/test-results
+            apps/hosted/test-results
           retention-days: 14

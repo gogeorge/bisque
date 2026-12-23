@@ -16,8 +16,10 @@ export type StoredContract = { manifest: ContractManifest; hash: string; review:
 
 /** Pushed contracts, keyed by app and hash. Contracts only: no data, no artifacts. */
 export interface ContractRegistry {
-  app(app: string): AppConfig | undefined;
-  apps(): AppConfig[];
+  app(app: string): AppConfig | undefined | Promise<AppConfig | undefined>;
+  apps(): AppConfig[] | Promise<AppConfig[]>;
+  /** Whether any app lists this browser origin. Set it when listing every app per request would be slow; `apps` is used otherwise. */
+  allowsOrigin?(origin: string): boolean | Promise<boolean>;
   get(app: string, hash: string): Promise<StoredContract | undefined>;
   put(c: StoredContract): Promise<void>;
 }

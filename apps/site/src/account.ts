@@ -1,134 +1,40 @@
 import { useSyncExternalStore } from "react";
-import { DEFAULT_MODEL } from "@bisquejs/core";
 import type { ReviewRecord } from "@bisquejs/cli/review";
-import type { AutomationsModel, ContractModel, RoleModel } from "./builder/model";
+import {
+  type Account,
+  type AppSettings,
+  type AttachedContract,
+  cap,
+  defaultNotifications,
+  defaultSettings,
+  EMAIL,
+  type HostApp,
+  type HostedState,
+  type Member,
+  MIN_PASSWORD,
+  normalizeEmail,
+  type Notifications,
+  originErrors,
+  type Push,
+  type Result,
+  slugify,
+  TEAM_ROLES,
+} from "./rules";
+
+export * from "./rules";
 
 /**
  * The simulated back end: accounts, sessions, teams and apps in this
  * browser's localStorage. Nothing here leaves the browser. Passwords are
  * checked for length and then dropped, never stored, so any password logs in
- * to an existing account. Replace this module to connect a real service; the
- * pages only use what it exports.
+ * to an existing account. backend.ts chooses between this and the hosted
+ * service; the pages read the state here in both cases.
  */
 
-export type Notifications = {
-  /** An automation keeps failing or has stopped working. */
-  automationAlerts: boolean;
-  /** A review sheet changed and needs signing again. */
-  reviewReminders: boolean;
-  /** Requests, tokens and limit hits, every Monday. */
-  weeklyUsage: boolean;
-  productNews: boolean;
-};
-
-export type Account = {
-  id: string;
-  name: string;
-  email: string;
-  company: string;
-  createdAt: string;
-  notifications: Notifications;
-  passwordChangedAt?: string;
-};
-
-/** Roles on this dashboard, for the people who build the app. Not the app's own users: those are in an app's Permissions. */
-export const TEAM_ROLES = [
-  { value: "owner", label: "Owner", describe: "Everything, including the team and deleting the account." },
-  { value: "admin", label: "Admin", describe: "Everything except deleting the account." },
-  { value: "developer", label: "Developer", describe: "Builds the integration: contract, settings and secret keys." },
-  { value: "viewer", label: "Viewer", describe: "Reads apps and settings. Can't see secret keys." },
-] as const;
-export type TeamRole = (typeof TEAM_ROLES)[number]["value"];
-
-export const TEAM_ABILITIES = [
-  { id: "view", label: "See apps, settings and activity", roles: ["owner", "admin", "developer", "viewer"] },
-  { id: "secret", label: "Reveal and copy secret keys", roles: ["owner", "admin", "developer"] },
-  { id: "settings", label: "Change contracts, permissions, features and limits", roles: ["owner", "admin", "developer"] },
-  { id: "sign", label: "Sign review sheets and push contracts", roles: ["owner", "admin"] },
-  { id: "keys", label: "Rotate keys, add and delete apps", roles: ["owner", "admin"] },
-  { id: "team", label: "Invite people and change their roles", roles: ["owner", "admin"] },
-  { id: "account", label: "Delete the account", roles: ["owner"] },
-] as const satisfies readonly { id: string; label: string; roles: readonly TeamRole[] }[];
-
-export type Member = {
-  id: string;
-  /** The account whose team this is. */
-  teamOf: string;
-  email: string;
-  name: string;
-  role: Exclude<TeamRole, "owner">;
-  status: "invited";
-  invitedAt: string;
-};
-
-export const PROVIDERS = [
-  { value: "anthropic", label: "Anthropic", model: DEFAULT_MODEL, key: "ANTHROPIC_API_KEY", className: "AnthropicProvider" },
-  { value: "openai", label: "OpenAI", model: "gpt-4o-mini", key: "OPENAI_API_KEY", className: "OpenAIProvider" },
-  { value: "gemini", label: "Google Gemini", model: "gemini-2.5-flash", key: "GEMINI_API_KEY", className: "GeminiProvider" },
-] as const;
-export type Provider = (typeof PROVIDERS)[number]["value"];
-
-export const DEFAULT_LIMITS = { userPerMinute: 20, tenantPerMinute: 120, tokensPerDay: 5_000_000 };
-
-export type AppSettings = {
-  environment: "development" | "production";
-  features: { actions: boolean; themes: boolean; automations: boolean };
-  /** End-user roles in the host app. */
-  roles: RoleModel[];
-  automations: AutomationsModel;
-  /** Serve a contract only when its review sheet is signed. Always on in production. */
-  requireSignature: boolean;
-  /** Session token lifetime, 1 to 60 minutes. */
-  tokenMinutes: number;
-  /** Providers in the order they're tried; the first answers unless it fails. */
-  providers: Provider[];
-  models: Record<Provider, string>;
-  limits: typeof DEFAULT_LIMITS;
-};
-
-export type AttachedContract = { model: ContractModel; review: ReviewRecord | null; attachedAt: string };
-export type Push = { version: string; hash: string; at: string; by: string };
-export type Activity = { at: string; who: string; what: string };
-
-export type HostApp = {
-  id: string;
-  name: string;
-  ownerId: string;
-  origins: string[];
-  publishableKey: string;
-  secretKey: string;
-  /** Ids of the setup steps ticked off by hand. */
-  done: string[];
-  createdAt: string;
-  settings: AppSettings;
-  contract: AttachedContract | null;
-  pushes: Push[];
-  activity: Activity[];
-};
-
-type State = { accounts: Account[]; apps: HostApp[]; members: Member[]; session: string | null };
-export type Result<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
+type State = { accounts: Account[]; apps: HostApp[]; members: Member[]; session: string | null; hosted?: HostedState["hosted"] };
 
 const KEY = "bisque.site.v1";
 const EMPTY: State = { accounts: [], apps: [], members: [], session: null };
-
-export const defaultNotifications = (): Notifications => ({ automationAlerts: true, reviewReminders: true, weeklyUsage: false, productNews: false });
-
-export const defaultSettings = (): AppSettings => ({
-  environment: "development",
-  features: { actions: true, themes: true, automations: false },
-  roles: [
-    { name: "owner", reads: "*", intents: "*", workspace: true },
-    { name: "admin", reads: "*", intents: "*", workspace: true },
-    { name: "member", reads: "*", intents: "*", workspace: false },
-  ],
-  automations: { cadence: "day", channels: ["email"], roles: "*", maxPerUser: 20, timeZone: "UTC", intents: [] },
-  requireSignature: true,
-  tokenMinutes: 15,
-  providers: ["anthropic"],
-  models: Object.fromEntries(PROVIDERS.map((p) => [p.value, p.model])) as Record<Provider, string>,
-  limits: { ...DEFAULT_LIMITS },
-});
 
 /** Fills in what older saved data lacks, so an app made before settings existed still opens. */
 function normalizeApp(a: Partial<HostApp> & Pick<HostApp, "id" | "ownerId">): HostApp {
@@ -185,6 +91,12 @@ function write(next: State) {
   for (const l of listeners) l();
 }
 
+/** Shows what the hosted service says instead of this browser's own data. Nothing is stored. */
+export function hydrate(h: HostedState | null) {
+  state = h ? { accounts: [h.account], apps: h.apps, members: h.members, session: h.account.id, hosted: h.hosted } : EMPTY;
+  for (const l of listeners) l();
+}
+
 /** Forgets the in-memory copy, so the next read comes from storage. For tests. */
 export function resetForTest() {
   state = null;
@@ -192,11 +104,6 @@ export function resetForTest() {
 
 const randomHex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const fail = (errors: Record<string, string>) => ({ ok: false as const, errors });
-const normalizeEmail = (email: string) => email.trim().toLowerCase();
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export const MIN_PASSWORD = 8;
-
 /** A rough strength for the sign-up hint: length and variety, nothing cleverer. */
 export function passwordStrength(pw: string): { score: 0 | 1 | 2 | 3; label: string } {
   if (pw.length < MIN_PASSWORD) return { score: 0, label: pw ? `Too short: ${MIN_PASSWORD - pw.length} more character${MIN_PASSWORD - pw.length === 1 ? "" : "s"}` : "" };
@@ -329,41 +236,6 @@ export function removeMember(accountId: string, memberId: string) {
 
 // ── Apps ──────────────────────────────────────────────────────────────────
 
-export const slugify = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
-
-/** One origin per line or comma. Plain http is only accepted for localhost. */
-export function parseOrigins(text: string): { origins: string[]; bad: string[] } {
-  const origins: string[] = [];
-  const bad: string[] = [];
-  for (const entry of text.split(/[\s,]+/).filter(Boolean)) {
-    try {
-      const u = new URL(entry);
-      const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-      if (u.origin === "null" || u.origin !== entry.replace(/\/$/, "") || (u.protocol !== "https:" && !(u.protocol === "http:" && local))) bad.push(entry);
-      else if (!origins.includes(u.origin)) origins.push(u.origin);
-    } catch {
-      bad.push(entry);
-    }
-  }
-  return { origins, bad };
-}
-
-const originErrors = (text: string, environment: AppSettings["environment"]) => {
-  const { origins, bad } = parseOrigins(text);
-  if (bad.length) return { origins, error: `Not a valid origin: ${bad.join(", ")}. Use https://app.example.com, or http://localhost:3000 for development.` };
-  if (!origins.length) return { origins, error: "Add at least one origin, such as http://localhost:3000." };
-  const local = origins.filter((o) => o.startsWith("http://"));
-  if (environment === "production" && local.length) return { origins, error: `A production app only accepts https origins. Remove ${local.join(", ")}.` };
-  return { origins, error: null };
-};
-
 const newKeys = () => ({ publishableKey: `pk_fake_${randomHex(12)}`, secretKey: `sk_fake_${randomHex(24)}` });
 const actor = (accountId: string) => read().accounts.find((a) => a.id === accountId)?.name ?? "Someone";
 const logged = (a: HostApp, who: string, what: string): HostApp => ({ ...a, activity: [{ at: new Date().toISOString(), who, what }, ...a.activity].slice(0, 100) });
@@ -425,8 +297,6 @@ export function updateGeneral(ownerId: string, id: string, input: { name: string
   });
   return { ok: true, value: null };
 }
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Saves a settings change and notes it in the app's activity. Production always keeps signatures required. */
 export function updateSettings(ownerId: string, id: string, settings: AppSettings, what: string) {

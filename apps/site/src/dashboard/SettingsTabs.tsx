@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { MODEL_OPTIONS, PRODUCT, type ModelOption } from "@bisquejs/core";
-import { type AppSettings, DEFAULT_LIMITS, PROVIDERS, type Provider, updateSettings } from "../account";
+import { type AppSettings, DEFAULT_LIMITS, PROVIDERS, type Provider } from "../account";
+import { HOSTED, updateSettings, useHosted } from "../backend";
 import { automatable, buildContract, CHANNELS, emptyModel, extrasCode, NAME, type RoleModel } from "../builder/model";
 import { Callout } from "../builder/steps";
 import { Link } from "../router";
@@ -39,7 +40,7 @@ function useSettings(ctx: AppCtx, what: string) {
   const problem = draftProblem(ctx, draft);
   const changesContract = JSON.stringify(appExtras(draft)) !== JSON.stringify(appExtras(ctx.app.settings));
   const save = () => {
-    if (!problem) updateSettings(ctx.account.id, ctx.app.id, draft, what);
+    if (!problem) void updateSettings(ctx.account.id, ctx.app.id, draft, what);
   };
   return { draft, edit, dirty, reset, problem, save, changesContract };
 }
@@ -276,6 +277,7 @@ function zones(current: string) {
 }
 
 export function FeaturesTab(ctx: AppCtx) {
+  const hosted = useHosted();
   const { draft, edit, dirty, reset, problem, save, changesContract } = useSettings(ctx, "Changed features");
   const intents = ctx.app.contract?.model.intents ?? [];
   const a = draft.automations;
@@ -410,75 +412,86 @@ export function FeaturesTab(ctx: AppCtx) {
             </Section>
           )}
 
-          <Section title="Model" lede="The conductor tries providers in this order, and moves on only when one is down, rate-limited or missing its key.">
-            <ol className="providers">
-              {PROVIDERS.map((p) => {
-                const at = draft.providers.indexOf(p.value);
-                const used = at >= 0;
-                const move = (by: number) =>
-                  edit((s) => {
-                    const list = s.providers;
-                    const i = list.indexOf(p.value);
-                    const j = i + by;
-                    if (i < 0 || j < 0 || j >= list.length) return;
-                    [list[i], list[j]] = [list[j], list[i]];
-                  });
-                return (
-                  <li key={p.value} className={used ? "" : "provider-off"}>
-                    <label className="cf-check">
-                      <input
-                        type="checkbox"
-                        checked={used}
-                        onChange={(e) => edit((s) => void (s.providers = e.target.checked ? [...s.providers, p.value] : s.providers.filter((x) => x !== p.value)))}
-                      />
-                      <span>
-                        {p.label}
-                        {used && <span className="cf-badge provider-rank">{at === 0 ? "first" : `then #${at + 1}`}</span>}
-                      </span>
-                    </label>
-                    <div className="cf-field">
-                      <label htmlFor={`model-${p.value}`}>Model</label>
-                      {p.value === "anthropic" ? (
-                        <ModelChoice id={`model-${p.value}`} value={draft.models[p.value]} disabled={!used} onChange={(v) => edit((s) => void (s.models.anthropic = v))} />
-                      ) : (
+          {HOSTED && (
+            <Section title="Model" lede="Which model answers in this app. We call it for you, so you need no model key.">
+              <div className="cf-field">
+                <label htmlFor="model-anthropic">Model</label>
+                <ModelChoice id="model-anthropic" value={draft.models.anthropic} disabled={false} onChange={(v) => edit((s) => void (s.models.anthropic = v))} />
+              </div>
+              <p className="cf-hint">Records never reach it: the model sees the contract, the user's words and the values you mark shareable.</p>
+            </Section>
+          )}
+          {!HOSTED && (
+            <Section title="Model" lede="The conductor tries providers in this order, and moves on only when one is down, rate-limited or missing its key.">
+              <ol className="providers">
+                {PROVIDERS.map((p) => {
+                  const at = draft.providers.indexOf(p.value);
+                  const used = at >= 0;
+                  const move = (by: number) =>
+                    edit((s) => {
+                      const list = s.providers;
+                      const i = list.indexOf(p.value);
+                      const j = i + by;
+                      if (i < 0 || j < 0 || j >= list.length) return;
+                      [list[i], list[j]] = [list[j], list[i]];
+                    });
+                  return (
+                    <li key={p.value} className={used ? "" : "provider-off"}>
+                      <label className="cf-check">
                         <input
-                          id={`model-${p.value}`}
-                          className="mono"
-                          value={draft.models[p.value]}
-                          disabled={!used}
-                          onChange={(e) => edit((s) => void (s.models[p.value as Provider] = e.target.value))}
+                          type="checkbox"
+                          checked={used}
+                          onChange={(e) => edit((s) => void (s.providers = e.target.checked ? [...s.providers, p.value] : s.providers.filter((x) => x !== p.value)))}
                         />
+                        <span>
+                          {p.label}
+                          {used && <span className="cf-badge provider-rank">{at === 0 ? "first" : `then #${at + 1}`}</span>}
+                        </span>
+                      </label>
+                      <div className="cf-field">
+                        <label htmlFor={`model-${p.value}`}>Model</label>
+                        {p.value === "anthropic" ? (
+                          <ModelChoice id={`model-${p.value}`} value={draft.models[p.value]} disabled={!used} onChange={(v) => edit((s) => void (s.models.anthropic = v))} />
+                        ) : (
+                          <input
+                            id={`model-${p.value}`}
+                            className="mono"
+                            value={draft.models[p.value]}
+                            disabled={!used}
+                            onChange={(e) => edit((s) => void (s.models[p.value as Provider] = e.target.value))}
+                          />
+                        )}
+                      </div>
+                      {used && draft.providers.length > 1 && (
+                        <span className="provider-move">
+                          <button type="button" className="btn btn-quiet btn-small" disabled={at === 0} onClick={() => move(-1)} aria-label={`Move ${p.label} up`}>
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-quiet btn-small"
+                            disabled={at === draft.providers.length - 1}
+                            onClick={() => move(1)}
+                            aria-label={`Move ${p.label} down`}
+                          >
+                            ↓
+                          </button>
+                        </span>
                       )}
-                    </div>
-                    {used && draft.providers.length > 1 && (
-                      <span className="provider-move">
-                        <button type="button" className="btn btn-quiet btn-small" disabled={at === 0} onClick={() => move(-1)} aria-label={`Move ${p.label} up`}>
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-quiet btn-small"
-                          disabled={at === draft.providers.length - 1}
-                          onClick={() => move(1)}
-                          aria-label={`Move ${p.label} down`}
-                        >
-                          ↓
-                        </button>
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-            <p className="cf-hint">Records never reach any of them: the model sees the contract, the user's words and the values you mark shareable.</p>
-          </Section>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="cf-hint">Records never reach any of them: the model sees the contract, the user's words and the values you mark shareable.</p>
+            </Section>
+          )}
         </div>
         <CodePanel
           title="What this writes"
           files={[
             { name: PRODUCT.configFile, code: snippet(ctx, draft) },
-            { name: "conductor route", code: conductorCode({ ...ctx.app, settings: draft }) },
-            { name: ".env", code: envFile({ ...ctx.app, settings: draft }) },
+            ...(HOSTED ? [] : [{ name: "conductor route", code: conductorCode({ ...ctx.app, settings: draft }) }]),
+            { name: ".env", code: envFile({ ...ctx.app, settings: draft }, hosted?.conductorUrl) },
           ]}
         />
       </div>
@@ -490,6 +503,7 @@ export function FeaturesTab(ctx: AppCtx) {
 // ── Limits ────────────────────────────────────────────────────────────────
 
 export function LimitsTab(ctx: AppCtx) {
+  const hosted = useHosted();
   const { draft, edit, dirty, reset, problem, save } = useSettings(ctx, "Changed limits");
   const l = draft.limits;
   const isDefault = JSON.stringify(l) === JSON.stringify(DEFAULT_LIMITS);
@@ -538,15 +552,18 @@ export function LimitsTab(ctx: AppCtx) {
           {l.userPerMinute > l.tenantPerMinute && (
             <Callout tone="info">One user can never go past the tenant's limit, so the per-user limit is effectively {l.tenantPerMinute}.</Callout>
           )}
-          <p className="cf-hint">
-            The built-in limiter counts per process. To limit across instances, give the conductor a shared <code>Limiter</code>. <Link to="/docs/operations">More on limits</Link>
-          </p>
+          {!HOSTED && (
+            <p className="cf-hint">
+              The built-in limiter counts per process. To limit across instances, give the conductor a shared <code>Limiter</code>.{" "}
+              <Link to="/docs/operations">More on limits</Link>
+            </p>
+          )}
         </Section>
         <CodePanel
           title="What this writes"
           files={[
-            { name: ".env", code: envFile({ ...ctx.app, settings: draft }) },
-            { name: "conductor route", code: conductorCode({ ...ctx.app, settings: draft }) },
+            { name: ".env", code: envFile({ ...ctx.app, settings: draft }, hosted?.conductorUrl) },
+            ...(HOSTED ? [] : [{ name: "conductor route", code: conductorCode({ ...ctx.app, settings: draft }) }]),
           ]}
         />
       </div>
@@ -559,17 +576,18 @@ const usd = (n: number) => `$${n < 1 ? n.toFixed(2) : n}`;
 
 /** One choice per price, and room for any other model id. */
 function ModelChoice({ id, value, disabled, onChange }: { id: string; value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const allowed = useHosted()?.billing.plan?.models;
   const known: ModelOption | undefined = MODEL_OPTIONS.find((o) => o.id === value);
   const long = known?.longPrompt;
   return (
     <>
       <select id={id} value={known ? value : "other"} disabled={disabled} onChange={(e) => onChange(e.target.value === "other" ? "" : e.target.value)}>
         {MODEL_OPTIONS.map((o) => (
-          <option key={o.id} value={o.id}>
+          <option key={o.id} value={o.id} disabled={!!allowed && !allowed.includes(o.id)}>
             {o.label}: {usd(o.price.input)} in, {usd(o.price.output)} out
           </option>
         ))}
-        <option value="other">Another model id</option>
+        {!HOSTED && <option value="other">Another model id</option>}
       </select>
       {!known && <input className="mono" aria-label="Model id" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />}
       <span className="cf-hint">

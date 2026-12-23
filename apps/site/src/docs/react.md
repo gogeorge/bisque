@@ -113,7 +113,7 @@ If your contract declares [surfaces or extension points](/docs/contract#your-own
 const items = useSurface("nav.main"); // [{ id, label, original, hidden }] in the user's order
 const { columns, tone } = useExtension("invoices.extra"); // columns: [{ id, title, value(row), text(row) }]
 
-<BisqueCustomize target="nav.main" /> // the "Customize" button and the changes in force
+<BisqueCustomize target="nav.main" />; // the "Customize" button and the changes in force
 ```
 
 Pass `useExtension` rows that use the contract's field names. A row without a field the change reads gets an empty cell. `tone(row)` returns `"bad"`, `"warn"`, `"good"` or nothing, and your styles decide what each looks like.

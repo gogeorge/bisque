@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { currentAccount, logIn, passwordStrength, safeNext, signUp } from "../account";
+import { currentAccount, passwordStrength, safeNext } from "../account";
+import { HOSTED, logIn, signUp } from "../backend";
 import { Link, navigate, useLocation } from "../router";
 import { usePageTitle } from "../usePageTitle";
 
@@ -34,7 +35,7 @@ export function Field({ label, name, type = "text", autoComplete, error, hint, v
   );
 }
 
-const PASSWORD_NOTE = "This is a simulation: your password is only checked here, then discarded. Don't use a real one.";
+const PASSWORD_NOTE = HOSTED ? undefined : "This is a simulation: your password is only checked here, then discarded. Don't use a real one.";
 
 function useRedirectIfSignedIn(next: string) {
   useEffect(() => {
@@ -58,9 +59,9 @@ export function SignUp() {
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
   const strength = passwordStrength(form.password);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = signUp(form);
+    const r = await signUp(form);
     if (r.ok) navigate(next);
     else {
       setErrors(r.errors);
@@ -121,9 +122,9 @@ export function LogIn() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = logIn(form);
+    const r = await logIn(form);
     if (r.ok) navigate(next);
     else {
       setErrors(r.errors);
@@ -134,7 +135,7 @@ export function LogIn() {
   return (
     <div className="auth">
       <h1>Log in</h1>
-      <p className="auth-lede">Accounts only exist in the browser you created them in.</p>
+      {!HOSTED && <p className="auth-lede">Accounts only exist in the browser you created them in.</p>}
       <form onSubmit={submit} noValidate>
         <Field label="Email" name="email" type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email} />
         <Field
@@ -145,12 +146,17 @@ export function LogIn() {
           value={form.password}
           onChange={set("password")}
           error={errors.password}
-          hint="This is a simulation: any password works for an existing account."
+          hint={HOSTED ? undefined : "This is a simulation: any password works for an existing account."}
         />
         <button type="submit" className="btn btn-wide">
           Log in
         </button>
       </form>
+      {HOSTED && (
+        <p className="auth-switch">
+          <Link to="/forgot">Forgot your password?</Link>
+        </p>
+      )}
       <p className="auth-switch">
         New here? <Link to={`/signup${next === "/dashboard" ? "" : `?next=${encodeURIComponent(next)}`}`}>Create an account</Link>
       </p>

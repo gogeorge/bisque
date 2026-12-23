@@ -355,6 +355,7 @@ export function ReviewStep({
   onSign,
   code,
   signer = "",
+  fixedSigner = false,
   next,
 }: {
   model: ContractModel;
@@ -365,6 +366,8 @@ export function ReviewStep({
   code: string;
   /** Who is signing, when the page knows. */
   signer?: string;
+  /** The person is signed in, so the signature takes their name and nobody types another. */
+  fixedSigner?: boolean;
   /** Shown once signed, in place of the playground's "take it to your app". */
   next?: ReactNode;
 }) {
@@ -459,12 +462,14 @@ export function ReviewStep({
             if (ready) onSign(signReview(manifest, hash, items, name.trim()));
           }}
         >
-          <div className="cf-field">
-            <label htmlFor="wt-signer">Your name or email</label>
-            <input id="wt-signer" value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder={`you@${model.app}`} />
-          </div>
+          {!fixedSigner && (
+            <div className="cf-field">
+              <label htmlFor="wt-signer">Your name or email</label>
+              <input id="wt-signer" value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} placeholder={`you@${model.app}`} />
+            </div>
+          )}
           <button type="submit" className="btn" disabled={!ready}>
-            Sign the review
+            {fixedSigner ? `Sign as ${signer}` : "Sign the review"}
           </button>
           {!ready && (
             <p className="cf-hint">

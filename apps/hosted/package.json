@@ -1,0 +1,36 @@
+{
+  "name": "@bisquejs/hosted",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The hosted service: accounts, teams, app keys, the shared conductor and Stripe billing",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm build:site && tsx dev.ts",
+    "build": "pnpm build:site && pnpm build:server",
+    "build:site": "VITE_BISQUE_HOSTED=1 pnpm --filter @bisquejs/site exec vite build --configLoader runner --outDir ../hosted/dist/site --emptyOutDir && pnpm --filter @bisquejs/demo exec vite build --configLoader runner --mode hosted --outDir ../../apps/hosted/dist/site/demo --emptyOutDir",
+    "build:server": "esbuild src/serve.ts --bundle --platform=node --format=esm --outfile=dist/serve.js --external:pg-native \"--banner:js=import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "start": "node dist/serve.js",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@bisquejs/conductor": "workspace:*",
+    "@bisquejs/contract": "workspace:*",
+    "@bisquejs/core": "workspace:*",
+    "@bisquejs/site": "workspace:*",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^4.13.28",
+    "nodemailer": "^11.0.0",
+    "pg": "^8.23.1",
+    "stripe": "^23.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@electric-sql/pglite": "0.5.16",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15"
+  }
+}

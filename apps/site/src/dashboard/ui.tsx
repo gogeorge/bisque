@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { contractHash, type ContractManifest } from "@bisquejs/contract";
 import { CopyButton } from "../Copy";
-import { Link } from "../router";
+import { resendVerification, switchTeam, useHosted } from "../backend";
+import { Link, navigate } from "../router";
 
 /** A labelled on/off switch. It's a checkbox underneath, so forms and screen readers treat it as one. */
 export function Switch({ label, hint, checked, onChange, disabled }: { label: string; hint?: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -164,13 +165,15 @@ export function useHash(manifest: ContractManifest | null) {
 export const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Apps, Team and Account: the dashboard's own sections. */
-export function DashNav({ current }: { current: "apps" | "team" | "account" }) {
+export function DashNav({ current }: { current: "apps" | "team" | "account" | "billing" }) {
+  const hosted = useHosted();
   const items = [
     { id: "apps", to: "/dashboard", label: "Apps" },
     { id: "team", to: "/dashboard/team", label: "Team" },
+    ...(hosted ? ([{ id: "billing", to: "/dashboard/billing", label: "Billing" }] as const) : []),
     { id: "account", to: "/dashboard/account", label: "Account" },
   ] as const;
-  return (
+  const nav = (
     <nav className="dash-tabs dash-nav" aria-label="Dashboard">
       <ul>
         {items.map((i) => (
@@ -182,5 +185,47 @@ export function DashNav({ current }: { current: "apps" | "team" | "account" }) {
         ))}
       </ul>
     </nav>
+  );
+  if (!hosted) return nav;
+  return (
+    <>
+      {hosted.teams.length > 1 && (
+        <p className="team-switch">
+          <label htmlFor="team-switch">Team</label>
+          <select
+            id="team-switch"
+            value={hosted.team}
+            onChange={async (e) => {
+              await switchTeam(e.target.value);
+              navigate("/dashboard");
+            }}
+          >
+            {hosted.teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({t.role})
+              </option>
+            ))}
+          </select>
+        </p>
+      )}
+      {!hosted.verified && <VerifyNotice />}
+      {nav}
+    </>
+  );
+}
+
+function VerifyNotice() {
+  const [sent, setSent] = useState(false);
+  return (
+    <p className="verify-notice">
+      Confirm your email address to switch on the assistant and invite people. The link is in your inbox.{" "}
+      {sent ? (
+        <span role="status">Sent again.</span>
+      ) : (
+        <button type="button" className="link-button" onClick={async () => setSent((await resendVerification()).ok)}>
+          Send it again
+        </button>
+      )}
+    </p>
   );
 }

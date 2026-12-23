@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { sharedFieldKeys } from "@bisquejs/contract";
 import { PRODUCT } from "@bisquejs/core";
-import { attachContract, detachContract, recordPush, signContract } from "../account";
+import { attachContract, detachContract, HOSTED, recordPush, signContract } from "../backend";
 import type { ContractModel } from "../builder/model";
 import { sampleModel } from "../builder/model";
 import { Callout, ReviewStep } from "../builder/steps";
@@ -226,6 +226,7 @@ export function ContractTab({ account, app, built, manifest, hash }: AppCtx) {
             hash={hash}
             signed={review}
             signer={account.name}
+            fixedSigner={HOSTED}
             code={appContractCode(app)}
             onSign={(r) => (r ? signContract(account.id, app.id, r) : attachContract(account.id, app.id, { model, review: null }, "Removed the review signature"))}
             next={<p>You can push this version below.</p>}
@@ -255,7 +256,7 @@ export function ContractTab({ account, app, built, manifest, hash }: AppCtx) {
                 className="btn"
                 disabled={!!pushBlock}
                 aria-describedby="push-why"
-                onClick={() => hash && recordPush(account.id, app.id, { version: model.version, hash })}
+                onClick={() => hash && recordPush(account.id, app.id, { version: model.version, hash }, manifest)}
               >
                 Push {model.version}
               </button>

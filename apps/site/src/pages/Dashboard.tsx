@@ -1,10 +1,12 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { PRODUCT } from "@bisquejs/core";
-import { type Account, type AppSettings, appsOf, createApp, teamOf, useAccount, useAccountState } from "../account";
+import { type Account, type AppSettings, appsOf, teamOf, useAccount, useAccountState } from "../account";
+import { createApp, HOSTED, useCan } from "../backend";
 import { buildContract } from "../builder/model";
 import { readPlayground } from "../builder/store";
 import { AccountSettings } from "../dashboard/AccountSettings";
 import { APP_TABS, type AppTab, AppPage } from "../dashboard/AppPage";
+import { Billing } from "../dashboard/Billing";
 import { Team } from "../dashboard/Team";
 import { DashNav } from "../dashboard/ui";
 import { Link, navigate, useLocation } from "../router";
@@ -25,12 +27,14 @@ export function Dashboard({ path }: { path: string }) {
   if (path === "/dashboard/new") return <NewApp account={account} />;
   if (path === "/dashboard/team") return <Team account={account} />;
   if (path === "/dashboard/account") return <AccountSettings account={account} />;
+  if (HOSTED && path === "/dashboard/billing") return <Billing account={account} />;
   return <Overview account={account} />;
 }
 
 function Overview({ account }: { account: Account }) {
   usePageTitle("Dashboard");
   const apps = appsOf(account.id);
+  const canAdd = useCan()("keys");
   const playground = readPlayground();
   const team = teamOf(account.id);
   return (
@@ -40,7 +44,7 @@ function Overview({ account }: { account: Account }) {
           <p className="eyebrow">{account.company}</p>
           <h1>Your apps</h1>
         </div>
-        {apps.length > 0 && (
+        {apps.length > 0 && canAdd && (
           <Link to="/dashboard/new" className="btn">
             Add an app
           </Link>
@@ -120,9 +124,9 @@ function NewApp({ account }: { account: Account }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const first = appsOf(account.id).length === 0;
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = createApp(account.id, {
+    const r = await createApp(account.id, {
       name,
       origins,
       environment,

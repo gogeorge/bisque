@@ -109,6 +109,59 @@ textarea {
   text-align: center;
 }
 
+.problem-bar {
+  background: var(--surface);
+  border-bottom: 2px solid #b3261e;
+  padding: 10px 32px;
+  text-align: center;
+  font-size: 15px;
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--ink, currentColor);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.verify-notice,
+.team-switch {
+  font-size: 15px;
+  margin: 0 0 16px;
+}
+.verify-notice {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+.team-switch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.plan-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+.plan-cards ul {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  font-size: 15px;
+}
+.plan-cards [data-current] {
+  border-color: var(--ink);
+}
+.plan-price {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
 .site-head {
   position: sticky;
   top: 0;

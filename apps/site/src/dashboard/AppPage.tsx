@@ -1,7 +1,8 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { type ContractManifest, toManifest } from "@bisquejs/contract";
 import { ENV } from "@bisquejs/core";
-import { type Account, deleteApp, type HostApp, rotateKeys, toggleStep, updateGeneral } from "../account";
+import type { Account, HostApp } from "../account";
+import { deleteApp, HOSTED, rotateKeys, secretOf, toggleStep, updateGeneral, useCan, useHosted } from "../backend";
 import type { Built } from "../builder/model";
 import { CopyButton } from "../Copy";
 import { Link, navigate } from "../router";
@@ -9,6 +10,7 @@ import { SETUP_STEPS } from "../steps";
 import { usePageTitle } from "../usePageTitle";
 import { Field } from "../pages/Auth";
 import { appContract, envFile } from "./config";
+import { usd } from "./Billing";
 import { ContractTab } from "./ContractTab";
 import { FeaturesTab, LimitsTab, PermissionsTab } from "./SettingsTabs";
 import { Section, useHash, when } from "./ui";
@@ -85,22 +87,23 @@ export function AppPage({ account, app, tab }: { account: Account; app: HostApp;
   );
 }
 
-function KeyRow({ label, value, secret }: { label: string; value: string; secret?: boolean }) {
-  const [shown, setShown] = useState(!secret);
+/** `secret` fetches the key when someone asks for it. */
+function KeyRow({ label, value, secret }: { label: string; value?: string; secret?: () => Promise<string | null> }) {
+  const [shown, setShown] = useState<string | null>(value ?? null);
   return (
     <div className="key-row">
       <dt>
         <code>{label}</code>
       </dt>
       <dd>
-        <code className="key-value">{shown ? value : `${value.slice(0, 8)}${"•".repeat(20)}`}</code>
+        <code className="key-value">{shown ?? `sk_${HOSTED ? "live" : "fake"}_${"•".repeat(20)}`}</code>
         <span className="key-actions">
           {secret && (
-            <button type="button" className="link-button" onClick={() => setShown((s) => !s)}>
+            <button type="button" className="link-button" onClick={async () => setShown(shown ? null : await secret())}>
               {shown ? "Hide" : "Reveal"}
             </button>
           )}
-          <CopyButton text={value} className="link-button" />
+          <CopyButton text={value ?? secret ?? ""} className="link-button" />
         </span>
       </dd>
     </div>
@@ -110,6 +113,9 @@ function KeyRow({ label, value, secret }: { label: string; value: string; secret
 function Overview({ account, app, built, hash }: AppCtx) {
   const auto = autoSteps(app, built, hash);
   const done = SETUP_STEPS.filter((s) => (s.id in auto ? auto[s.id] : app.done.includes(s.id))).length;
+  const hosted = useHosted();
+  const seesSecret = useCan()("secret");
+  const used = hosted?.usage[app.id];
   const live = app.pushes[0];
   const to = (tab: AppTab) => `/dashboard/apps/${app.id}/${tab}`;
   const signed = auto.review ? app.contract?.review : null;
@@ -188,13 +194,20 @@ function Overview({ account, app, built, hash }: AppCtx) {
         <div className="dash-side">
           <section className="panel" aria-labelledby="keys-heading">
             <h2 id="keys-heading">Keys</h2>
-            <p className="panel-lede">Placeholders for now. They won't work against a real conductor.</p>
+            <p className="panel-lede">{HOSTED ? "Keep the secret key on your server." : "Placeholders for now. They won't work against a real conductor."}</p>
             <dl className="keys">
               <KeyRow label={ENV.publishableKey} value={app.publishableKey} />
-              <KeyRow label={ENV.secretKey} value={app.secretKey} secret />
+              {seesSecret && <KeyRow key={app.publishableKey} label={ENV.secretKey} secret={() => secretOf(app)} />}
             </dl>
             <div className="panel-actions">
-              <CopyButton text={envFile(app)} label="Copy as .env" className="btn btn-quiet btn-small" />
+              <CopyButton
+                text={async () => {
+                  const secretKey = seesSecret ? await secretOf(app) : "";
+                  return secretKey === null ? null : envFile({ ...app, secretKey }, hosted?.conductorUrl);
+                }}
+                label="Copy as .env"
+                className="btn btn-quiet btn-small"
+              />
             </div>
           </section>
 
@@ -215,7 +228,10 @@ function Overview({ account, app, built, hash }: AppCtx) {
           <section className="panel" aria-labelledby="usage-heading">
             <h2 id="usage-heading">Usage</h2>
             <p className="panel-lede">
-              This preview doesn't run a conductor, so there's no usage to show. Limits are{" "}
+              {HOSTED
+                ? `This month: ${(used?.requests ?? 0).toLocaleString("en")} requests, ${(used?.tokens ?? 0).toLocaleString("en")} tokens, ${usd(used?.costUsd ?? 0)} of model use at list price.`
+                : "This preview doesn't run a conductor, so there's no usage to show."}{" "}
+              Limits are{" "}
               <Link to={to("limits")}>
                 {app.settings.limits.userPerMinute} requests a minute per user and {app.settings.limits.tokensPerDay.toLocaleString("en")} tokens a day
               </Link>
@@ -256,9 +272,9 @@ function GeneralTab({ account, app }: AppCtx) {
   const [confirming, setConfirming] = useState<"rotate" | "delete" | null>(null);
   const [typed, setTyped] = useState("");
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = updateGeneral(account.id, app.id, form);
+    const r = await updateGeneral(account.id, app.id, form);
     setSaved(r.ok);
     if (!r.ok) {
       setErrors(r.errors);
@@ -348,7 +364,7 @@ function GeneralTab({ account, app }: AppCtx) {
                   type="button"
                   className="btn btn-small"
                   onClick={() => {
-                    rotateKeys(account.id, app.id);
+                    void rotateKeys(account.id, app.id);
                     setConfirming(null);
                   }}
                 >
@@ -374,9 +390,8 @@ function GeneralTab({ account, app }: AppCtx) {
                   type="button"
                   className="btn btn-danger btn-small"
                   disabled={typed.trim() !== app.id}
-                  onClick={() => {
-                    deleteApp(account.id, app.id);
-                    navigate("/dashboard");
+                  onClick={async () => {
+                    if ((await deleteApp(account.id, app.id))?.ok !== false) navigate("/dashboard");
                   }}
                 >
                   Delete app

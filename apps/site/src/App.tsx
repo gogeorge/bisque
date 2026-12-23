@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react";
 import { PRODUCT } from "@bisquejs/core";
-import { logOut, useAccount } from "./account";
+import { useAccount } from "./account";
+import { HOSTED, logOut, setProblem, useProblem } from "./backend";
 import { Mark } from "./Mark";
 import { Dashboard } from "./pages/Dashboard";
 import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
 import { LogIn, SignUp } from "./pages/Auth";
+import { Forgot, Invite, Reset, Verify } from "./pages/AccountLinks";
 import { Playground } from "./pages/Playground";
 import { Link, navigate, useLocation } from "./router";
 
@@ -33,8 +35,8 @@ function Header() {
               <button
                 type="button"
                 className="link-button"
-                onClick={() => {
-                  logOut();
+                onClick={async () => {
+                  await logOut();
                   navigate("/");
                 }}
               >
@@ -86,10 +88,29 @@ function NotFound() {
   );
 }
 
+function Problem() {
+  const problem = useProblem();
+  if (!problem) return null;
+  return (
+    <div className="problem-bar" role="alert">
+      {problem}{" "}
+      <button type="button" className="link-button" onClick={() => setProblem(null)}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
 function Route({ path }: { path: string }) {
   if (path === "/") return <Home />;
   if (path === "/signup") return <SignUp />;
   if (path === "/login") return <LogIn />;
+  if (HOSTED) {
+    if (path === "/verify") return <Verify />;
+    if (path === "/forgot") return <Forgot />;
+    if (path === "/reset") return <Reset />;
+    if (path === "/invite") return <Invite />;
+  }
   if (path === "/docs" || path.startsWith("/docs/")) return <Docs slug={path.slice("/docs/".length)} />;
   if (path === "/dashboard" || path.startsWith("/dashboard/")) return <Dashboard path={path} />;
   if (path === "/playground") return <Playground />;
@@ -101,6 +122,8 @@ export function App() {
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a problem belongs to the page it happened on.
+  useEffect(() => () => setProblem(null), [path]);
 
   // A new page: start at the top, or at the linked section, and move focus so screen readers follow.
   // biome-ignore lint/correctness/useExhaustiveDependencies: path is what makes this a new page, though the effect doesn't read it.
@@ -117,10 +140,13 @@ export function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <p className="preview-bar">
-        <strong>Preview.</strong> Sign-up and login are simulated and stay in this browser. Keys are placeholders.
-      </p>
+      {!HOSTED && (
+        <p className="preview-bar">
+          <strong>Preview.</strong> Sign-up and login are simulated and stay in this browser. Keys are placeholders.
+        </p>
+      )}
       <Header />
+      <Problem />
       <main id="main" ref={main} tabIndex={-1}>
         <Route path={path} />
       </main>

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "start",
+    "name": "Start",
+    "describe": "What a team has before it pays.",
+    "limits": { "apps": 1, "seats": 2, "requestsPerMonth": 100, "modelUsdPerMonth": 5 },
+    "models": ["haiku", "sonnet"]
+  },
+  {
+    "id": "team",
+    "name": "Team",
+    "describe": "For an app in production.",
+    "stripePrice": "price_REPLACE_WITH_YOUR_MONTHLY_PRICE",
+    "stripeMeteredPrice": "price_REPLACE_WITH_YOUR_METERED_PRICE",
+    "limits": { "apps": null, "seats": null, "requestsPerMonth": null, "modelUsdPerMonth": 500 }
+  }
+]

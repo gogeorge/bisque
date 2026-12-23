@@ -9,7 +9,7 @@ export async function copyText(text: string) {
   }
 }
 
-export function CopyButton({ text, label = "Copy", className = "copy" }: { text: string; label?: string; className?: string }) {
+export function CopyButton({ text, label = "Copy", className = "copy" }: { text: string | (() => Promise<string | null>); label?: string; className?: string }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -18,7 +18,8 @@ export function CopyButton({ text, label = "Copy", className = "copy" }: { text:
       type="button"
       className={className}
       onClick={async () => {
-        setState((await copyText(text)) ? "done" : "failed");
+        const value = typeof text === "string" ? text : await text();
+        setState(value !== null && (await copyText(value)) ? "done" : "failed");
         clearTimeout(timer.current);
         timer.current = setTimeout(() => setState("idle"), 1600);
       }}

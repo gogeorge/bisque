@@ -34,6 +34,8 @@ export type ConductorOptions = {
    * Called before every user-initiated model call (not repairs). Return a
    * message to refuse it, e.g. a plan without the feature or a daily cap.
    */
+  /** The model for this app or workspace, e.g. one an app's team chose. `model` answers when it returns nothing. */
+  modelFor?: (claims: TokenClaims) => ModelProvider | undefined | Promise<ModelProvider | undefined>;
   admit?: (claims: TokenClaims, callType: CallType) => Promise<string | null> | string | null;
   maxTokens?: number;
   effort?: Partial<Record<CallType, Effort>>;
@@ -76,8 +78,8 @@ type TurnCtx = { claims: TokenClaims; m: ContractManifest; hash: string; system:
  * the result for the host to re-validate and preview.
  */
 export class Conductor {
-  private readonly o: Required<Omit<ConductorOptions, "usage" | "effort" | "limiter" | "admit">> &
-    Pick<ConductorOptions, "usage" | "admit"> & { effort: Record<CallType, Effort>; limiter: Limiter | false };
+  private readonly o: Required<Omit<ConductorOptions, "usage" | "effort" | "limiter" | "admit" | "modelFor">> &
+    Pick<ConductorOptions, "usage" | "admit" | "modelFor"> & { effort: Record<CallType, Effort>; limiter: Limiter | false };
 
   constructor(opts: ConductorOptions) {
     this.o = {
@@ -96,7 +98,7 @@ export class Conductor {
     const token = authorization?.replace(/^Bearer\s+/i, "");
     if (!token) throw new ConductorError(401, "missing session token");
     const unverified = decodeApp(token);
-    const app = unverified && this.o.registry.app(unverified);
+    const app = unverified ? await this.o.registry.app(unverified) : undefined;
     if (!app) throw new ConductorError(401, "unknown app");
     const v = await verifyToken(token, app.secretKey, this.o.now());
     if (!v.ok) throw new ConductorError(401, `session token ${v.error}`);
@@ -105,7 +107,7 @@ export class Conductor {
 
   /** `bisque push`: stores a contract manifest, only with a review signed for exactly this hash. */
   async push(app: string, secret: string | undefined, body: unknown): Promise<{ hash: string; version: string }> {
-    const cfg = this.o.registry.app(app);
+    const cfg = await this.o.registry.app(app);
     if (!cfg || !secret || !constantTimeEqual(secret.replace(/^Bearer\s+/i, ""), cfg.secretKey)) throw new ConductorError(401, "bad secret key");
     const parsed = PushRequestSchema.safeParse(body);
     if (!parsed.success) throw new ConductorError(400, "bad push body");
@@ -189,10 +191,11 @@ export class Conductor {
   }
 
   private async call(claims: TokenClaims, m: ContractManifest, system: ModelRequest["system"], messages: ModelMessage[], callType: CallType) {
+    const model = (await this.o.modelFor?.(claims)) ?? this.o.model;
     const t0 = this.o.now();
     let res: ModelResponse;
     try {
-      res = await this.o.model.complete({ system, messages, tools: toolsFor(m), effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
+      res = await model.complete({ system, messages, tools: toolsFor(m), effort: this.o.effort[callType], maxTokens: this.o.maxTokens, callType });
     } catch (e) {
       // Status and class only: a provider's error text can echo the request.
       const status = (e as { status?: unknown }).status;
@@ -202,7 +205,7 @@ export class Conductor {
         app: claims.app,
         tenant: claims.tenant,
         callType,
-        provider: this.o.model.name,
+        provider: model.name,
         latencyMs: this.o.now() - t0,
         status: typeof status === "number" ? status : null,
         error: e instanceof Error ? e.constructor.name : "unknown",

@@ -1,22 +1,27 @@
 import { type FormEvent, useState } from "react";
-import { type Account, inviteMember, type Member, removeMember, setMemberRole, TEAM_ABILITIES, TEAM_ROLES, teamOf } from "../account";
+import { type Account, type Member, TEAM_ABILITIES, TEAM_ROLES, teamOf } from "../account";
+import { HOSTED, inviteMember, removeMember, setMemberRole, useCan, useHosted } from "../backend";
 import { Field } from "../pages/Auth";
 import { usePageTitle } from "../usePageTitle";
 import { DashNav, Section, when } from "./ui";
 
+const ABILITIES = TEAM_ABILITIES.filter((a) => HOSTED || !("hosted" in a));
 const INVITABLE = TEAM_ROLES.filter((r) => r.value !== "owner");
 
 export function Team({ account }: { account: Account }) {
   usePageTitle("Team");
+  const hosted = useHosted();
+  const can = useCan()("team");
+  const owner = hosted?.owner ?? { name: account.name, email: account.email, you: true };
   const members = teamOf(account.id);
   const [form, setForm] = useState<{ email: string; name: string; role: Member["role"] }>({ email: "", name: "", role: "developer" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const r = inviteMember(account.id, form);
+    const r = await inviteMember(account.id, form);
     if (r.ok) {
       setSent(r.value.email);
       setErrors({});
@@ -53,9 +58,9 @@ export function Team({ account }: { account: Account }) {
             <tbody>
               <tr>
                 <td>
-                  <strong>{account.name}</strong> <span className="cf-hint">(you)</span>
+                  <strong>{owner.name}</strong> {owner.you && <span className="cf-hint">(you)</span>}
                   <br />
-                  <span className="cf-hint">{account.email}</span>
+                  <span className="cf-hint">{owner.email}</span>
                 </td>
                 <td>Owner</td>
                 <td>Active</td>
@@ -76,7 +81,13 @@ export function Team({ account }: { account: Account }) {
                     <label className="visually-hidden" htmlFor={`role-${m.id}`}>
                       Role for {m.name || m.email}
                     </label>
-                    <select id={`role-${m.id}`} className="team-role" value={m.role} onChange={(e) => setMemberRole(account.id, m.id, e.target.value as Member["role"])}>
+                    <select
+                      id={`role-${m.id}`}
+                      className="team-role"
+                      value={m.role}
+                      disabled={!can}
+                      onChange={(e) => setMemberRole(account.id, m.id, e.target.value as Member["role"])}
+                    >
                       {INVITABLE.map((r) => (
                         <option key={r.value} value={r.value}>
                           {r.label}
@@ -85,10 +96,10 @@ export function Team({ account }: { account: Account }) {
                     </select>
                   </td>
                   <td>
-                    Invited <span className="cf-hint">{when(m.invitedAt)}</span>
+                    {m.status === "active" ? "Joined" : "Invited"} <span className="cf-hint">{when(m.invitedAt)}</span>
                   </td>
                   <td>
-                    {removing === m.id ? (
+                    {!can && m.email !== account.email ? null : removing === m.id ? (
                       <span className="panel-actions">
                         <button type="button" className="btn btn-danger btn-small" onClick={() => removeMember(account.id, m.id)}>
                           Remove
@@ -99,7 +110,7 @@ export function Team({ account }: { account: Account }) {
                       </span>
                     ) : (
                       <button type="button" className="cf-remove" onClick={() => setRemoving(m.id)}>
-                        Remove {m.name || m.email}
+                        {m.email === account.email ? "Leave the team" : `Remove ${m.name || m.email}`}
                       </button>
                     )}
                   </td>
@@ -109,41 +120,46 @@ export function Team({ account }: { account: Account }) {
           </table>
         </Section>
 
-        <Section title="Invite someone" lede="In this preview no email is sent: the invitation is kept here, in this browser.">
-          <form className="invite" onSubmit={submit} noValidate>
-            <Field
-              label="Email"
-              name="invite-email"
-              type="email"
-              autoComplete="off"
-              value={form.email}
-              onChange={(v) => setForm((f) => ({ ...f, email: v }))}
-              error={errors.email}
-            />
-            <Field label="Name (optional)" name="invite-name" autoComplete="off" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />
-            <div className="field">
-              <label htmlFor="invite-role">Role</label>
-              <select id="invite-role" value={form.role} aria-describedby="invite-role-h" onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as Member["role"] }))}>
-                {INVITABLE.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-              <p className="field-hint" id="invite-role-h">
-                {INVITABLE.find((r) => r.value === form.role)?.describe}
-              </p>
-            </div>
-            <button type="submit" className="btn">
-              Send invitation
-            </button>
-            {sent && (
-              <p className="saved-note" role="status">
-                Invited {sent}.
-              </p>
-            )}
-          </form>
-        </Section>
+        {can && (
+          <Section
+            title="Invite someone"
+            lede={HOSTED ? "We send them a link that works for seven days." : "In this preview no email is sent: the invitation is kept here, in this browser."}
+          >
+            <form className="invite" onSubmit={submit} noValidate>
+              <Field
+                label="Email"
+                name="invite-email"
+                type="email"
+                autoComplete="off"
+                value={form.email}
+                onChange={(v) => setForm((f) => ({ ...f, email: v }))}
+                error={errors.email}
+              />
+              <Field label="Name (optional)" name="invite-name" autoComplete="off" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} />
+              <div className="field">
+                <label htmlFor="invite-role">Role</label>
+                <select id="invite-role" value={form.role} aria-describedby="invite-role-h" onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as Member["role"] }))}>
+                  {INVITABLE.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="field-hint" id="invite-role-h">
+                  {INVITABLE.find((r) => r.value === form.role)?.describe}
+                </p>
+              </div>
+              <button type="submit" className="btn">
+                Send invitation
+              </button>
+              {sent && (
+                <p className="saved-note" role="status">
+                  Invited {sent}.
+                </p>
+              )}
+            </form>
+          </Section>
+        )}
 
         <Section title="What each role can do">
           <div className="matrix-wrap">
@@ -161,7 +177,7 @@ export function Team({ account }: { account: Account }) {
                 </tr>
               </thead>
               <tbody>
-                {TEAM_ABILITIES.map((a) => (
+                {ABILITIES.map((a) => (
                   <tr key={a.id}>
                     <th scope="row">{a.label}</th>
                     {TEAM_ROLES.map((r) => {

@@ -36,7 +36,7 @@ The model never receives a record. Neither does the conductor, apart from the tw
 - Native adapters for databases other than Postgres, MySQL and SQLite. Other server-side data goes through your own loader with `serveQuery`.
 - A hosted scheduler or email sender. Automations run on your scheduler and deliver through your channels.
 - Changes to parts of your screens that the contract does not list.
-- Billing.
+- A public hosted conductor with paid plans. The service is in the repository (`apps/hosted`) for whoever wants to run one, and this site is a preview of its dashboard.
 
 ## Next
 

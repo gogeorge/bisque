@@ -6,7 +6,7 @@ Before you start, [create an account](/signup) and add an app. Its page in the d
 
 > **The packages are on npm**, under the `{{scope}}` scope. Install the ones your plan lists, e.g. `npm i {{scope}}/react {{scope}}/next`, and the CLI with `npm i -D {{scope}}/cli`.
 
-> **There's no hosted conductor yet.** Dashboard keys are placeholders, and `{{conductorUrl}}` is a reserved address. To try this end to end, [run your own conductor](/docs/operations#run-a-conductor) and use the secret you give it.
+> **On the preview site, dashboard keys are placeholders**, and `{{conductorUrl}}` is a reserved address. To try this end to end, [run your own conductor](/docs/operations#run-a-conductor) and use the secret you give it.
 
 ## Scaffold and install
 

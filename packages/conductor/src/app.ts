@@ -31,7 +31,10 @@ export function createConductorApp(
     "/v1/*",
     cors({
       // Preflights carry no credentials, so allow any origin some registered app lists.
-      origin: (origin) => (opts.registry.apps().some((a) => a.allowedOrigins.includes(origin)) ? origin : null),
+      origin: async (origin) => {
+        const known = opts.registry.allowsOrigin ? await opts.registry.allowsOrigin(origin) : (await opts.registry.apps()).some((a) => a.allowedOrigins.includes(origin));
+        return known ? origin : null;
+      },
       allowHeaders: ["authorization", "content-type"],
       allowMethods: ["POST", "GET", "OPTIONS"],
       maxAge: 600,
