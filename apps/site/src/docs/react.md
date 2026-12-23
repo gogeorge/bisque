@@ -81,9 +81,9 @@ const result = await serveQuery(await req.json(), { manifest, role: session.role
 
 `serveQuery` validates the query against the contract and the role, then loads only the resources it touches. Results are cached per query until you call `executor.invalidate()`, for example after a write. The rows go only to your page, never to the conductor.
 
-### Data in Postgres
+### Data in a SQL database
 
-`serveQuery` loads each touched resource whole and filters it in memory. If your data is in Postgres, `serveSqlQuery` takes the same request and runs it as one parameterised statement in your database instead:
+`serveQuery` loads each touched resource whole and filters it in memory. If your data is in Postgres, MySQL or SQLite, `serveSqlQuery` takes the same request and runs it as one parameterised statement in your database instead:
 
 ```ts
 import { serveSqlDistinct, serveSqlQuery } from "{{scope}}/sql";
@@ -98,7 +98,8 @@ const result = await serveSqlQuery(await req.json(), { ...db, manifest, role: se
 const values = await serveSqlDistinct(resource, field, { ...db, manifest, role: session.role });
 ```
 
-- **Same answers.** Rows, totals, truncation and `match` resolution are what `serveQuery` returns over the same rows. The tests check this against the in-memory executor on a real Postgres.
+- **Same answers.** Rows, totals, truncation and `match` resolution are what `serveQuery` returns over the same rows. The tests check this against the in-memory executor on Postgres, MySQL and SQLite.
+- **Which database.** Postgres is the default. Add `dialect: "mysql"` (8.0.17 or later) or `dialect: "sqlite"` (3.39 or later) to `db` for the others. On MySQL, `DATETIME` columns are taken to hold UTC. On SQLite, `contains` ignores case for ASCII letters only.
 - **Values are always parameters.** Table and column names come from your contract and your `tables` map, and are quoted. Nothing the model or the browser writes reaches the statement text.
 - **Tenancy fails closed.** `scope` returns the tenant filter for each resource, and an empty filter is refused. Pass `scope: "database"` only when row-level security, or a schema or connection per tenant, already limits what the connection can read.
 - **Tables.** A resource reads the table of its own name unless `tables` names another table or view, or gives a subquery. Derived resources need one of these. Rename columns in a view; the query uses the contract's field names.

@@ -160,6 +160,7 @@ export const CodeDiagnosticsSchema = z
           "unknown_field",
           "undeclared_join",
           "undeclared_read",
+          "aggregate_only",
           "role_denied",
           "limit",
           "type",

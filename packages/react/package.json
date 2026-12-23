@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/react",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "BisqueProvider, BisqueSlot, Composer, renderers and intent runner",
   "license": "MIT",
   "author": "Crasi",

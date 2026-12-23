@@ -11,7 +11,7 @@ import { jsonlUsage } from "./usage";
  * Single-node conductor. Configuration:
  *   BISQUE_APPS        JSON array of { app, secretKey, allowedOrigins }, or
  *   BISQUE_APP + BISQUE_SECRET_KEY + BISQUE_ALLOWED_ORIGINS (comma-separated)
- *   BISQUE_MODEL       defaults to claude-opus-5-5
+ *   BISQUE_MODEL       a model id, or haiku, sonnet, opus (the default) or fable
  *   BISQUE_DATA_DIR    where pushed contracts and usage.jsonl live
  *   BISQUE_PROPOSALS_DIR  keeps open proposals in owner-only files here, not in
  *                      memory, so they survive a restart. They hold user prompts

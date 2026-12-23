@@ -54,6 +54,8 @@ export type FieldDescriptor = {
   ref?: string;
   /** Previous name, for automatic artifact migration on rename (issue I13). */
   renamedFrom?: string;
+  /** Readable only inside sum, avg or count over enough records. Absent otherwise, so older hashes hold. */
+  disclose?: "aggregate";
 };
 
 export type ResourceManifest = {
@@ -65,8 +67,13 @@ export type ResourceManifest = {
   read: "*" | Role[];
   /** Fields whose values the host shares with the model (I2). */
   share: string[];
+  /** The fewest records behind an aggregate-only result. Present only when a field is aggregate-only. */
+  discloseOver?: { min: number; per?: string };
   fields: Record<string, FieldDescriptor>;
 };
+
+/** Fewest records behind an aggregate-only result, unless the contract says otherwise. */
+export const DEFAULT_DISCLOSE_MIN = 5;
 
 export type IntentManifest = {
   describe?: string;
@@ -133,6 +140,8 @@ export function toManifest(c: Contract): ContractManifest {
   const resources: Record<string, ResourceManifest> = {};
   for (const [name, r] of Object.entries(c.resources)) {
     const fields = Object.fromEntries(Object.entries(r.fields).map(([f, s]) => [f, describeField(s)]));
+    for (const f of Object.keys(r.disclose ?? {})) if (fields[f]) fields[f] = { ...fields[f], disclose: "aggregate" };
+    const guarded = Object.values(fields).some((d) => d.disclose);
     const key = r.key ?? ("id" in fields ? "id" : undefined);
     let share: string[] = [];
     if (r.values === "share")
@@ -148,6 +157,7 @@ export function toManifest(c: Contract): ContractManifest {
       key,
       read: r.read ?? "*",
       share,
+      ...(guarded ? { discloseOver: { min: r.discloseOver?.min ?? DEFAULT_DISCLOSE_MIN, per: r.discloseOver?.per } } : {}),
       fields,
     };
   }
@@ -297,6 +307,22 @@ export function channelLabel(m: ContractManifest, channel: string): string {
 /** Whether a role may make workspace-wide changes (share artifacts with edit rights, theme, labels). */
 export function canWorkspace(m: ContractManifest, role: Role): boolean {
   return m.roles?.[role]?.workspace ?? DEFAULT_ADMINS.includes(role);
+}
+
+/** `resource.field` for every aggregate-only field. */
+export function aggregateOnlyKeys(m: ContractManifest): string[] {
+  return Object.entries(m.resources).flatMap(([r, res]) =>
+    Object.entries(res.fields)
+      .filter(([, d]) => d.disclose === "aggregate")
+      .map(([f]) => `${r}.${f}`),
+  );
+}
+
+/** "5 rows", or "5 different employee_id values": what an aggregate-only result needs behind it. */
+export function discloseOverText(m: ContractManifest, resource: string): string {
+  const over = m.resources[resource]?.discloseOver;
+  const min = over?.min ?? DEFAULT_DISCLOSE_MIN;
+  return over?.per ? `${min} different ${over.per} values` : `${min} records`;
 }
 
 export function readableResources(m: ContractManifest, role: Role): string[] {

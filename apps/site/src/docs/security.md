@@ -35,6 +35,13 @@ Queries run on data your app has already loaded for that user, or on rows your s
 
 The same goes for writes: intents call your functions, so your server-side checks still apply and should stay in place.
 
+## Totals-only fields
+
+A field marked `disclose: "aggregate"` can only appear as a sum, average or count over a minimum number of records. Know its limits:
+
+- **Use a server executor.** With `serveQuery` or `serveSqlQuery`, single values never leave your server. If your page loads the rows itself, views follow the rule, but anyone can read the rows in the browser's developer tools.
+- **Totals can be compared.** Someone who can filter on other fields can subtract two allowed totals that differ by one record. If that matters, don't declare the field.
+
 ## Keys
 
 - The **secret key** signs session tokens and authorizes `push`. Keep it on your server. If it leaks, rotate it.

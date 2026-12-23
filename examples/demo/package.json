@@ -24,12 +24,12 @@
   },
   "devDependencies": {
     "@bisquejs/next": "workspace:*",
-    "@hono/node-server": "^2.1.5",
+    "@hono/node-server": "^2.1.13",
     "@playwright/test": "^1.64.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.2.0",
     "tsx": "^4.23.15",
-    "vite": "^8.3.5"
+    "vite": "^8.4.5"
   }
 }

@@ -12,7 +12,7 @@ npx -y pnpm@10.34.9 test
 npx -y pnpm@10.34.9 demo        # 4caster-shaped demo on http://localhost:5173
 ```
 
-The demo starts the conductor as a separate HTTP service on `:8787` and the host app on `:5173`. The host's dev server plays the host backend: it holds the secret key and serves the token route. With `ANTHROPIC_API_KEY` set, the conductor calls `claude-opus-5-5`. Without it, a scripted stand-in answers. The stand-in is a set of rules that knows Flows A and B and the paper's limit cases, and it is not a model.
+The demo starts the conductor as a separate HTTP service on `:8787` and the host app on `:5173`. The host's dev server plays the host backend: it holds the secret key and serves the token route. With `ANTHROPIC_API_KEY` set, the conductor calls `claude-opus-5-6`. Without it, a scripted stand-in answers. The stand-in is a set of rules that knows Flows A and B and the paper's limit cases, and it is not a model.
 
 To try it:
 
@@ -50,7 +50,7 @@ npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in o
 ```
 
 `pnpm pack` applies `publishConfig` and rewrites `workspace:*` to real versions, so the tarballs install with plain
-npm (`"@bisquejs/react": "file:vendor/bisque/bisquejs-react-0.5.0.tgz"`). Add `overrides` for the
+npm (`"@bisquejs/react": "file:vendor/bisque/bisquejs-react-0.6.0.tgz"`). Add `overrides` for the
 `@bisquejs/*` names so npm resolves the whole set from the tarballs. This is how Canon vendored Bisque before it
 was on npm; see `docs/bisque-integration.md` in that repository.
 
@@ -91,11 +91,22 @@ npx -y pnpm@10.34.9 test:e2e     # the demo and playground in a real browser
 - **Vercel.** `vercel.json` deploys `apps/site` and the conductor as one project, so leave the project's Root Directory at the repository root. The conductor's function keeps pushed contracts, open proposals and limit counts in one instance's memory (see `packages/conductor/server.ts`). `vercel dev` serves the site, but can't start the conductor yet, so run that with `tsx packages/conductor/src/serve.ts`.
 - **Formatting.** `pnpm format` applies the Biome formatter, and CI fails on unformatted files (`pnpm format:check`).
 - **CI** (`.github/workflows/ci.yml`) runs all of the above on pull requests and on `main`.
-- **Nightly corpus** (`.github/workflows/nightly-corpus.yml`) runs the eval corpus against the real model and writes the report to the run's summary. It costs money per run, and it is skipped until the repository has an `ANTHROPIC_API_KEY` secret. A custody hit or a failed model call fails the run. Cases with an unexpected outcome only show in the report.
+- **Nightly corpus** (`.github/workflows/nightly-corpus.yml`) runs the eval corpus against the real model and writes the report to the run's summary. It costs money per run; a run started by hand can choose a cheaper model. Until the repository has an `ANTHROPIC_API_KEY` secret, the corpus job shows as skipped and the run carries a warning that says why. A custody hit or a failed model call fails the run. Cases with an unexpected outcome only show in the report.
 
 ## Running the conductor
 
 Limits apply per session token's user and tenant, before any model call. Over a limit, the answer is a 429 with `Retry-After`. A failed model call is logged in the usage log (status and error class only) and answered with a 503. Request bodies over 1 MiB get a 413 (`maxBodyBytes`).
+
+`BISQUE_MODEL` chooses the model. There is one option per price (US dollars per million tokens, from [Anthropic's price list](https://platform.claude.com/docs/en/about-claude/pricing) on 2026-12-23; `MODEL_OPTIONS` in `packages/core/src/models.ts`):
+
+| `BISQUE_MODEL`   | Model               | Input | Output |                                                            |
+| ---------------- | ------------------- | ----- | ------ | ---------------------------------------------------------- |
+| `haiku`          | `claude-haiku-5-5`  | 0.10  | 0.50   | 0.50 and 2.50 when the whole prompt is over 100,000 tokens |
+| `sonnet`         | `claude-sonnet-5-6` | 2     | 10     |                                                            |
+| `opus` (default) | `claude-opus-5-6`   | 4     | 20     | needs 30-day data retention at Anthropic                   |
+| `fable`          | `claude-fable-5-2`  | 8     | 40     | needs 30-day data retention at Anthropic                   |
+
+Any other model id works too. For customers promised zero data retention, use one that allows it, such as `claude-opus-5-5`. The eval corpus has not yet been run against these models, the default included; run it (`pnpm --filter @bisquejs/eval corpus`, with `BISQUE_MODEL` set) before you rely on one.
 
 | Variable                             | Default   |                                                |
 | ------------------------------------ | --------- | ---------------------------------------------- |
@@ -114,7 +125,7 @@ Limits apply per session token's user and tenant, before any model call. Over a 
 | `packages/core`            | constants (D5), errors, HS256 session tokens, hashing, count buckets                                                                                                                                                                                                                                                                                                                                                 |
 | `packages/contract`        | `defineBisque`, `ref`, `derived`, manifest + hash, semver diff with `renamedFrom`, the model's reference text                                                                                                                                                                                                                                                                                                        |
 | `packages/ir`              | query IR, validator (Proposition 1: declared reads, joins only along refs, mandatory limit), in-memory executor, local `match` resolution, `serveQuery`/`serveDistinct` for hosts whose data lives on their server                                                                                                                                                                                                   |
-| `packages/sql`             | `compileSql`, `runSql`, `serveSqlQuery`/`serveSqlDistinct`: the same queries as one parameterised Postgres statement in the host's database, scoped per tenant, with the in-memory executor's answers                                                                                                                                                                                                                |
+| `packages/sql`             | `compileSql`, `runSql`, `serveSqlQuery`/`serveSqlDistinct`: the same queries as one parameterised statement in the host's Postgres, MySQL or SQLite database, scoped per tenant, with the in-memory executor's answers                                                                                                                                                                                               |
 | `packages/spec`            | L1 catalog (sankey, bar, line, area, table, kpi, grid, actionTable, params, boards with metrics and series cards), formulas (`expr`), draft validator, deterministic describer, Adjust panel, bucketed diagnostics, wire protocol, automation schema and runner, theme-token validation and describer, templates (specs shared across tenants)                                                                       |
 | `packages/turbo`           | Bisque Turbo: the QuickJS interpreter for code artifacts, the contract-checked bridge (`contractHost`), the tree and CSS sanitizer, and the shadow-root surface they draw into                                                                                                                                                                                                                                       |
 | `packages/conductor`       | Hono service: propose-only tools (`propose_spec`, `propose_code`, `propose_theme`, `propose_automation`, `ask`, `explain_limit`), cloud validation, one repair turn, diagnostics loop, usage log (D4), `ModelProvider` seam (D2) with Anthropic, Gemini and OpenAI providers and `fallbackProvider`; `Limiter` and `ProposalStore` seams; `admit` hook for host limits; `staticRegistry` for an in-process conductor |
@@ -239,6 +250,25 @@ Still out of reach, by design: maps (no geometry in the contract), commentary wr
 
 The finance fixture's `analysisDraft` uses most of these parts on one tabbed board, and `examples/finance-fixture/test/analysis.test.ts` checks every number against the seed data. The 4caster stand-in answers "sales trends" with `salesTrendsDraft`.
 
+## Aggregate-only fields
+
+A contract can let people see totals of a field without its single values, such as salaries or margins:
+
+```ts
+people: {
+  fields: { id: z.string(), team: z.string(), salary: z.number() },
+  disclose: { salary: "aggregate" },
+  discloseOver: { min: 5 }, // the default
+},
+```
+
+- **What is allowed.** `sum`, `avg` and `count` measures. The field cannot be selected, filtered on, grouped by or used in any other measure, because a minimum or a filter gives single values away. The model is told the rule, and the validator refuses anything else with `aggregate_only`.
+- **How many.** A result over fewer than `min` records is empty. `per` counts something other than rows: with `per: "person_id"` on payslips, five payslips of one person are one person.
+- **Where it holds.** `serveQuery` and `@bisquejs/sql` apply it on the server, so the values never leave it. `memoryExecutor` holds rows the browser already has: views follow the rule, but anyone can read those rows in the browser's developer tools. Do not load a field into the browser that its user may not see.
+- **What it does not do.** Someone who can filter on other fields can still compare two allowed totals that differ by one record. This is a display rule, not differential privacy.
+
+Contracts that declare none keep the same hash. Adding `disclose` to a field is a breaking change in `bisque check`, because saved views may show its values.
+
 ## Bisque Turbo (code artifacts)
 
 Specs are data, so they can only draw what the catalog knows. **Bisque Turbo** is the L3 layer: any user, in any app Bisque is integrated in, can type `/turbo` in the composer, and the model then answers with a small JavaScript program instead, and the user can change almost anything about how a view looks and behaves (_"make the bars horizontal, add a search box, and let me click one to add a note"_). The trade is deliberate: a bad program can show something wrong inside its own box, but it never gets more access than a spec has.
@@ -260,8 +290,6 @@ Not yet built:
 
 - L2 patches (L3 code artifacts are Bisque Turbo, above);
 - extension points;
-- `disclose: "aggregate"`;
-- SQL adapters for databases other than Postgres (`@bisquejs/sql` covers Postgres);
 - billing.
 
 Views still run only while open: the spec validator rejects `schedule`, `channel`, `cron` and `notify` in a view and points at automations instead. No Vendo code was copied, so there is no `NOTICE` yet (D6). The host confirm follows its approval-card idea (labels and display formats per argument) in original code.
@@ -269,6 +297,6 @@ Views still run only while open: the spec validator rejects `schedule`, `channel
 ## Open questions for George (C.8)
 
 1. Access to the 4caster repository and a non-production Supabase project for the integration branch.
-2. Whether Canon (`curia`) code can be extracted for the L3 bridge and manifest gate. (Canon now runs on Bisque L1; its old sandbox code is in its git history if L3 wants it.)
-3. Model and provider for the conductor. The default is `claude-opus-5-5` with server-side fallbacks, behind the `ModelProvider` seam. `BISQUE_MODEL` overrides it.
-4. Who signs the 4caster review sheet.
+2. Who signs the 4caster review sheet.
+
+Settled: L3 did not need Canon's (`curia`) code. Bisque Turbo has its own interpreter and bridge, and Canon runs on Bisque L1. The conductor's default model is `claude-opus-5-6` with server-side fallbacks (see [Running the conductor](#running-the-conductor)).

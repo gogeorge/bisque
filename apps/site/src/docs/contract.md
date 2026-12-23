@@ -61,6 +61,20 @@ orders: {
 - **`cap`** limits rows per query. Every query must also set its own limit.
 - **`values: { name: "share" }`** lets this field's real values reach the model, so it can match "Metro" to a real account. It's the one way records cross the boundary, and it's shown on the review sheet. Use it only for lookup names you'd be comfortable sending.
 
+### Totals only
+
+Some fields are fine as a total but not as single values, such as salaries. Mark them `aggregate`:
+
+```ts
+people: {
+  fields: { id: z.string(), team: z.string(), salary: z.number() },
+  disclose: { salary: "aggregate" },
+  discloseOver: { min: 5 },
+},
+```
+
+Views can then use `salary` only as a sum, an average or a count, and a result over fewer than `min` records (5 unless you say otherwise) is empty. To count something other than rows, name it: `discloseOver: { min: 5, per: "person_id" }`. Read [what this does and doesn't protect](/docs/security#totals-only-fields).
+
 ## Derived resources
 
 If your app shows a number people rely on, such as a total or a price in force, don't recalculate it in a query. Declare it as `derived`, and bind it to your app's own function so the numbers can't drift apart.

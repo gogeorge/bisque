@@ -13,7 +13,10 @@ export type ContractChange =
   | { kind: "slot.removed"; slot: string }
   | { kind: "slot.added"; slot: string }
   | { kind: "context.removed"; key: string }
-  | { kind: "share.added"; resource: string; field: string };
+  | { kind: "share.added"; resource: string; field: string }
+  | { kind: "disclose.added"; resource: string; field: string }
+  | { kind: "disclose.removed"; resource: string; field: string }
+  | { kind: "disclose.changed"; resource: string };
 
 export type ContractDiff = {
   from: string;
@@ -48,6 +51,14 @@ export function contractDiff(prev: ContractManifest, next: ContractManifest): Co
     }
     const renamedTargets = new Set(renamedTo.values());
     for (const f of Object.keys(nr.fields)) if (!pr.fields[f] && !renamedTargets.has(f)) changes.push({ kind: "field.added", resource: r, field: f });
+    // Followed through renames, so a renamed field cannot quietly lose its protection.
+    for (const [f, d] of Object.entries(pr.fields)) {
+      const now = renamedTo.get(f) ?? f;
+      const nd = nr.fields[now];
+      if (nd && d.disclose !== nd.disclose) changes.push({ kind: nd.disclose ? "disclose.added" : "disclose.removed", resource: r, field: now });
+    }
+    if (pr.discloseOver && nr.discloseOver && (pr.discloseOver.min !== nr.discloseOver.min || pr.discloseOver.per !== nr.discloseOver.per))
+      changes.push({ kind: "disclose.changed", resource: r });
     for (const f of nr.share) if (!pr.share.includes(f)) changes.push({ kind: "share.added", resource: r, field: f });
   }
   for (const i of Object.keys(next.intents)) if (!prev.intents[i]) changes.push({ kind: "intent.added", intent: i });
@@ -70,7 +81,7 @@ export function contractDiff(prev: ContractManifest, next: ContractManifest): Co
 export function breakingChanges(d: ContractDiff): ContractChange[] {
   return d.changes.filter(
     (c) =>
-      ["resource.removed", "field.removed", "field.retyped", "intent.removed", "slot.removed", "context.removed"].includes(c.kind) ||
+      ["resource.removed", "field.removed", "field.retyped", "intent.removed", "slot.removed", "context.removed", "disclose.added"].includes(c.kind) ||
       (c.kind === "intent.changed" && c.what === "args"),
   );
 }
@@ -103,5 +114,11 @@ export function describeChange(c: ContractChange): string {
       return `- context ${c.key} removed`;
     case "share.added":
       return `! ${c.resource}.${c.field} is now shared with the model`;
+    case "disclose.added":
+      return `~ ${c.resource}.${c.field} is now aggregate only: views that list, group or filter by it break`;
+    case "disclose.removed":
+      return `! ${c.resource}.${c.field} is no longer aggregate only: single values can be read`;
+    case "disclose.changed":
+      return `! ${c.resource}: how many records an aggregate-only result needs has changed`;
   }
 }

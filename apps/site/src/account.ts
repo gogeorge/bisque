@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { DEFAULT_MODEL } from "@bisquejs/core";
 import type { ReviewRecord } from "@bisquejs/cli/review";
 import type { AutomationsModel, ContractModel, RoleModel } from "./builder/model";
 
@@ -61,7 +62,7 @@ export type Member = {
 };
 
 export const PROVIDERS = [
-  { value: "anthropic", label: "Anthropic", model: "claude-opus-5-5", key: "ANTHROPIC_API_KEY", className: "AnthropicProvider" },
+  { value: "anthropic", label: "Anthropic", model: DEFAULT_MODEL, key: "ANTHROPIC_API_KEY", className: "AnthropicProvider" },
   { value: "openai", label: "OpenAI", model: "gpt-4o-mini", key: "OPENAI_API_KEY", className: "OpenAIProvider" },
   { value: "gemini", label: "Google Gemini", model: "gemini-2.5-flash", key: "GEMINI_API_KEY", className: "GeminiProvider" },
 ] as const;

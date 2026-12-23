@@ -44,12 +44,27 @@ npx --no {{cli}}-conductor
 | `{{env}}APPS`                                           | A JSON array of `{ app, secretKey, allowedOrigins }`, for several apps |
 | `{{env}}APP`, `{{secretKey}}`, `{{env}}ALLOWED_ORIGINS` | The same for one app. Origins are comma-separated                      |
 | `ANTHROPIC_API_KEY`                                     | The conductor's own model provider key                                 |
-| `{{env}}MODEL`                                          | Overrides the default model                                            |
+| `{{env}}MODEL`                                          | Chooses the model. See [Choosing a model](#choosing-a-model)           |
 | `{{env}}DATA_DIR`                                       | Where pushed contracts and `usage.jsonl` live                          |
 | `{{env}}PROPOSALS_DIR`                                  | Keeps open proposals in owner-only files, so they survive a restart    |
 | `PORT`                                                  | The port to listen on                                                  |
 
 `GET /health` answers with `{ ok: true, model }`.
+
+## Choosing a model
+
+There is one option per price. Prices are US dollars per million tokens, from Anthropic's price list on 23 December 2026.
+
+| `{{env}}MODEL`   | Model             | Input | Output |
+| ---------------- | ----------------- | ----- | ------ |
+| `haiku`          | Claude Haiku 5.5  | 0.10  | 0.50   |
+| `sonnet`         | Claude Sonnet 5.6 | 2     | 10     |
+| `opus` (default) | Claude Opus 5.6   | 4     | 20     |
+| `fable`          | Claude Fable 5.2  | 8     | 40     |
+
+- Haiku costs 0.50 and 2.50 when the whole prompt is over 100,000 tokens. A large contract with a long chat can get there.
+- Opus 5.6 and Fable 5.2 need 30-day data retention at Anthropic. If you promised your customers zero retention, set a model that allows it by its full id, such as `claude-opus-5-5`.
+- Any other model id works too.
 
 ## Inside a Next.js app
 

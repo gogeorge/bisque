@@ -1,5 +1,5 @@
 import { PRODUCT } from "@bisquejs/core";
-import { sharedFieldKeys, type ContractManifest, type JsonSchema } from "@bisquejs/contract";
+import { aggregateOnlyKeys, discloseOverText, sharedFieldKeys, type ContractManifest, type JsonSchema } from "@bisquejs/contract";
 import { qualityFormula } from "./introspect";
 
 /**
@@ -21,7 +21,7 @@ export type BisqueFixtures = { derived?: DerivedFixture[] };
 
 export type ReviewItem = {
   id: string;
-  section: "EXPOSED" | "EXCLUDED" | "SHARED WITH MODEL" | "INTENTS" | "AUTOMATIONS" | "DERIVED" | "UNREVIEWED";
+  section: "EXPOSED" | "EXCLUDED" | "SHARED WITH MODEL" | "AGGREGATE ONLY" | "INTENTS" | "AUTOMATIONS" | "DERIVED" | "UNREVIEWED";
   text: string;
   /** ok: nothing to do. risky: needs the signer's acknowledgement. blocking: must be fixed; cannot be signed away. */
   level: "ok" | "info" | "risky" | "blocking";
@@ -99,6 +99,8 @@ export async function buildReview(m: ContractManifest, opts: { fixtures?: Bisque
   }
   for (const key of sharedFieldKeys(m))
     items.push({ id: `share:${key}`, section: "SHARED WITH MODEL", text: `${key} (values: share)`, level: "risky", note: "confirm: these values reach the model" });
+  for (const key of aggregateOnlyKeys(m))
+    items.push({ id: `aggregate:${key}`, section: "AGGREGATE ONLY", text: `${key} over at least ${discloseOverText(m, key.slice(0, key.indexOf(".")))}`, level: "info" });
   for (const [name, i] of Object.entries(m.intents)) {
     const loose = unbounded(name, i.args as JsonSchema);
     let level: ReviewItem["level"] = "ok",

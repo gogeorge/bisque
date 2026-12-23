@@ -2,6 +2,14 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## 0.6.0
+
+- **Model options.** `BISQUE_MODEL` (and `AnthropicProvider`'s `model`) takes `haiku`, `sonnet`, `opus` or `fable`, one per price, as well as any model id. `MODEL_OPTIONS`, `resolveModel` and `modelCost` in `@bisquejs/core`. The default is now `claude-opus-5-6`, which needs 30-day data retention at Anthropic; hosts that promised zero retention should set `claude-opus-5-5`.
+- **Aggregate-only fields.** `disclose: { salary: "aggregate" }` and `discloseOver: { min, per }` on a resource: the field may only be a sum, average or count over a minimum number of records. Enforced by the validator, the in-memory executor and `@bisquejs/sql`; listed on the review sheet.
+- **`@bisquejs/sql` runs on MySQL and SQLite** with `dialect: "mysql"` or `"sqlite"`, tested on real servers against the in-memory executor. Postgres statements return what they did.
+- The nightly corpus shows as skipped, with a warning, while the repository has no API key, and can run on a chosen model.
+- Updated Vite, Hono and `@hono/node-server` past published vulnerabilities.
+
 ## 0.5.0
 
 - **Bisque Turbo** (L3 code artifacts; see the README's "Bisque Turbo"). Any user can turn it on for a chat by typing `/turbo` in the composer (`/turbo off` turns it off), in every app and every slot that takes views or pages, with no contract change. Contracts that cannot allow WebAssembly say `turbo: false`; `canTurbo(manifest)` and `slotTakesCode` in `@bisquejs/contract`. The conductor gains `propose_code`, accepted only for requests with `turbo: true` (the code guide is sent only then), and a repair turn driven by code diagnostics (phase, error kind, line; the compiler's message only for syntax errors).

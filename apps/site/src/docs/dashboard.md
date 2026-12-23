@@ -65,7 +65,7 @@ Limits, the model and token lifetime aren't in the contract. They change the env
 
 ## The model
 
-List the providers to use, in order. The conductor uses the first, and moves to the next only when one is down, rate-limited or missing its key. Records reach none of them.
+List the providers to use, in order. The conductor uses the first, and moves to the next only when one is down, rate-limited or missing its key. For Anthropic you can choose the model by price; see [Choosing a model](/docs/operations#choosing-a-model). Records reach none of them.
 
 ## Limits
 

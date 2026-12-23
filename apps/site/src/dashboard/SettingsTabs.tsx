@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { PRODUCT } from "@bisquejs/core";
+import { MODEL_OPTIONS, PRODUCT, type ModelOption } from "@bisquejs/core";
 import { type AppSettings, DEFAULT_LIMITS, PROVIDERS, type Provider, updateSettings } from "../account";
 import { automatable, buildContract, CHANNELS, emptyModel, extrasCode, NAME, type RoleModel } from "../builder/model";
 import { Callout } from "../builder/steps";
@@ -438,13 +438,17 @@ export function FeaturesTab(ctx: AppCtx) {
                     </label>
                     <div className="cf-field">
                       <label htmlFor={`model-${p.value}`}>Model</label>
-                      <input
-                        id={`model-${p.value}`}
-                        className="mono"
-                        value={draft.models[p.value]}
-                        disabled={!used}
-                        onChange={(e) => edit((s) => void (s.models[p.value as Provider] = e.target.value))}
-                      />
+                      {p.value === "anthropic" ? (
+                        <ModelChoice id={`model-${p.value}`} value={draft.models[p.value]} disabled={!used} onChange={(v) => edit((s) => void (s.models.anthropic = v))} />
+                      ) : (
+                        <input
+                          id={`model-${p.value}`}
+                          className="mono"
+                          value={draft.models[p.value]}
+                          disabled={!used}
+                          onChange={(e) => edit((s) => void (s.models[p.value as Provider] = e.target.value))}
+                        />
+                      )}
                     </div>
                     {used && draft.providers.length > 1 && (
                       <span className="provider-move">
@@ -548,5 +552,30 @@ export function LimitsTab(ctx: AppCtx) {
       </div>
       <SaveBar dirty={dirty} onSave={save} onReset={reset} blocked={problem} />
     </div>
+  );
+}
+
+const usd = (n: number) => `$${n < 1 ? n.toFixed(2) : n}`;
+
+/** One choice per price, and room for any other model id. */
+function ModelChoice({ id, value, disabled, onChange }: { id: string; value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const known: ModelOption | undefined = MODEL_OPTIONS.find((o) => o.id === value);
+  const long = known?.longPrompt;
+  return (
+    <>
+      <select id={id} value={known ? value : "other"} disabled={disabled} onChange={(e) => onChange(e.target.value === "other" ? "" : e.target.value)}>
+        {MODEL_OPTIONS.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}: {usd(o.price.input)} in, {usd(o.price.output)} out
+          </option>
+        ))}
+        <option value="other">Another model id</option>
+      </select>
+      {!known && <input className="mono" aria-label="Model id" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />}
+      <span className="cf-hint">
+        {known ? `${known.describe} ` : ""}US dollars per million tokens at Anthropic's list price.
+        {long && ` Requests over ${long.over.toLocaleString("en")} tokens cost ${usd(long.price.input)} in, ${usd(long.price.output)} out.`}
+      </span>
+    </>
   );
 }

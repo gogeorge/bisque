@@ -6,43 +6,61 @@ on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
+    inputs:
+      model:
+        description: Model to run against. Each costs a different amount per run.
+        type: choice
+        default: opus
+        options: [haiku, sonnet, opus, fable]
 
 permissions:
   contents: read
 
 jobs:
-  corpus:
+  # Its own job, so that without a key the corpus job shows as skipped, not as a green pass that tested nothing.
+  key:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    outputs:
+      present: ${{ steps.key.outputs.present }}
     steps:
-      # Without a key the runner falls back to the stand-in, whose score says nothing about the model.
       - name: Check for the key
         id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -n "$ANTHROPIC_API_KEY" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::ANTHROPIC_API_KEY is not set, so the corpus was skipped."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Corpus not run::ANTHROPIC_API_KEY is not set, so nothing was tested against the real model."
+            {
+              echo "## Corpus not run"
+              echo
+              echo "The repository has no \`ANTHROPIC_API_KEY\` secret, so nothing was tested against the real model."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  corpus:
+    needs: key
+    if: needs.key.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      BISQUE_MODEL: ${{ inputs.model }}
+    steps:
       - uses: actions/checkout@v4
-        if: steps.key.outputs.present == 'true'
       - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.key.outputs.present == 'true'
       # Fails on a custody hit or a failed model call. Cases with an unexpected outcome only show in the report.
       - name: Run the corpus
-        if: steps.key.outputs.present == 'true'
         run: pnpm --filter @bisquejs/eval corpus
       - name: Write the report
-        if: always() && steps.key.outputs.present == 'true'
+        if: always()
         run: |
           {
             echo '```'
@@ -50,7 +68,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: always() && steps.key.outputs.present == 'true'
+        if: always()
         with:
           name: corpus-results
           path: eval/results

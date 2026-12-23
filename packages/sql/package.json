@@ -1,7 +1,7 @@
 {
   "name": "@bisquejs/sql",
-  "version": "0.5.0",
-  "description": "Runs query IR as parameterised Postgres on the host's server",
+  "version": "0.6.0",
+  "description": "Runs query IR as one parameterised statement in the host's Postgres, MySQL or SQLite database",
   "license": "MIT",
   "author": "Crasi",
   "homepage": "https://github.com/gogeorge/bisque#readme",
@@ -17,6 +17,8 @@
     "ai",
     "llm",
     "postgres",
+    "mysql",
+    "sqlite",
     "sql",
     "executor"
   ],
@@ -45,12 +47,13 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@bisquejs/core": "workspace:*",
     "@bisquejs/contract": "workspace:*",
+    "@bisquejs/core": "workspace:*",
     "@bisquejs/ir": "workspace:*"
   },
   "devDependencies": {
     "@bisquejs/spec": "workspace:*",
-    "@electric-sql/pglite": "0.5.16"
+    "@electric-sql/pglite": "0.5.16",
+    "mysql2": "^3.27.0"
   }
 }

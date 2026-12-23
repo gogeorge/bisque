@@ -1,20 +1,26 @@
 import { BisqueError, problem, type Role } from "@bisquejs/core";
 import { canRead, sharedFieldKeys, type ContractManifest } from "@bisquejs/contract";
 import { ServerQueryRequestSchema, condLeaves, resolveMatches, validateIR, type IR, type QueryResult, type Row } from "@bisquejs/ir";
-import { TOTAL_COLUMN, compileSql, normalizeRow, quoteIdent, scopedFrom, type Scope, type TableSource } from "./compile";
+import { TOTAL_COLUMN, compileSql, normalizeRow, scopedFrom, type Scope, type TableSource } from "./compile";
+import { binder } from "./binder";
+import { dialectOf, type SqlDialect } from "./dialect";
 
 /**
  * The host's database, as Bisque needs it: one function that runs a
- * parameterised statement and returns its rows. Any Postgres driver fits:
+ * parameterised statement and returns its rows. Any driver fits:
  *
  *   node-postgres  (text, values) => pool.query(text, values).then((r) => r.rows)
  *   postgres.js    (text, values) => sql.unsafe(text, values)
  *   PGlite         (text, values) => db.query(text, values).then((r) => r.rows)
+ *   mysql2         (text, values) => pool.query(text, values).then(([rows]) => rows)
+ *   better-sqlite3 async (text, values) => db.prepare(text).all(...values)
  */
 export type SqlQuery = (text: string, values: unknown[]) => Promise<Row[]>;
 
 export type SqlDatabase = {
   query: SqlQuery;
+  /** Which SQL to write. Postgres unless told otherwise. */
+  dialect?: SqlDialect;
   /** Resource → table, view or subquery. A resource without an entry reads the table of the same name. */
   tables?: Record<string, TableSource>;
   /** The signed-in tenant's filter per resource, from the host's session; or `"database"` when RLS enforces it. */
@@ -29,10 +35,12 @@ export type RunSqlOptions = SqlDatabase & {
 
 /** Distinct non-null values of one field for the scoped tenant, as text, sorted as `serveDistinct` sorts them. */
 async function distinctValues(db: SqlDatabase, resource: string, field: string): Promise<string[]> {
-  const values: unknown[] = [];
-  const col = `"r".${quoteIdent(field)}`;
-  const from = scopedFrom(resource, db, (v) => `$${values.push(v)}`, "r");
-  const rows = await db.query(`SELECT DISTINCT ${col}::text AS "v" FROM ${from} WHERE ${col} IS NOT NULL`, values);
+  const d = dialectOf(db.dialect);
+  const { bind, finish } = binder(d);
+  const col = `${d.quote("r")}.${d.quote(field)}`;
+  const from = scopedFrom(resource, db, bind, "r");
+  const { text, values } = finish(`SELECT DISTINCT ${d.asText(d.name === "sqlite" ? `${col} COLLATE BINARY` : col)} AS ${d.quote("v")} FROM ${from} WHERE ${col} IS NOT NULL`);
+  const rows = await db.query(text, values);
   return rows.map((r) => String(r.v)).sort((a, b) => a.localeCompare(b));
 }
 
@@ -73,7 +81,7 @@ export type ServeSqlOptions = SqlDatabase & {
 };
 
 /**
- * `serveQuery` for hosts whose data is in Postgres: the same request, the
+ * `serveQuery` for hosts whose data is in Postgres, MySQL or SQLite: the same request, the
  * same validation against the contract and the session's role, then one
  * statement in the database instead of loading whole resources. Rows go only
  * to the host's page, never to the conductor.
@@ -90,7 +98,7 @@ export async function serveSqlQuery(input: unknown, opts: ServeSqlOptions): Prom
   return runSql(v.ir, { ...opts, params: req.data.params, today: req.data.today });
 }
 
-/** `serveDistinct` over Postgres: values of a field the contract marks `values: "share"`; refuses any other field. */
+/** `serveDistinct` over the database: values of a field the contract marks `values: "share"`; refuses any other field. */
 export async function serveSqlDistinct(resource: unknown, field: unknown, opts: ServeSqlOptions): Promise<string[]> {
   const key = `${String(resource)}.${String(field)}`;
   if (typeof resource !== "string" || typeof field !== "string" || !sharedFieldKeys(opts.manifest).includes(key)) throw new BisqueError(`${key} is not a shared field`);

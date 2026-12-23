@@ -1,5 +1,5 @@
 import type { Role } from "@bisquejs/core";
-import { canAct, canRead, type ContractManifest, type FieldDescriptor, type JsonSchema } from "./manifest";
+import { canAct, canRead, discloseOverText, type ContractManifest, type FieldDescriptor, type JsonSchema } from "./manifest";
 
 /**
  * The text the model sees about the host (Fig. 3, §6.8). Generated from the
@@ -25,6 +25,11 @@ export function buildReference(m: ContractManifest, opts: { role?: Role } = {}):
     if (r.key) extras.push(`key ${r.key}`);
     if (r.cap) extras.push(`row cap ${r.cap}`);
     if (r.share.length) extras.push(`shared values: ${r.share.join(", ")} (listed below)`);
+    const guarded = Object.keys(r.fields).filter((f) => r.fields[f].disclose);
+    if (guarded.length)
+      extras.push(
+        `aggregate only: ${guarded.join(", ")} (use only as a sum, avg or count measure; never in select, groupBy or where, nor any other measure; a result over fewer than ${discloseOverText(m, name)} is empty)`,
+      );
     if (extras.length) lines.push(`  ${extras.join("; ")}`);
   }
   if (Object.keys(m.glossary).length) {

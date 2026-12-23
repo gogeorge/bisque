@@ -1,11 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { resolveModel } from "@bisquejs/core";
 import type { ModelBlock, ModelProvider, ModelRequest, ModelResponse } from "./model";
 
-export const DEFAULT_MODEL = "claude-opus-5-5";
+export { DEFAULT_MODEL } from "@bisquejs/core";
 
 export type AnthropicProviderOptions = {
   /** Defaults to ANTHROPIC_API_KEY (or another credential the SDK resolves). */
   apiKey?: string;
+  /** A model id, or an alias from `MODEL_OPTIONS`: `haiku`, `sonnet`, `opus` (the default) or `fable`. */
   model?: string;
   /**
    * Server-side refusal fallback (`fallbacks: "default"`). On by default.
@@ -28,8 +30,9 @@ export class AnthropicProvider implements ModelProvider {
 
   constructor(opts: AnthropicProviderOptions = {}) {
     this.client = new Anthropic(opts.apiKey ? { apiKey: opts.apiKey } : {});
-    this.model = opts.model ?? DEFAULT_MODEL;
-    this.fallbacks = opts.fallbacks ?? true;
+    this.model = resolveModel(opts.model);
+    // Haiku has no server-side refusal fallback to ask for.
+    this.fallbacks = (opts.fallbacks ?? true) && !this.model.startsWith("claude-haiku-");
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {

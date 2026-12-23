@@ -33,6 +33,20 @@ export type ResourceInput = {
    * fields. Off by default, and listed on the review sheet.
    */
   values?: "share" | Record<string, "share">;
+  /**
+   * Number fields people may see only as a total, an average or a count over
+   * enough records, never one record's value: `{ salary: "aggregate" }`.
+   * Such a field cannot be listed, grouped by, filtered on or sorted by, and
+   * a result over too few records comes back empty (see `discloseOver`).
+   */
+  disclose?: Record<string, "aggregate">;
+  /**
+   * What "enough" means for `disclose`. `min` is the fewest records behind a
+   * result (5 by default, at least 2). `per` counts distinct values of a
+   * field instead of rows; set it when one person has many rows, as with
+   * payslips: `{ min: 5, per: "employee_id" }`.
+   */
+  discloseOver?: { min?: number; per?: string };
   /** Roles allowed to read. Omit for every role. */
   read?: Role[];
   /** Primary key. Defaults to `id` when the resource has one. */
@@ -226,6 +240,7 @@ function checkContract(c: Contract): Problem[] {
     if (r.values && r.values !== "share") {
       for (const f of Object.keys(r.values)) if (!r.fields[f]) out.push(problem(`resources.${name}.values.${f}`, "unknown_field", "shared field is not declared"));
     }
+    out.push(...disclosureProblems(name, r));
     if (r.key && !r.fields[r.key]) out.push(problem(`resources.${name}.key`, "unknown_field", "key is not a declared field"));
   }
   for (const [name, i] of Object.entries(c.intents)) {
@@ -271,6 +286,37 @@ function checkContract(c: Contract): Problem[] {
     if (Array.isArray(r.intents)) for (const it of r.intents) if (!c.intents[it]) out.push(problem(`roles.${role}.intents`, "unknown_intent", `"${it}" is not an intent`));
   }
   return out;
+}
+
+function disclosureProblems(name: string, r: ResourceInput): Problem[] {
+  const out: Problem[] = [];
+  const marked = Object.keys(r.disclose ?? {});
+  for (const f of marked) {
+    const at = `resources.${name}.disclose.${f}`;
+    if (!r.fields[f]) {
+      out.push(problem(at, "unknown_field", "aggregate-only field is not declared"));
+      continue;
+    }
+    if (r.disclose![f] !== "aggregate") out.push(problem(at, "schema", 'the only setting is "aggregate"'));
+    if (f === (r.key ?? "id") || refTarget(r.fields[f])) out.push(problem(at, "schema", "a key or reference cannot be aggregate-only; leave it out of the contract instead"));
+    else if (!isNumber(r.fields[f])) out.push(problem(at, "type", "only number fields can be aggregate-only; leave other sensitive fields out of the contract"));
+    if (r.values && r.values !== "share" && r.values[f]) out.push(problem(at, "schema", "a field cannot be both shared with the model and aggregate-only"));
+  }
+  const over = r.discloseOver;
+  if (over) {
+    const at = `resources.${name}.discloseOver`;
+    if (!marked.length) out.push(problem(at, "schema", "discloseOver needs at least one field under disclose"));
+    if (over.min !== undefined && (!Number.isInteger(over.min) || over.min < 2)) out.push(problem(`${at}.min`, "limit", "min must be a whole number of 2 or more"));
+    if (over.per !== undefined && !r.fields[over.per]) out.push(problem(`${at}.per`, "unknown_field", "per is not a declared field"));
+    else if (over.per !== undefined && marked.includes(over.per)) out.push(problem(`${at}.per`, "schema", "per cannot itself be aggregate-only"));
+  }
+  return out;
+}
+
+function isNumber(schema: z.ZodType): boolean {
+  const js = z.toJSONSchema(schema, { unrepresentable: "any" }) as Record<string, unknown>;
+  const types = [js, ...((js.anyOf ?? js.oneOf ?? []) as Record<string, unknown>[])].flatMap((v) => v.type ?? []).filter((t) => t !== "null");
+  return types.length > 0 && types.every((t) => t === "number" || t === "integer");
 }
 
 function validTimeZone(tz: string): boolean {

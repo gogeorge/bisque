@@ -17,6 +17,7 @@ export type ProblemCode =
   | "unknown_field"
   | "undeclared_join"
   | "undeclared_read"
+  | "aggregate_only"
   | "unused_read"
   | "role_denied"
   | "limit"

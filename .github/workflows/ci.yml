@@ -16,6 +16,16 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test
+        ports: ["33306:3306"]
+        options: --health-cmd "mysqladmin ping -h127.0.0.1 -ptest" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # Without it, packages/sql skips its MySQL tests.
+      BISQUE_TEST_MYSQL_URL: mysql://root:test@127.0.0.1:33306
     steps:
       - uses: actions/checkout@v4
       # The pnpm version comes from packageManager in package.json.

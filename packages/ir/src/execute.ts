@@ -1,5 +1,6 @@
 import { BisqueError, MAX_ROWS, canonicalJson } from "@bisquejs/core";
 import type { ContractManifest } from "@bisquejs/contract";
+import { disclosureProblems, guardOf } from "./disclose";
 import { bucketDate, isLeaf, measureOf, type IR, type IRCondition, type IRScalar, type IRValue, type Row } from "./schema";
 import { resolveMatches, type MatchResolution } from "./match";
 
@@ -157,10 +158,12 @@ function compareValues(a: unknown, b: unknown): number {
 /**
  * Runs a validated IR over in-memory rows (Listing 4). Callers validate
  * first; this function re-checks only what would make it unsafe (undeclared
- * joins), so a bug elsewhere cannot widen what it reads.
+ * joins, aggregate-only fields), so a bug elsewhere cannot widen what it reads.
  */
 export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
   const m = opts.manifest;
+  const hidden = disclosureProblems(input, m);
+  if (hidden.length) throw new BisqueError("query rejected", hidden);
   const { ir, resolution } = resolveMatches(input, src, m);
   const scanRes = m.resources[ir.scan];
   if (!scanRes) throw new BisqueError(`unknown resource ${ir.scan}`);
@@ -200,7 +203,26 @@ export function runIR(input: IR, src: Source, opts: RunOptions): QueryResult {
       for (const f of groupBy) row[f] = g[0] ? read(g[0], f) : null;
       for (const raw of ir.measures ?? []) {
         const { agg, field, as, where, p } = measureOf(raw);
-        row[as] = aggregate(agg, field === "*" ? "*" : qualify(ir.scan, field), where ? filter(g, where) : g, p);
+        const kept = where ? filter(g, where) : g;
+        const col = field === "*" ? "*" : qualify(ir.scan, field);
+        const guard = field === "*" ? null : guardOf(m, ir.scan, field);
+        if (guard) {
+          // Too few records behind it: empty, exactly as when there are none.
+          const behind = kept.filter((r) => r[col] != null);
+          const n = guard.per
+            ? new Set(
+                behind
+                  .map((r) => r[guard.per!])
+                  .filter((v) => v != null)
+                  .map(String),
+              ).size
+            : behind.length;
+          if (n < guard.min) {
+            row[as] = null;
+            continue;
+          }
+        }
+        row[as] = aggregate(agg, col, kept, p);
       }
       return row;
     });

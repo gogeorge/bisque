@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import { MAX_ROWS, problem, type Problem, type Role } from "@bisquejs/core";
 import { canRead, type ContractManifest, type FieldDescriptor, type FieldType } from "@bisquejs/contract";
+import { disclosureProblems, guardOf } from "./disclose";
 import { COND_MAX_DEPTH, COND_MAX_LEAVES, IRSchema, isLeaf, measureOf, type Bucket, type IR, type IRCond, type IRCondition, type IRValue } from "./schema";
 
 export type Column = FieldDescriptor & {
@@ -193,7 +194,7 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
     const type: FieldType = agg === "min" || agg === "max" ? f.desc.type : "number";
     columns[as] = {
       type,
-      nullable: agg !== "sum" && agg !== "count" && agg !== "countDistinct",
+      nullable: (agg !== "sum" && agg !== "count" && agg !== "countDistinct") || !!guardOf(m, ir.scan, field),
       label: agg === "min" || agg === "max" ? f.desc.label : undefined,
       unit: numeric || agg === "min" || agg === "max" ? f.desc.unit : undefined,
       measure: { agg, of: field, ...(where ? { filtered: true } : {}) },
@@ -210,6 +211,8 @@ export function validateIR(input: unknown, m: ContractManifest, opts: IRValidate
   (ir.orderBy ?? []).forEach(([col], i) => {
     if (!columns[col]) P.push(problem(`orderBy.${i}.0`, "unknown_field", `order by an output column (${Object.keys(columns).join(", ") || "none"})`));
   });
+
+  P.push(...disclosureProblems(ir, m));
 
   const cap = Math.min(scanRes.cap ?? MAX_ROWS, MAX_ROWS, opts.maxLimit ?? MAX_ROWS);
   if (ir.limit < 1 || ir.limit > cap) P.push(problem("limit", "limit", `limit must be between 1 and ${cap}`));
