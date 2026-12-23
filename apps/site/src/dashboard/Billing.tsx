@@ -56,10 +56,7 @@ export function Billing({ account }: { account: Account }) {
       <div className="set-stack">
         {paid && <Callout tone="good">Thank you. If your new plan isn't shown yet, reload in a few seconds: Stripe is confirming the payment.</Callout>}
         {b.status === "past_due" && <Callout tone="bad">The last payment didn't go through. Update your card under Manage billing to keep your plan.</Callout>}
-        <Section
-          title="This month"
-          lede="Counted per calendar month, in UTC. When the assistant corrects its own answer, that isn't a new request, but its tokens count."
-        >
+        <Section title="This month" lede="Counted per calendar month, in UTC. When the assistant corrects its own answer, that isn't a new request, but its tokens count.">
           <ul className="status-cards">
             <li>
               <span className="eyebrow">Plan</span>

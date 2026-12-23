@@ -185,7 +185,7 @@ npx -y pnpm@10.34.9 bisque check  --cwd examples/4caster-fixture   # exits 1 unt
 | M3     | ✓ one confirm for a batch, audit rows carry the artifact id, undeclared or bad-arg intents refused                                                                                                                |
 | M4     | ✓ CLI and agent kit. Not yet run against a fresh copy of 4caster by an agent.                                                                                                                                     |
 | M5     | ✓ CI canary test, using the scripted stand-in; `pnpm --filter @bisquejs/eval corpus` runs the same corpus against the real model when a key is set, nightly once the secret is added                              |
-| M6, M7 | not started (stretch / after v1)                                                                                                                                                                                  |
+| M6, M7 | not tracked here; what was built after v1 is in `CHANGELOG.md`                                                                                                                                                    |
 
 ## Automations
 
