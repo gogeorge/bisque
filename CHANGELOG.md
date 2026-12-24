@@ -5,6 +5,9 @@ Every package shares one version. Bump it in `packages/*/package.json` whenever 
 ## 0.5.1
 
 - **`@bisquejs/turbo`** uses QuickJS's browser build. The build it used before imports Node's `module`, so every Next.js page with `@bisquejs/react` 0.5.0 failed to compile (`Can't resolve 'module'`), whether or not it used Turbo. Hosts that added an override for `@jitl/quickjs-singlefile-mjs-release-sync` can remove it.
+- **`@bisquejs/spec`**: proposals of plain tables no longer crash with "fieldLabel is not defined" in apps on Next.js 15.3 with Turbopack, which miscompiled one function.
+- **`bisque introspect`** drafts a contract that loads when the database doesn't use snake_case, as with Prisma: `Post.authorId` becomes `post.author_id`, and the draft's header lists the `tables` entries that tell `@bisquejs/sql` where those rows live. Before, the draft failed with "resource names are lower_snake_case".
+- `introspect` leaves out singular account tables (`User`, `Account`, `Profile`, `Membership`) as it does plural ones: they hold the same personal data. Internal and audit columns are recognised in camelCase too.
 - `pnpm smoke:pack` builds a Next.js page from the packed packages, with Turbopack and with webpack.
 
 ## 0.5.0

@@ -67,9 +67,11 @@ function columnLabel(c: Ctx, col: string): string {
     const qc: Ctx = q === c.spec.data ? c : { ...c, spec: { ...c.spec, data: q } as Spec };
     for (const raw of q.measures ?? []) {
       const { agg, field, as, where } = measureOf(raw);
-      if (as !== col) continue;
-      if (named(c) && as !== "value") return humanize(as);
-      return `${measurePhrase(qc, agg, field, true, (raw as { p?: number }).p)}${where ? ` ${where.map((w) => condPhrase(qc, w, new Set())).join(" and ")}` : ""}`;
+      // Not `if (as !== col) continue; … return`: Next 15.3's Turbopack takes what follows such a loop for dead code, and leaves the imported names in it undefined.
+      if (as === col) {
+        if (named(c) && as !== "value") return humanize(as);
+        return `${measurePhrase(qc, agg, field, true, (raw as { p?: number }).p)}${where ? ` ${where.map((w) => condPhrase(qc, w, new Set())).join(" and ")}` : ""}`;
+      }
     }
   }
   const ir = c.spec.data;
