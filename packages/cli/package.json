@@ -37,6 +37,15 @@
   ],
   "publishConfig": {
     "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
+    "typesVersions": {
+      "*": {
+        "review": [
+          "./dist/types/review.d.ts"
+        ]
+      }
+    },
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

@@ -36,6 +36,18 @@
   ],
   "publishConfig": {
     "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
+    "typesVersions": {
+      "*": {
+        "server": [
+          "./dist/types/server.d.ts"
+        ],
+        "conductor": [
+          "./dist/types/conductor.d.ts"
+        ]
+      }
+    },
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

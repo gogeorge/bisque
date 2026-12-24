@@ -65,7 +65,7 @@ try {
     tarballs.push(out.trim().split("\n").at(-1)!);
   }
   writeFileSync(join(work, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }));
-  run("npm", ["install", "--no-audit", "--no-fund", "--silent", ...tarballs, "react@19", "react-dom@19", "next@16", "@types/react@19", "@types/node"], work);
+  run("npm", ["install", "--no-audit", "--no-fund", "--silent", ...tarballs, "react@19", "react-dom@19", "next@16", "typescript@5", "@types/react@19", "@types/node"], work);
 
   writeFileSync(join(work, "consumer.ts"), CONSUMER);
   writeFileSync(
@@ -86,6 +86,14 @@ try {
   );
   run(join(root, "node_modules/.bin/tsc"), ["-p", "."], work);
   console.log("✓ declarations typecheck under NodeNext");
+
+  // Older Next.js apps have `moduleResolution: "node"`, which doesn't read `exports`. TypeScript 7 no longer has it.
+  writeFileSync(
+    join(work, "tsconfig.node10.json"),
+    JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { module: "ESNext", moduleResolution: "node", skipLibCheck: true } }),
+  );
+  run("node", ["node_modules/typescript/bin/tsc", "-p", "tsconfig.node10.json"], work);
+  console.log('✓ declarations are found under moduleResolution "node"');
 
   // Node strips the types itself; only erasable syntax is used above.
   console.log(run("node", ["--experimental-strip-types", "--no-warnings", "consumer.ts"], work).trim());
