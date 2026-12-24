@@ -2,6 +2,11 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## 0.5.1
+
+- **`@bisquejs/turbo`** uses QuickJS's browser build. The build it used before imports Node's `module`, so every Next.js page with `@bisquejs/react` 0.5.0 failed to compile (`Can't resolve 'module'`), whether or not it used Turbo. Hosts that added an override for `@jitl/quickjs-singlefile-mjs-release-sync` can remove it.
+- `pnpm smoke:pack` builds a Next.js page from the packed packages, with Turbopack and with webpack.
+
 ## 0.5.0
 
 - **Bisque Turbo** (L3 code artifacts; see the README's "Bisque Turbo"). Any user can turn it on for a chat by typing `/turbo` in the composer (`/turbo off` turns it off), in every app and every slot that takes views or pages, with no contract change. Contracts that cannot allow WebAssembly say `turbo: false`; `canTurbo(manifest)` and `slotTakesCode` in `@bisquejs/contract`. The conductor gains `propose_code`, accepted only for requests with `turbo: true` (the code guide is sent only then), and a repair turn driven by code diagnostics (phase, error kind, line; the compiler's message only for syntax errors).

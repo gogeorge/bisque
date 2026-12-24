@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/turbo",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Bisque Turbo: runs code artifacts in an isolated QuickJS interpreter and draws what they return",
   "license": "MIT",
   "author": "Crasi",
@@ -48,7 +48,7 @@
     "@bisquejs/contract": "workspace:*",
     "@bisquejs/core": "workspace:*",
     "@bisquejs/ir": "workspace:*",
-    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "quickjs-emscripten-core": "0.32.0"
   },
   "devDependencies": {

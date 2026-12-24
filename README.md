@@ -50,7 +50,7 @@ npx -y pnpm@10.34.9 run pack    # dist/ (ESM + .d.ts) per package, tarballs in o
 ```
 
 `pnpm pack` applies `publishConfig` and rewrites `workspace:*` to real versions, so the tarballs install with plain
-npm (`"@bisquejs/react": "file:vendor/bisque/bisquejs-react-0.5.0.tgz"`). Add `overrides` for the
+npm (`"@bisquejs/react": "file:vendor/bisque/bisquejs-react-0.5.1.tgz"`). Add `overrides` for the
 `@bisquejs/*` names so npm resolves the whole set from the tarballs. This is how Canon vendored Bisque before it
 was on npm; see `docs/bisque-integration.md` in that repository.
 

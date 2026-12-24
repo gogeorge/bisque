@@ -83,9 +83,12 @@ const MAX_DRAW_JSON = 4_000_000;
 
 let modulePromise: Promise<QuickJSWASMModule> | null = null;
 
-/** Loads the interpreter once per page. The WebAssembly is embedded, so nothing is fetched. */
+/**
+ * Loads the interpreter once per page. The WebAssembly is embedded, so nothing is fetched. This is QuickJS's browser build: the
+ * general one also imports Node's `module`, which Next.js refuses to bundle for a page. It runs in Node as well.
+ */
 export function loadTurbo(): Promise<QuickJSWASMModule> {
-  modulePromise ??= import("@jitl/quickjs-singlefile-mjs-release-sync").then((v) => newQuickJSWASMModuleFromVariant(v.default));
+  modulePromise ??= import("@jitl/quickjs-singlefile-browser-release-sync").then((v) => newQuickJSWASMModuleFromVariant(v.default));
   return modulePromise;
 }
 
