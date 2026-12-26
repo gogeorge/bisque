@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "bisque init, introspect, review, check, push",
   "license": "MIT",
   "author": "Crasi",
@@ -37,6 +37,15 @@
   ],
   "publishConfig": {
     "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
+    "typesVersions": {
+      "*": {
+        "review": [
+          "./dist/types/review.d.ts"
+        ]
+      }
+    },
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

@@ -2,6 +2,15 @@
 
 Every package shares one version. Bump it in `packages/*/package.json` whenever a host will vendor a new build: npm keys installed tarballs by version, so re-packing under the same number can leave a host running the old code.
 
+## 0.5.1
+
+- **`@bisquejs/turbo`** uses QuickJS's browser build. The build it used before imports Node's `module`, so every Next.js page with `@bisquejs/react` 0.5.0 failed to compile (`Can't resolve 'module'`), whether or not it used Turbo. Hosts that added an override for `@jitl/quickjs-singlefile-mjs-release-sync` can remove it.
+- **`@bisquejs/spec`**: proposals of plain tables no longer crash with "fieldLabel is not defined" in apps on Next.js 15.3 with Turbopack, which miscompiled one function.
+- Every package's types are found by apps whose `tsconfig.json` says `"moduleResolution": "node"`, as older Next.js apps do. `next build` failed there with "Cannot find module '@bisquejs/sql' or its corresponding type declarations".
+- **`bisque introspect`** drafts a contract that loads when the database doesn't use snake_case, as with Prisma: `Post.authorId` becomes `post.author_id`, and the draft's header lists the `tables` entries that tell `@bisquejs/sql` where those rows live. Before, the draft failed with "resource names are lower_snake_case".
+- `introspect` leaves out singular account tables (`User`, `Account`, `Profile`, `Membership`) as it does plural ones: they hold the same personal data. Internal and audit columns are recognised in camelCase too.
+- `pnpm smoke:pack` builds a Next.js page from the packed packages, with Turbopack and with webpack.
+
 ## 0.5.0
 
 - **Bisque Turbo** (L3 code artifacts; see the README's "Bisque Turbo"). Any user can turn it on for a chat by typing `/turbo` in the composer (`/turbo off` turns it off), in every app and every slot that takes views or pages, with no contract change. Contracts that cannot allow WebAssembly say `turbo: false`; `canTurbo(manifest)` and `slotTakesCode` in `@bisquejs/contract`. The conductor gains `propose_code`, accepted only for requests with `turbo: true` (the code guide is sent only then), and a repair turn driven by code diagnostics (phase, error kind, line; the compiler's message only for syntax errors).

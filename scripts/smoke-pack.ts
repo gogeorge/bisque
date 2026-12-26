@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 /**
  * Proves the built packages work outside this repo: packs each one, installs
  * the tarballs into an empty project, then typechecks a consumer against the
- * packed declarations and runs it on plain Node with no TypeScript loader.
+ * packed declarations, runs it on plain Node with no TypeScript loader, and
+ * builds a Next.js page with it: a dependency that touches a Node module can
+ * pass everything else and still stop a host's app from compiling.
  * Run `pnpm build` first.
  */
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -50,6 +52,12 @@ const results = [PRODUCT.name, await contractHash(manifest), validateIR({}, mani
 console.log("consumer ok", results.length);
 `;
 
+/** The smallest App Router app that puts Bisque on a page. */
+const NEXT_APP = {
+  "app/layout.jsx": "export default function Layout({ children }) {\n  return (\n    <html>\n      <body>{children}</body>\n    </html>\n  );\n}\n",
+  "app/page.jsx": '"use client";\nimport { BisqueProvider } from "@bisquejs/react";\nexport default function Page() {\n  return <p>{typeof BisqueProvider}</p>;\n}\n',
+};
+
 try {
   const tarballs: string[] = [];
   for (const dir of readdirSync(packagesDir)) {
@@ -57,7 +65,7 @@ try {
     tarballs.push(out.trim().split("\n").at(-1)!);
   }
   writeFileSync(join(work, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }));
-  run("npm", ["install", "--no-audit", "--no-fund", "--silent", ...tarballs, "react@19", "react-dom@19", "@types/react@19", "@types/node"], work);
+  run("npm", ["install", "--no-audit", "--no-fund", "--silent", ...tarballs, "react@19", "react-dom@19", "next@16", "typescript@5", "@types/react@19", "@types/node"], work);
 
   writeFileSync(join(work, "consumer.ts"), CONSUMER);
   writeFileSync(
@@ -79,9 +87,29 @@ try {
   run(join(root, "node_modules/.bin/tsc"), ["-p", "."], work);
   console.log("✓ declarations typecheck under NodeNext");
 
+  // Older Next.js apps have `moduleResolution: "node"`, which doesn't read `exports`. TypeScript 7 no longer has it.
+  writeFileSync(
+    join(work, "tsconfig.node10.json"),
+    JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { module: "ESNext", moduleResolution: "node", skipLibCheck: true } }),
+  );
+  run("node", ["node_modules/typescript/bin/tsc", "-p", "tsconfig.node10.json"], work);
+  console.log('✓ declarations are found under moduleResolution "node"');
+
   // Node strips the types itself; only erasable syntax is used above.
   console.log(run("node", ["--experimental-strip-types", "--no-warnings", "consumer.ts"], work).trim());
   console.log("✓ every package imports and runs on plain Node");
+
+  const web = join(work, "web");
+  mkdirSync(join(web, "app"), { recursive: true });
+  for (const [file, source] of Object.entries(NEXT_APP)) writeFileSync(join(web, file), source);
+  writeFileSync(join(web, "package.json"), JSON.stringify({ name: "web", private: true }));
+  // Turbopack looks for packages from the folder that holds the lockfile.
+  writeFileSync(join(web, "next.config.mjs"), `export default { turbopack: { root: ${JSON.stringify(work)} }, outputFileTracingRoot: ${JSON.stringify(work)} };\n`);
+  for (const bundler of ["--turbopack", "--webpack"]) {
+    const built = spawnSync(join(work, "node_modules/.bin/next"), ["build", bundler], { cwd: web, encoding: "utf8", env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" } });
+    if (built.status !== 0) throw new Error(`next build ${bundler} failed:\n${`${built.stdout}${built.stderr}`.slice(-3000)}`);
+  }
+  console.log("✓ a Next.js page with Bisque builds, with Turbopack and with webpack");
 
   const help = run(join(work, "node_modules/.bin/bisque"), ["--help"], work);
   if (!help.includes("review")) throw new Error(`unexpected CLI output: ${help}`);

@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/next",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Token route, CSP helpers and an in-process conductor route for Next.js hosts",
   "license": "MIT",
   "author": "Crasi",
@@ -36,6 +36,18 @@
   ],
   "publishConfig": {
     "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
+    "typesVersions": {
+      "*": {
+        "server": [
+          "./dist/types/server.d.ts"
+        ],
+        "conductor": [
+          "./dist/types/conductor.d.ts"
+        ]
+      }
+    },
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

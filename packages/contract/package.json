@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/contract",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Host contract: defineBisque, ref(), derived(), manifest, hashing, diff, reference text",
   "license": "MIT",
   "author": "Crasi",
@@ -34,6 +34,8 @@
   ],
   "publishConfig": {
     "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

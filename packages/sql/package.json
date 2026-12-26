@@ -1,6 +1,6 @@
 {
   "name": "@bisquejs/sql",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Runs query IR as parameterised Postgres on the host's server",
   "license": "MIT",
   "author": "Crasi",
@@ -34,6 +34,8 @@
   ],
   "publishConfig": {
     "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/types/index.d.ts",
     "exports": {
       ".": {
         "types": "./dist/types/index.d.ts",

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createConductorApp, memoryRegistry, memoryUsage, ScriptedProvider } from "@bisquejs/conductor";
 import { sankeyDraft } from "../../../examples/4caster-fixture/src";
-import { check, init, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
+import { check, contractName, init, introspect, loadConfig, parseMigrations, push, review, statements } from "../src";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TMP = join(here, "../.tmp");
@@ -107,6 +107,39 @@ describe("introspect --from supabase (S2)", () => {
     expect(l.manifest.resources.order_lines.fields.product_id.ref).toBe("products");
     expect(l.manifest.resources.audit_log).toBeUndefined();
     expect(Object.keys(l.manifest.resources.imports.fields)).toEqual(["id", "created_at"]);
+  });
+});
+
+describe("introspect on a schema that doesn't use snake_case", () => {
+  it("drafts names the contract accepts, and says how to reach the real ones", async () => {
+    const root = project({
+      "package.json": JSON.stringify({ name: "blog" }),
+      "supabase/migrations/1.sql": `
+        create table "User" ("id" text primary key, "passwordHash" text);
+        create table "Post" ("id" int primary key, "authorId" text references "User"("id"), "viewCount" int not null, "author_id" text, "filePath" text, "createdBy" text);
+        create table "PostTag" ("postId" int references "Post"("id"), label text);`,
+    });
+    expect(introspect(root, { from: "supabase" }).out.join("\n")).toMatch(/user .*excluded by default \(user accounts/);
+    const { manifest } = await loadConfig(root);
+    // Prisma's User holds the same personal data as a users table.
+    expect(Object.keys(manifest.resources)).toEqual(["post", "post_tag"]);
+    // Two columns that would share a name stay apart; internal and audit columns are found under any spelling.
+    expect(Object.keys(manifest.resources.post.fields)).toEqual(["id", "author_id_2", "view_count", "author_id"]);
+    expect(manifest.resources.post_tag.fields.post_id.ref).toBe("post");
+    const src = readFileSync(join(root, "bisque.config.ts"), "utf8");
+    expect(src).toContain(String.raw`post: { sql: "select *, \"authorId\" as \"author_id_2\", \"viewCount\" as \"view_count\" from \"Post\"" },`);
+  });
+
+  it("splits words the way people read them", () => {
+    expect(["OrderLine", "userID", "HTMLBody", "line-item", "2fa", "already_fine", "address2"].map(contractName)).toEqual([
+      "order_line",
+      "user_id",
+      "html_body",
+      "line_item",
+      "x_2fa",
+      "already_fine",
+      "address2",
+    ]);
   });
 });
 
