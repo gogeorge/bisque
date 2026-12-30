@@ -1,4 +1,5 @@
 import { useAccount } from "../account";
+import { CONTACT_EMAIL } from "../links";
 import { lazy, Suspense } from "react";
 import { PRODUCT } from "@bisquejs/core";
 import { Link } from "../router";
@@ -179,8 +180,8 @@ export function Home() {
       <section className="wrap section">
         <h2>Every setting is code you can read</h2>
         <p className="section-lede">
-          The dashboard keeps your apps, keys and team. Each switch shows the line of config it writes, so nothing lives only in a console.{" "}
-          <Link to="/docs/dashboard">How the dashboard works</Link>
+          Permissions, features and limits are lines in your repository. A dashboard that writes them for you is in preview, with simulated accounts.{" "}
+          <Link to="/docs/dashboard">See what it does</Link>
         </p>
         <ul className="feature-grid">
           {DASH_FEATURES.map((f) => (
@@ -228,14 +229,17 @@ export function Home() {
               Open your dashboard
             </Link>
           ) : (
-            <Link to="/signup" className="btn">
-              Create an account
+            <Link to="/docs/first-contract" className="btn">
+              Your first contract in 10 minutes
             </Link>
           )}
           <a href="/demo/" className="btn btn-quiet">
             Try the live demo
           </a>
         </div>
+        <p className="closing-help">
+          Want help adding it to your app? <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`${PRODUCT.name} in our app`)}`}>Write to {CONTACT_EMAIL}</a>.
+        </p>
       </section>
     </>
   );

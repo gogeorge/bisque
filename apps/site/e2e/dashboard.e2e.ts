@@ -25,7 +25,8 @@ test("from the playground to a pushed contract, through sign-up", async ({ page 
   await page.getByRole("region", { name: "shared with model" }).getByLabel("Confirmed").check();
   await page.getByLabel("Your name or email").fill("Sam Rivera");
   await page.getByRole("button", { name: "Sign the review" }).click();
-  await page.getByRole("link", { name: "Create an account" }).click();
+  // The site no longer links to the preview's sign-up, but a signed contract still comes along.
+  await page.goto(`/signup?next=${encodeURIComponent("/dashboard/new?from=playground")}`);
   await expect(page).toHaveURL(/\/signup\?next=/);
   await page.getByLabel("Your name").fill("Sam Rivera");
   await page.getByLabel("Work email").fill("sam@example.com");

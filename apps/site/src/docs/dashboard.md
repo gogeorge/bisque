@@ -1,5 +1,7 @@
 # Dashboard and permissions
 
+> **The dashboard is a preview.** Its accounts, apps and keys are simulated and stay in your browser. Everything it writes is config you can copy.
+
 The dashboard keeps one app per product you add {{name}} to. Every setting there maps to code you commit: each tab shows the part of `{{config}}`, the token route, the conductor route or the environment it writes.
 
 ## Two kinds of roles

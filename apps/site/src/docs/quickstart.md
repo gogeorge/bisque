@@ -2,11 +2,11 @@
 
 This adds one slot to one page of a Next.js app that uses Supabase. Other React hosts work the same way, but `init` can't generate as much for them, and `introspect` only reads Supabase migrations in this version.
 
-Before you start, [create an account](/signup) and add an app. Its page in the dashboard has a checklist that links back to each step here.
+New to {{name}}? [Your first contract in 10 minutes](/docs/first-contract) shows the whole idea in an empty folder, with no model key.
 
 > **The packages are on npm**, under the `{{scope}}` scope. Install the ones your plan lists, e.g. `npm i {{scope}}/react {{scope}}/next`, and the CLI with `npm i -D {{scope}}/cli`.
 
-> **There's no hosted conductor yet.** Dashboard keys are placeholders, and `{{conductorUrl}}` is a reserved address. To try this end to end, [run your own conductor](/docs/operations#run-a-conductor) and use the secret you give it.
+> **You run the conductor.** There's no hosted one yet, and `{{conductorUrl}}` is a reserved address. [Run your own](/docs/operations#run-a-conductor), or mount it in your Next.js app, and use the secret you give it.
 
 ## Scaffold and install
 
@@ -22,7 +22,7 @@ Using a coding agent? Give it the playbook in `{{scope}}/agent-kit`. It can do m
 
 ## Add your keys
 
-Copy these into `.env.local` from your app's page in the dashboard:
+Add these to `.env.local`. You choose both: the secret is the one your conductor runs with.
 
 ```bash
 {{publishableKey}}=pk_...

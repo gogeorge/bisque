@@ -39,6 +39,8 @@ npx --no bisque init            # after npm i -D @bisquejs/cli
 
 Use `npx --no` (or a local install) for the CLI: the unscoped name `bisque` on npm is an unrelated package.
 
+New to it? [Your first contract in 10 minutes](apps/site/src/docs/first-contract.md) (`/docs/first-contract` on the site) goes from an empty folder to a validated view with the scripted stand-in, using only the npm packages and no model key.
+
 Inside this monorepo the packages export TypeScript source, so nothing has to be built to run the tests or the demo.
 Each package's `publishConfig` points a published or packed copy at `dist/` instead, and
 `scripts/build-packages.ts` builds that (bundled ESM per entry point, plus declarations).

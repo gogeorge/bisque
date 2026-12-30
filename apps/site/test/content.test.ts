@@ -8,6 +8,7 @@ import { SAMPLE_MONTH, SAMPLE_PROMPTS, sampleContract, sampleStore } from "../sr
 import { DOC_PAGES, findDoc, fillNames } from "../src/docs";
 import { SETUP_STEPS } from "../src/steps";
 import quickstart from "../src/docs/quickstart.md?raw";
+import firstContract from "../src/docs/first-contract.md?raw";
 import contractDoc from "../src/docs/contract.md?raw";
 import tokens from "../src/docs/tokens.md?raw";
 import react from "../src/docs/react.md?raw";
@@ -68,7 +69,7 @@ describe("docs", () => {
   });
 
   it("only imports names the packages really export", async () => {
-    const sources = [quickstart, contractDoc, tokens, react, operations].map(fillNames).join("\n");
+    const sources = [firstContract, quickstart, contractDoc, tokens, react, operations].map(fillNames).join("\n");
     const imports = [...sources.matchAll(/import \{([^}]+)\} from "([^"]+)"/g)].filter((m) => m[2].startsWith(pkg("")));
     expect(imports.length).toBeGreaterThan(4);
     for (const [, names, from] of imports) {

@@ -4,13 +4,19 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-test("explains itself and leads to sign-up", async ({ page }) => {
+test("explains itself and leads to the guide, the code and a person", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("Sign-up and login are simulated")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "GitHub" }).first()).toHaveAttribute("href", /^https:\/\/github\.com\//);
+  await expect(page.getByRole("link", { name: /^Write to / })).toHaveAttribute("href", /^mailto:/);
+  await page.getByRole("link", { name: "Your first contract in 10 minutes" }).first().click();
+  await expect(page).toHaveURL(/\/docs\/first-contract$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("first contract");
+});
+
+test("the dashboard preview still says its accounts are simulated", async ({ page }) => {
+  await page.goto("/signup");
   await expect(page.getByText("Sign-up and login are simulated")).toBeVisible();
-  await page.getByRole("link", { name: "Create an account" }).first().click();
-  await expect(page).toHaveURL(/\/signup$/);
-  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-  await expect(page).toHaveTitle(/^Sign up · /);
 });
 
 test("the demo draws each answer with the real renderer", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { PRODUCT } from "@bisquejs/core";
 import { logOut, useAccount } from "./account";
+import { CONTACT_EMAIL, PRODUCT_REPO } from "./links";
 import { Mark } from "./Mark";
 import { Dashboard } from "./pages/Dashboard";
 import { Docs } from "./pages/Docs";
@@ -42,12 +43,9 @@ function Header() {
               </button>
             </>
           ) : (
-            <>
-              <Link to="/login">Log in</Link>
-              <Link to="/signup" className="btn btn-small">
-                Sign up
-              </Link>
-            </>
+            <a href={PRODUCT_REPO} className="btn btn-small">
+              GitHub
+            </a>
           )}
         </nav>
       </div>
@@ -66,6 +64,8 @@ function Footer() {
           <Link to="/docs/contract">Contract</Link>
           <Link to="/docs/security">Security</Link>
           <Link to="/docs/operations">Limits</Link>
+          <a href={PRODUCT_REPO}>GitHub</a>
+          <a href={`mailto:${CONTACT_EMAIL}?subject=${PRODUCT.name}`}>Contact</a>
         </nav>
       </div>
     </footer>
@@ -96,6 +96,9 @@ function Route({ path }: { path: string }) {
   return <NotFound />;
 }
 
+/** The dashboard is a preview with simulated accounts. The site no longer sends people to it, but its pages still open. */
+const isDashboardPreview = (path: string) => /^\/(signup|login|dashboard)(\/|$)/.test(path);
+
 export function App() {
   const { pathname, hash } = useLocation();
   const path = pathname.length > 1 ? pathname.replace(/\/$/, "") : pathname;
@@ -117,9 +120,11 @@ export function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <p className="preview-bar">
-        <strong>Preview.</strong> Sign-up and login are simulated and stay in this browser. Keys are placeholders.
-      </p>
+      {isDashboardPreview(path) && (
+        <p className="preview-bar">
+          <strong>Preview.</strong> Sign-up and login are simulated and stay in this browser. Keys are placeholders.
+        </p>
+      )}
       <Header />
       <main id="main" ref={main} tabIndex={-1}>
         <Route path={path} />

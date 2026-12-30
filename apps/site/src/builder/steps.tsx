@@ -502,7 +502,7 @@ export function ReviewStep({
                 </>
               ) : (
                 <>
-                  <Link to={`/signup?next=${encodeURIComponent("/dashboard/new?from=playground")}`}>Create an account</Link> and the contract comes along to your first app.
+                  New to it? <Link to="/docs/first-contract">Your first contract in 10 minutes</Link> goes from an empty folder to a working view.
                 </>
               )}
             </li>

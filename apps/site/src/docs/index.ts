@@ -3,6 +3,7 @@ import { ENV, PRODUCT, pkg } from "@bisquejs/core";
 import automations from "./automations.md?raw";
 import contract from "./contract.md?raw";
 import dashboard from "./dashboard.md?raw";
+import firstContract from "./first-contract.md?raw";
 import operations from "./operations.md?raw";
 import overview from "./overview.md?raw";
 import quickstart from "./quickstart.md?raw";
@@ -77,6 +78,7 @@ const SOURCES: { title: string; pages: [string, string][] }[] = [
     title: "Start",
     pages: [
       ["", overview],
+      ["first-contract", firstContract],
       ["quickstart", quickstart],
     ],
   },
